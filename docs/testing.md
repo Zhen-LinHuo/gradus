@@ -87,6 +87,12 @@ Cases that must fail with the documented exit status and a readable message:
 | unknown key in the answer file | 2 |
 | `--erase` without `--target` | 1 |
 | UEFI bootloader declared, no ESP among the file systems | 2 |
+| mount point that is not an absolute path | 2 |
+| mount point that shadows a parent of another declared mount point | 2 |
+| unknown file system name in `root-filesystem` or a mount point | 2 |
+| `encryption` with `mode . lvm` | 2 |
+| `encryption` with a non-zero `swap-size` | 2 |
+| `storage.mounts` entry with no `erase` for a disk that carries a file system | 3 |
 
 ## T6 — Proxy test
 
@@ -163,25 +169,6 @@ Pass criteria:
 - the review stage warned that the machine will not boot unaided;
 - the resulting `/etc/config.scm` contains no `bootloader` field.
 
-## Matrix
-
-Every release candidate is installed at least once per row.
-
-| Axis | Values |
-|:--|:--|
-| Firmware | BIOS, UEFI |
-| Bootloader | installed, `none` |
-| Storage | single disk, LVM, LUKS, separate `/home` |
-| Console | graphical, serial (`console=ttyS0`) |
-| Network | DHCP wired, static wired, wireless |
-| Egress | direct, HTTP proxy, proxy with a `no_proxy` exception |
-| Substitutes | official only, LAN mirror, LAN builder (`guix publish`) |
-| Memory | 2 GiB (floor), 8 GiB |
-| Architecture | x86_64 (v0.1+), aarch64, RISC-V (later) |
-
-Firmware and storage are the axes that break installers; they are never skipped
-for a release, even a documentation-only one.
-
 ## T9 — Encrypted root boots
 
 **Question:** after an encrypted install, does the machine actually come up?
@@ -203,7 +190,7 @@ Pass criteria:
 - the account created in the answers can log in;
 - `/etc/gradus/provenance.scm` names `mode answers` and the Guix that built it.
 
-Last run (BIOS, LUKS1, serial console):
+Expected output of the same run on BIOS with LUKS1 and a serial console:
 
 ```
 Enter passphrase for hd0,gpt2 (a0a35a9e-…):
@@ -240,6 +227,96 @@ account.
 **Evidence.** After ejecting the medium the VM boots from disk to
 `gradus login:` (the host name comes from the answers), and `root` with the
 password entered in step 4 reaches `root@gradus ~#`.
+
+## T11 — Mount points and mount options land in the declaration
+
+**Claim:** a second disk mounted at a preset, with mount options, produces the
+file system the operator described — mounted, with those options, by UUID.
+
+Procedure: install with a second disk carrying
+`storage.mounts` → `(/gnu`, `btrfs`, `options "compress=zstd:3,noatime")`, plus
+a third disk adopted at `/data` with `erase . #f`.
+
+Pass criteria:
+
+- `/etc/config.scm` declares `/gnu` with the options string exactly as given,
+  addressed by UUID, and `/data` addressed by the adopted volume's UUID;
+- `findmnt -no OPTIONS /gnu` on the installed system shows `compress=zstd:3`
+  and `noatime`;
+- the adopted disk's contents are unchanged (checksums before and after);
+- the erased disk's previous file system is gone; the adopted one is not.
+
+## T12 — Network, time and access settings reach the system
+
+**Claim:** static addressing, DNS, the NTP policy and the root SSH policy are
+settings of the installed system, not of the installation session.
+
+Procedure: install with `management . static`, an address, a gateway, two name
+servers, `ntp.policy . once`, and `root-ssh . key-only` with an authorised key.
+
+Pass criteria:
+
+- the installed system has the address, gateway and name servers given —
+  `ip addr` and `resolv.conf` agree with the answers;
+- no NTP service runs after the first boot (`herd status ntpd` reports it
+  stopped or absent) because the policy was `once`;
+- root cannot log in with a password over SSH; the authorised key can;
+- `permit-root-login` in the installed declaration is `prohibit-password`.
+
+## T13 — A private certificate authority is trusted twice
+
+**Claim:** a certificate given on the source page is trusted while installing
+and still trusted after the first boot.
+
+Procedure: serve substitutes over HTTPS with a private CA; give the CA on the
+source page; install with external substitutes disabled.
+
+Pass criteria:
+
+- the installation fetches through that CA (the cache's access log, not the
+  installer's claim);
+- after the first boot, `guix build` on the installed system succeeds without
+  the operator exporting `SSL_CERT_FILE` by hand.
+
+## T14 — Files and scripts run where they are said to run
+
+**Claim:** `files` land at their destination with their mode, `pre-install`
+runs before the target is written, `post-install` runs inside the target
+afterwards, and `--dry-run` runs neither.
+
+Procedure: install with one file (a certificate), a `pre-install` script that
+writes a marker into the transcript, and a `post-install` script that writes a
+marker into the target.
+
+Pass criteria:
+
+- the file exists at its destination with the declared owner and mode;
+- the pre-install marker appears in the transcript **before** the first
+  partitioning line;
+- the post-install marker exists inside the target and disappears from the
+  view when the target is unmounted;
+- `--dry-run` produces neither marker and writes nothing;
+- a `post-install` script that exits non-zero stops the installation with
+  exit 4 and names the script.
+
+## Matrix
+
+Every release candidate is installed at least once per row.
+
+| Axis | Values |
+|:--|:--|
+| Firmware | BIOS, UEFI |
+| Bootloader | installed, `none` |
+| Storage | single disk, LVM, LUKS, separate `/home`, second disk mounted at `/gnu` with options, adopted volume at `/data` |
+| Console | graphical, serial (`console=ttyS0`) |
+| Network | DHCP wired, static wired, wireless |
+| Egress | direct, HTTP proxy, proxy with a `no_proxy` exception |
+| Substitutes | official only, LAN mirror, LAN builder (`guix publish`) |
+| Memory | 2 GiB (floor), 8 GiB |
+| Architecture | x86_64 (v0.1+), aarch64, RISC-V (later) |
+
+Firmware and storage are the axes that break installers; they are never skipped
+for a release, even a documentation-only one.
 
 ## Evidence
 
