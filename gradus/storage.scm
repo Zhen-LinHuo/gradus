@@ -5,8 +5,10 @@
 
 (define-module (gradus storage)
   #:use-module (gradus utils)
+  #:use-module (gradus answers)
   #:use-module (gradus fs)
   #:use-module (ice-9 match)
+  #:use-module (ice-9 optargs)
   #:use-module (ice-9 string-fun)
   #:use-module (srfi srfi-1)
   #:use-module (srfi srfi-13)
@@ -16,6 +18,11 @@
             parted-arguments
             disk-busy?
             partition-name
+            mount-label
+            mount-layout
+            mount-partitions
+            mount-partition-groups
+            prepare-mounts
             lvm-commands
             prepare-target
             prepare-simple))
@@ -26,6 +33,36 @@ in a digit (loop0, nvme0n1) use a p separator; classical names do not."
   (if (char-numeric? (string-ref disk (- (string-length disk) 1)))
       (string-append disk "p" (number->string number))
       (string-append disk (number->string number))))
+
+(define (mount-label index)
+  "The label of the INDEXth partition created for an additional disk.  The
+label is the contract between this module, which writes it, and the
+declaration, which mounts by it; it is kept short because ext4 and vfat
+truncate labels."
+  (string-append "gradus-m" (number->string index)))
+
+(define (mount-partition-groups storage)
+  "Walk storage.mounts in declaration order and return its partitions grouped
+per entry, each group a list of (cons LABEL PARTITION) pairs.  Both the
+storage step and the renderer walk this, so a partition can never be created
+under one label and mounted under another."
+  (let loop ((entries (or (and storage (assq-ref storage 'mounts)) '()))
+             (index 1)
+             (acc '()))
+    (if (null? entries)
+        (reverse acc)
+        (let ((partitions (or (assq-ref (car entries) 'partitions) '())))
+          (let walk ((rest partitions) (i index) (out '()))
+            (if (null? rest)
+                (loop (cdr entries) i (cons (reverse out) acc))
+                (walk (cdr rest)
+                      (+ i 1)
+                      (cons (cons (mount-label i) (car rest)) out))))))))
+
+(define (mount-partitions storage)
+  "Every partition of storage.mounts as (cons LABEL PARTITION) pairs, in
+declaration order."
+  (append-map identity (mount-partition-groups storage)))
 
 (define (disk-busy? disk)
   "Whether DISK, or any of its partitions, is mounted or holds the live medium.
@@ -75,10 +112,12 @@ takes the rest of the disk."
        (list (list "root" "ext4" root-start
                    (if (> root 0) (+ root-start root) "100%")))))))
 
-(define (parted-arguments disk layout)
-  "The parted invocation that creates LAYOUT on DISK."
+(define* (parted-arguments disk layout #:key (table "gpt"))
+  "The parted invocation that creates LAYOUT on DISK, with partition table
+TABLE.  A machine whose firmware cannot read GPT asks for msdos, and the
+answer file says so."
   (append
-   (list "-s" disk "mklabel" "gpt")
+   (list "-s" disk "mklabel" table)
    (append-map
     (lambda (partition)
       (let ((name (first partition))
@@ -226,12 +265,122 @@ are adopted by the declaration, never created."
               (lvm-commands storage))
     (fs-blkid-map (list esp root))))
 
+
+(define (mount-layout partitions)
+  "Convert the partitions of one mounts entry into parted rows: a name, no
+file system type (the type is chosen by mkfs, not by parted), a start in MiB
+and an end.  A size of 0 means the rest of the disk, which only the last
+partition may ask for."
+  (let loop ((rest partitions) (at 1) (index 1) (acc '()))
+    (if (null? rest)
+        (reverse acc)
+        (let* ((partition (car rest))
+               (size (or (assq-ref partition 'size) 0))
+               (name (format #f "m~a" index)))
+          (when (and (= size 0) (pair? (cdr rest)))
+            (answers-error
+             (format #f "only the last partition of a disk may take the rest of the disk, but ~a does"
+                     (assq-ref partition 'mount-point))))
+          (let ((end (if (> size 0) (+ at size) "100%")))
+            (loop (cdr rest)
+                  (if (number? end) end at)
+                  (+ index 1)
+                  (cons (list name #f at end) acc)))))))
+
+(define (disk-signature? device)
+  "Whether DISK already carries a partition table or a file system.  A disk
+that does needs the consent of its own erase flag before anything writes to
+it."
+  (zero? (first (run-command "blkid" device))))
+
+(define (create-subvolumes labelled)
+  "Create the btrfs subvolumes declared by the partition LABELLED.  A
+subvolume only exists inside a mounted file system, so the partition is
+mounted briefly, the subvolumes are created, and it is unmounted again."
+  (let* ((partition (cdr labelled))
+         (subvolumes (assq-ref partition 'subvolumes))
+         (type (assq-ref partition 'filesystem)))
+    (when (and subvolumes (string=? (or type "") "btrfs"))
+      (let* ((device (car labelled))
+             (work (string-append (or (getenv "TMPDIR") "/tmp")
+                                  "/gradus-subvol-"
+                                  (number->string (getpid)))))
+        (system* "mkdir" "-p" work)
+        (unless (zero? (run-command/stream "mount" device work))
+          (error "could not mount the file system to create its subvolumes"
+                 device))
+        (catch #t
+          (lambda ()
+            (for-each
+             (lambda (sub)
+               (unless (zero? (run-command/stream
+                               "btrfs" "subvolume" "create"
+                               (string-append work "/" (assq-ref sub 'name))))
+                 (error "could not create the subvolume" (assq-ref sub 'name))))
+             subvolumes))
+          (lambda args
+            (system* "umount" work)
+            (apply throw args)))
+        (system* "umount" work)))))
+
+(define (prepare-mounts answers)
+  "Partition, format and label every disk named by storage.mounts, and return
+the label-keyed device map of what was created.  Each disk is written only
+under its own consent: a disk that already carries a file system is refused
+unless its erase flag says otherwise, and one consent never covers two."
+  (let* ((storage (assq-ref answers 'storage))
+         (entries (or (assq-ref storage 'mounts) '()))
+         (groups (mount-partition-groups storage)))
+    (apply
+     append
+     (map
+      (lambda (entry group)
+        (let* ((device (assq-ref entry 'device))
+               (erase (assq-ref entry 'erase))
+               (table (let ((value (assq-ref entry 'table-type)))
+                        (if value (symbol->string value) "gpt")))
+               (partitions (assq-ref entry 'partitions)))
+          (when (disk-busy? device)
+            (error "the disk is in use and will not be written to" device))
+          (when (and (not erase) (disk-signature? device))
+            (error (string-append "the disk already carries a file system; "
+                                  "set erase to #t for this disk, or adopt it "
+                                  "as a data volume instead")
+                   device))
+          (unless (zero? (apply run-command/stream
+                                (parted-arguments device
+                                                  (mount-layout partitions)
+                                                  #:table table)))
+            (error "parted failed" device))
+          (let* ((created (map (lambda (labelled index)
+                                 (partition-name device index))
+                               group
+                               (iota (length group) 1))))
+            (for-each
+             (lambda (labelled device-path)
+               (let* ((partition (cdr labelled))
+                      (type (assq-ref partition 'filesystem))
+                      (row (and type (fs-lookup type)))
+                      (label (car labelled)))
+                 (unless row
+                   (answers-error
+                    (format #f "unknown filesystem: ~a" type)))
+                 (unless (zero? (apply run-command/stream
+                                       (fs-mkfs-command row label device-path)))
+                   (error "mkfs failed" device-path))))
+             group created)
+            (for-each create-subvolumes group)
+            (fs-blkid-map created))))
+      entries groups))))
+
 (define (prepare-target answers)
   "Prepare the target described by ANSWERS and return its device map.  The
 storage mode decides how the target is laid out; data volumes are adopted, not
 created."
   (let ((mode (assq-ref (assq-ref answers 'storage) 'mode)))
-    (cond
-     ((eq? mode 'simple) (prepare-simple answers))
-     ((eq? mode 'lvm) (prepare-lvm answers))
-     (else (error "unsupported storage mode" mode)))))
+    (append
+     (cond
+      ((eq? mode 'simple) (prepare-simple answers))
+      ((eq? mode 'lvm) (prepare-lvm answers))
+      (else (error "unsupported storage mode" mode)))
+     (prepare-mounts answers))))
