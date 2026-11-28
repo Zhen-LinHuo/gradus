@@ -6,6 +6,10 @@
 (define-module (gradus install)
   #:use-module (ice-9 popen)
   #:use-module (ice-9 rdelim)
+  #:use-module (ice-9 regex)
+  #:use-module (ice-9 string-fun)
+  #:use-module (web client)
+  #:use-module (web response)
   #:use-module (gradus utils)
   #:use-module (gradus fs)
   #:use-module (gradus selection)
@@ -26,6 +30,9 @@
             install-answers/alist
             prepare-answers/alist
             install-declaration!
+            run-pre-install!
+            install-target-files!
+            run-post-install!
             apply-proxy-environment
             restart-guix-daemon))
 
@@ -216,6 +223,111 @@ operator does not own alone."
       (log-line "the daemon socket did not appear; restore it with 'herd start guix-daemon'")
       (exit +exit-install+))))
 
+
+;;; The three things the answers may ask for that are not part of the
+;;; declaration: a script to run before the target is written, files to place
+;;; in it afterwards, and a script to run inside it.  All three are named by
+;;; the answers, all three are shown before they run, and none of them runs
+;;; under `--dry-run'.
+
+(define (url? source)
+  (and (string? source) (string-match "^https?://" source)))
+
+(define (copy-source! source port)
+  "Write SOURCE to PORT.  A URL is fetched, an existing file is copied, and
+anything else is the literal content of the file — in that order, so that a
+certificate handed over as text does not have to be quoted as a path."
+  (cond ((url? source)
+         (let* ((response (http-get source #:streaming? #t))
+                (head (if (pair? response) (car response) response))
+                (body (if (pair? response) (cdr response) (response-port head))))
+           (unless (= 200 (response-code head))
+             (error (format #f "cannot fetch ~a: HTTP ~a"
+                            source (response-code head))))
+           (let loop ()
+             (let ((char (read-char body)))
+               (unless (eof-object? char)
+                 (write-char char port)
+                 (loop))))))
+        ((file-exists? source)
+         (call-with-input-file source
+           (lambda (in)
+             (let loop ()
+               (let ((char (read-char in)))
+                 (unless (eof-object? char)
+                   (write-char char port)
+                   (loop)))))))
+        ((and (string? source) (string-prefix? "/" source))
+         (error "no such file for" source))
+        (else
+         (display source port))))
+
+(define (run-script! label path)
+  "Run PATH with sh and log it as LABEL.  A script that fails stops the
+installation, because the failure belongs to the script and not to the
+installer, and the report names the script."
+  (log-line "~a: ~a" label path)
+  (unless (and (string? path) (file-exists? path))
+    (error (format #f "~a script does not exist" label) path))
+  (unless (zero? (run-command/stream "/bin/sh" path))
+    (log-line "~a failed; the installation stops here" label)
+    (exit +exit-install+)))
+
+(define (run-pre-install! answers)
+  "Run the pre-install script in the live environment, before anything is
+written to a disk.  Running it later would mean the target had already been
+partitioned by a script the operator has not seen fail."
+  (let ((scripts (assq-ref answers 'scripts)))
+    (when scripts
+      (let ((path (assq-ref scripts 'pre-install)))
+        (when path (run-script! "pre-install" path))))))
+
+(define (install-target-files! answers root)
+  "Write the files the answers name into ROOT.  Each destination is under
+ROOT because the answers are validated for an absolute path, and each keeps
+the owner and mode it asked for."
+  (for-each
+   (lambda (entry)
+     (let* ((destination (assq-ref entry 'destination))
+            (path (string-append root destination))
+            (owner (assq-ref entry 'owner))
+            (mode (assq-ref entry 'mode)))
+       (log-line "file: ~a" destination)
+       (unless (zero? (run-command/stream "mkdir" "-p" (dirname path)))
+         (error "cannot create the directory for" destination))
+       (call-with-output-file path
+         (lambda (port) (copy-source! (assq-ref entry 'source) port)))
+       (when owner
+         (unless (zero? (run-command/stream "chown" owner path))
+           (error "cannot set the owner of" destination)))
+       (when mode
+         (unless (zero? (run-command/stream "chmod" mode path))
+           (error "cannot set the mode of" destination)))))
+   (or (assq-ref answers 'files) '())))
+
+(define (run-post-install! answers root)
+  "Run the post-install script inside ROOT.  The script is copied in, run
+from inside the target so that it sees the system it belongs to, and removed
+afterwards: an installer leaves a declaration behind, not its own debris."
+  (let ((scripts (assq-ref answers 'scripts)))
+    (when scripts
+      (let ((path (assq-ref scripts 'post-install)))
+        (when path
+          (let ((inside (string-append root "/tmp/gradus-post-install.sh")))
+            (unless (and (string? path) (file-exists? path))
+              (error "post-install script does not exist" path))
+            (log-line "post-install: ~a" path)
+            (unless (zero? (run-command/stream "cp" path inside))
+              (error "cannot copy the post-install script into the target"
+                     path))
+            (let ((status (run-command/stream "chroot" root "/bin/sh"
+                                              "/tmp/gradus-post-install.sh")))
+              (system* "rm" "-f" inside)
+              (unless (zero? status)
+                (log-line "the post-install script failed with status ~a"
+                          status)
+                (exit +exit-install+)))))))))
+
 (define (prepare-answers/alist answers answers-file root)
   "Validate ANSWERS, prepare and mount the target beneath ROOT and write the
 declaration it renders.  ANSWERS-FILE is where the answers are recorded for
@@ -255,12 +367,15 @@ system."
                                   (list declaration root))))
       (exit +exit-install+)))
   (write-provenance root declaration "answers")
+  (install-target-files! answers root)
+  (run-post-install! answers root)
   (finish-target root)
   (log-line "installed; declaration kept at ~a/etc/config.scm" root))
 
 (define (install-answers/alist answers answers-file root)
   "Prepare the target from the ANSWERS alist, render, mount and install.
 ANSWERS-FILE is where the answers are (or will be) recorded for provenance."
+  (run-pre-install! answers)
   (call-with-values
       (lambda () (prepare-answers/alist answers answers-file root))
     (lambda (declaration device-map)

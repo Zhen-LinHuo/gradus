@@ -1,4 +1,5 @@
-GUILE = guix shell --pure -q guix guile -- guile
+# coreutils: the install step runs mkdir/chmod/cp, as it does on the medium.
+GUILE = guix shell --pure -q guix guile coreutils -- guile
 
 # Reader gate: every .scm file must survive a full read.  A missing or extra
 # parenthesis is caught here, with an exact line number, before any test runs.
@@ -14,6 +15,7 @@ check: check-parens
 	$(GUILE) -L . tests/package-groups.scm
 	$(GUILE) -L . tests/selection.scm
 	$(GUILE) -L . tests/storage.scm
+	$(GUILE) -L . tests/install.scm
 	$(GUILE) -L . tests/wizard.scm
 	$(GUILE) -L . tests/wizard-set.scm
 	$(GUILE) -L . tests/render.scm
