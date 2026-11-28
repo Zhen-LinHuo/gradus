@@ -45,6 +45,13 @@ describe implementation.
 - A patch that cannot be sent upstream without mentioning a private machine,
   domain or fleet is not upstreamable; keep it here and say so in the commit.
 
+## Syntax gate
+
+The implementation is Guile Scheme, where a single unbalanced parenthesis
+silences an entire file. Before committing, run `make check-parens`: it reads
+every tracked `.scm` file through the Guile reader and fails with the exact
+location of the first imbalance. It is part of `make check`.
+
 ## Branches and review
 
 The model is `feat/* → development → main`:
