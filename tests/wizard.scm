@@ -94,4 +94,36 @@
   (if (file-exists? "/sys/firmware/efi") 'grub-efi 'grub-bios)
   (firmware-bootloader))
 
+;; --- schema version 2, as the pages now emit it ------------------------
+
+(test-equal "the wizard declares schema version 2"
+  2 (assq-ref (with-defaults '()) 'schema-version))
+
+;; The two keys every answer file needs, which the pages supply on the way
+;; through; the wizard itself only fills in what no page asks about.
+(define base-answers
+  (quote ((storage (mode . simple) (disk . "/dev/vda"))
+          (users ((name . "tester") (group . "users"))))))
+
+(test-assert "an NTP policy and a root SSH policy validate"
+  (validate-answers
+   (with-defaults
+    (append base-answers
+            (quote ((ntp (policy . daemon) (servers . ("0.pool.ntp.org")))
+                    (root-ssh . key-only)
+                    (root-ssh-keys "ssh-ed25519 AAAA...")))))))
+
+(test-assert "an NTP policy that installs no service validates"
+  (validate-answers
+   (with-defaults (append base-answers (quote ((ntp (policy . off))))))))
+
+(test-assert "a key-only root policy without a key is refused"
+  (catch #t
+    (lambda ()
+      (validate-answers
+       (with-defaults (append base-answers (quote ((root-ssh . key-only))))))
+      #f)
+    (lambda args #t)))
+
+
 (exit (if (zero? (test-runner-fail-count runner)) 0 1))

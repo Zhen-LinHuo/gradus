@@ -588,19 +588,52 @@ fields once an `action' row is activated."
     "ar_SA.utf8" "hi_IN.utf8" "zh_CN.utf8" "zh_TW.utf8" "ja_JP.utf8"
     "ko_KR.utf8"))
 
+;; The three time policies the contract offers.  `off' and `once' install no
+;; service at all, which is why they are named rather than implied by a
+;; checkbox: the difference is visible in the installed system.
+(define %ntp-policies
+  '((off . "Off") (once . "Synchronize once") (daemon . "Run as daemon")))
+
+(define (split-commas text)
+  "Split TEXT on commas, dropping the empty pieces and the spaces around
+them, so that a list typed on one line becomes a list of servers."
+  (let loop ((parts (string-split text #\,)) (acc '()))
+    (if (null? parts)
+        (reverse acc)
+        (let* ((raw (car parts))
+               (trimmed (let inner ((chars (string->list raw)) (out '()))
+                          (cond ((null? chars) (list->string (reverse out)))
+                                ((char-whitespace? (car chars))
+                                 (inner (cdr chars) out))
+                                (else (inner (cdr chars)
+                                             (cons (car chars) out)))))))
+          (loop (cdr parts)
+                (if (string-null? trimmed) acc (cons trimmed acc)))))))
+
 (define (page-locale win wizard)
   (let* ((fields (list (make-field "Keyboard layout" 'menu "us" %keyboards)
                        (make-field "Timezone" 'menu "UTC" %timezones)
                        (make-field "Locale" 'menu "en_US.utf8" %locales)
-                       (make-field "NTP time sync" 'menu "yes" (list "yes" "no"))
+                       (make-field "NTP time sync" 'menu "Run as daemon"
+                                   (map cdr %ntp-policies))
+                       (make-field "NTP servers" 'text "0.pool.ntp.org" '())
                        (make-field "Continue" 'action #f '())))
-         (r (form win "Localisation" fields)))
+         (r (form win "Localisation" fields))
+         (policy (or (car (find (lambda (entry)
+                                  (string=? (cdr entry)
+                                            (field-value (list-ref r 3))))
+                                %ntp-policies))
+                     'daemon))
+         (servers (split-commas (field-value (list-ref r 4)))))
     (wizard-next
      (wizard-set
       (wizard-set (wizard-set (wizard-set wizard 'keyboard (field-value (list-ref r 0)))
                               'timezone (field-value (list-ref r 1)))
                   'locale (field-value (list-ref r 2)))
-      'ntp (equal? "yes" (field-value (list-ref r 3)))))))
+      'ntp (append (list (cons 'policy policy))
+                   (if (eq? policy 'daemon)
+                       (list (cons 'servers servers))
+                       '()))))))
 
 (define (page-source win wizard)
   (let loop ((services (list (list (cons 'url "https://mirror.sjtu.edu.cn/guix")
@@ -909,12 +942,26 @@ none keeps the headless profile."
               (error "the two passwords do not match")))
          (_ (unless (equal? root root-again)
               (error "the two root passwords do not match")))
+         ;; Root's access over SSH is a decision of its own: disabled is the
+         ;; default, and `key only' needs a key, or the machine is reachable
+         ;; by nothing at all.
+         (policy-index (choose win 13 "Root login over SSH"
+                               (list "disabled" "key only" "password") 0))
+         (policy (list-ref '(disabled key-only password) policy-index))
+         (root-keys (if (eq? policy 'key-only)
+                        (list (ask wizard win 20 "Root SSH public key"
+                                   "ssh-ed25519 AAAA..."))
+                        '()))
          (s (salt))
          (w (wizard-set wizard 'users
                         (list (list (cons 'name name)
                                     (cons 'group "users")
                                     (cons 'password (crypt password s)))))))
-    (wizard-next (wizard-set w 'root-password (crypt root s)))))
+    (wizard-next
+     (wizard-set
+      (wizard-set (wizard-set w 'root-password (crypt root s))
+                  'root-ssh policy)
+      'root-ssh-keys root-keys))))
 
 (define (wizard-goto wizard step)
   "Jump to STEP, keeping the answers collected so far."

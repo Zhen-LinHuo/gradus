@@ -49,7 +49,9 @@ provides it, BIOS otherwise."
   (if (file-exists? "/sys/firmware/efi") 'grub-efi 'grub-bios))
 
 (define (%answer-defaults)
-  `((schema-version . 1)
+  ;; Version 2: the pages below collect an NTP policy, a root SSH policy and
+  ;; their keys, which version 1 had no field for.
+  `((schema-version . 2)
     (profile . "headless")
     (host-name . "gradus")
     ;; A machine must be installable without visiting a boot page; the page
