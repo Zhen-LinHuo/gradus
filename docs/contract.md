@@ -74,21 +74,26 @@ An answer file is an S-expression read with Scheme's `read`. It describes the
 *installation*, not the whole system: it carries facts and a small number of
 policies, and the renderer fills in everything else from the selected profile.
 
-`schema-version` is **1** for the keys in the first example below. Version **2**
-adds the keys in the second example; every one of them is optional and takes the
-default shown, so a version-1 file remains valid and a version-2 file is
-rejected by an older installer with the unknown-key error rather than silently
-partly applied.
+`schema-version` is **2** below. Every key the version adds is optional and
+takes the default shown, so a version-1 file remains valid, and a version-2
+file is rejected by an older installer with the unknown-key error rather than
+silently partly applied.
 
 ```scheme
-;; answers.scm — schema version 1
-((schema-version . 1)
+;; answers.scm — schema version 2
+((schema-version . 2)
  (profile . "desktop")
  (locale . "en_GB.utf8")
  (timezone . "Europe/London")
  (keyboard . "gb")
  (host-name . "workstation")
  (root-password . "$y$j9T$…")        ; hashed; plaintext is accepted and hashed on read
+ (root-ssh . key-only)               ; disabled (default) | key-only | password
+ (root-ssh-keys "ssh-ed25519 AAAA...") ; what key-only lets root log in with
+
+ (ntp
+  (policy . daemon)                  ; off | once | daemon  (default: daemon)
+  (servers . ("0.pool.ntp.org")))     ; used when policy is daemon
 
  (proxy
   (http . "http://proxy.example.net:3128")
@@ -104,34 +109,55 @@ partly applied.
    ((name . "lan-cache")
     (url . "http://cache.example.net")
     (kind . builder)
-    (key . "cache.example.net.pub"))))
+    (key . "cache.example.net.pub")))
+  (tls-certificates . ("ca.pem")))    ; PEM files or paths; trusted by the live
+                                      ; environment and installed into the target
 
  (storage
-  (mode . simple)                 ; simple | lvm | existing
+  (mode . simple)                   ; simple | lvm | existing
   (disk . "/dev/nvme0n1")
   (erase . #f)
-  (esp-size . 1024)               ; MiB; the ESP (EFI) or BIOS Boot partition
-  (swap-size . 0)                 ; MiB; 0 means no swap partition
-  (root-size . 0)                 ; MiB; 0 means the rest of the disk
-  (encryption (mode . luks)       ; LUKS1 — GRUB must read the root at boot
+  (table-type . gpt)                ; gpt (default) | msdos
+  (esp-size . 1024)                 ; MiB; the ESP (EFI) or BIOS Boot partition
+  (swap-size . 0)                   ; MiB; 0 means no swap partition
+  (root-size . 0)                   ; MiB; 0 means the rest of the disk
+  (filesystem . "ext4")             ; any name in the capability table
+  (options . "noatime")             ; mount options for /
+  (encryption (mode . luks)         ; LUKS1 — GRUB must read the root at boot
               (name . "cryptroot")
-              (passphrase . "…")) ; never written to the declaration
-  (data-volumes . ()))            ; never formatted unless erase? is #t per volume
+              (passphrase . "…"))   ; never written to the declaration
+  (mounts                           ; additional disks and their mount points,
+   ((device . "/dev/sdb")          ; each written only under its own erase flag
+    (erase . #t)
+    (table-type . gpt)
+    (partitions
+     ((mount-point . "/gnu")        ; / /home /data /gnu or any absolute path
+      (size . 0)                    ; MiB; 0 means the rest of the disk
+      (filesystem . "btrfs")
+      (options . "compress=zstd:3,noatime")
+      (subvolumes                   ; btrfs only; created and declared
+       ((name . "home") (mount-point . "/home")))))))
+  (data-volumes . ()))              ; never formatted unless erase? is #t per volume
 
  (boot
-  (bootloader . grub-efi)         ; grub-efi | grub-bios | extlinux | u-boot | none
+  (bootloader . grub-efi)           ; grub-efi | grub-bios | extlinux | u-boot | none
   (target . "/dev/nvme0n1")
   (kernel . linux-libre)
   (extra-kernel-arguments . ("console=ttyS0,115200"))
-  (timeout . 5)                   ; -1 waits indefinitely
+  (timeout . 5)                     ; -1 waits indefinitely
   (stop-at-menu . #f)
   (default-entry . 0)
   (update-nvram . #t)
+  (serial-unit . 0)                 ; ttyS0; both are needed before GRUB talks
+  (serial-speed . 115200)
   (keep-generations . 5))
 
  (network
-  (management . dhcp)             ; dhcp | static
-  (interface . "eno1"))
+  (management . static)             ; dhcp | static
+  (interface . "eno1")
+  (address . "192.0.2.10/24")
+  (gateway . "192.0.2.1")
+  (name-servers . ("192.0.2.53" "1.1.1.1")))
 
  (users
   ((name . "alice")
@@ -144,62 +170,7 @@ partly applied.
  (software
   (package-groups . ())
   (extra-packages . ())
-  (manifest . #f)))
-```
-
-The keys below are added by schema version 2. They are shown grouped under the
-section they belong to; in a file they appear once, inside that section, and
-every one of them is optional.
-
-```scheme
-;; answers.scm — schema version 2 additions; all optional
-((schema-version . 2)
- (ntp
-  (policy . daemon)                ; off | once | daemon  (default: daemon)
-  (servers . ("0.pool.ntp.org")))   ; used when policy is daemon
-
- (source
-  (tls-certificates . ("ca.pem")))  ; PEM files or paths; trusted by the live
-                                    ; environment and installed into the target
-
- (storage
-  (table-type . gpt)                ; gpt (default) | msdos
-  (root-filesystem . ext4)          ; any name in the capability table
-  (root-options . "noatime")        ; mount options for /
-  (mounts                           ; additional disks and their mount points
-   ((device . "/dev/sdb")
-    (erase . #t)                    ; per-disk consent; #f refuses the write
-    (table-type . gpt)
-    (partitions
-     ((mount-point . "/gnu")        ; one of: / /home /data /gnu or any absolute path
-      (size . 0)                    ; MiB; 0 means the rest of the disk
-      (filesystem . btrfs)
-      (options . "compress=zstd:3,noatime")
-      (subvolumes                   ; btrfs only; created and declared
-       ((name . "home") (mount-point . "/home"))))))
-   ((device . "/dev/sdc")
-    (erase . #t)
-    (partitions
-     ((mount-point . "/data")
-      (size . 0)
-      (filesystem . ext4))))))
-
- (boot
-  (serial                           ; bootloader terminals and the kernel console
-   (unit . 0)                       ; ttyS0
-   (speed . 115200)))
-
- (network
-  (management . static)
-  (interface . "eno1")
-  (address . "192.0.2.10/24")
-  (gateway . "192.0.2.1")
-  (name-servers . ("192.0.2.53" "1.1.1.1")))
-
- (users
-  ((name . "alice")
-   (ssh-keys . ("ssh-ed25519 AAAA...")))
-  (root-ssh . key-only))            ; disabled (default) | key-only | password
+  (manifest . #f))
 
  (files                             ; written into the target after install
   ((source . "ca.pem")              ; content, or a path, or a URL

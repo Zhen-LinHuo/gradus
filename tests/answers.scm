@@ -4,6 +4,7 @@
 ;;; This file is part of Gradus.
 
 (use-modules (srfi srfi-64)
+             (srfi srfi-13)
              (srfi srfi-35)
              (gradus answers))
 
@@ -509,7 +510,30 @@ PARTITIONS.  DEVICE may be #f to build an entry that names no disk."
   (test-assert "both script paths validate"
     (validate-answers
      (v2 '((scripts (pre-install . "/tmp/pre.sh")
-                    (post-install . "/tmp/post.sh")))))))
+                    (post-install . "/tmp/post.sh"))))))
 
+  ;; --- the document is the specification --------------------------------
+
+  (define (contract-example)
+    "The example answer file in docs/contract.md, read as data.  The document
+decides what the software accepts: if its own example does not validate, the
+document is wrong, not the software."
+    (let* ((text (call-with-input-file "docs/contract.md"
+                   (lambda (port)
+                     (let loop ((chars '()))
+                       (let ((char (read-char port)))
+                         (if (eof-object? char)
+                             (list->string (reverse chars))
+                             (loop (cons char chars))))))))
+           (start (string-contains text "```scheme")))
+      (and start (read (open-input-string (substring text (+ start 9)))))))
+
+  (test-assert "the example in the contract is a valid answer file"
+    (let ((example (contract-example)))
+      (and example (validate-answers example))))
+
+  (test-equal "the contract's example declares schema version 2"
+    2 (assq-ref (or (contract-example) '()) 'schema-version))
+)
 
 (exit (if (zero? (test-runner-fail-count runner)) 0 1))
