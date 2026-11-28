@@ -213,7 +213,13 @@ carry is absent from the alist; a file that is not a declaration raises."
           (else
            (format port "      (device ~s)~%"
                    (file-system-device->string device))))
-    (format port "      (type ~s))~%" (file-system-type fs))))
+    (format port "      (type ~s)~%" (file-system-type fs))
+    ;; Mount options are part of the file system, not an afterthought: the
+    ;; /gnu preset and every re-used volume are expressed here.
+    (let ((options (file-system-options fs)))
+      (when (and options (string? options) (not (string-null? options)))
+        (format port "      (options ~s)~%" options)))
+    (format port "    )~%")))
 
 (define (emit-services port answers)
   (let ((urls (selection-substitute-urls answers))
@@ -224,7 +230,12 @@ carry is absent from the alist; a file that is not a declaration raises."
            (static? (eq? (assq-ref network 'management) 'static))
            (desktop? (desktop-environment? answers))
            (keyboard (assq-ref answers 'keyboard)))
-      (format port "    (list (service openssh-service-type)~%")
+      (format port "    (list (service openssh-service-type~%")
+      (format port "     (openssh-configuration~%")
+      (format port "      (permit-root-login ~s)~%"
+              (root-ssh-permit answers))
+      (format port "      (authorized-keys '~s)))~%"
+              (answer-authorized-keys answers))
       ;; A desktop leaves networking to NetworkManager, which comes with
       ;; %desktop-services: neither dhcpcd nor static-networking joins it.
       (unless desktop?
@@ -235,8 +246,17 @@ carry is absent from the alist; a file that is not a declaration raises."
                     (assq-ref network 'gateway)
                     (or (assq-ref network 'name-servers) '()))
             (format port "          (service dhcpcd-service-type)~%")))
-      (when (assq-ref answers 'ntp)
-        (format port "          (service ntp-service-type)~%"))
+      ;; `off' and `once' install no service: the answers asked for no
+      ;; daemon, and writing one anyway would add a setting nobody chose.
+      (let ((ntp (assq-ref answers 'ntp)))
+        (unless (or (eq? ntp #f)
+                    (and (pair? ntp) (memq (assq-ref ntp 'policy) '(off once))))
+          (let ((servers (and (pair? ntp) (assq-ref ntp 'servers))))
+            (if (pair? servers)
+                (format port
+                        "          (service ntp-service-type~%           (ntp-configuration~%                   (servers (list~%~{                    (ntp-server (address ~s))~}))))~%"
+                        servers)
+                (format port "          (service ntp-service-type)~%")))))
       ;; The environments that are services, spelled the way render.scm
       ;; builds them (keep the two lists in step).
       (for-each

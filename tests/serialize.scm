@@ -4,6 +4,8 @@
 ;;; This file is part of Gradus.
 
 (use-modules (srfi srfi-64)
+             (srfi srfi-1)
+             (gnu system file-systems)
              (gnu bootloader)
              (gnu system keyboard)
              (gnu services)
@@ -164,5 +166,107 @@
                                 answers)
                          device-map)
       (assq-ref (declaration-summary path) 'environments)))
+
+;; --- schema version 2 ------------------------------------------------
+
+(define (with-pairs alist pairs)
+  "PAIRS layered over ALIST, each new pair shadowing an earlier one."
+  (if (null? pairs)
+      alist
+      (with-pairs (acons (caar pairs) (cdar pairs) alist) (cdr pairs))))
+
+(define (generated sections)
+  "The text of the declaration for the base answers with SECTIONS applied."
+  (let ((path (string-append (or (getenv "TMPDIR") "/tmp")
+                             "/gradus-serialized-v2.scm")))
+    (serialize-to-file path (with-pairs answers sections) device-map)
+    (slurp path)))
+
+(define (generated-os sections device-map*)
+  "The loaded declaration for the base answers with SECTIONS applied."
+  (let ((path (string-append (or (getenv "TMPDIR") "/tmp")
+                             "/gradus-serialized-v2-os.scm")))
+    (serialize-to-file path (with-pairs answers sections) device-map*)
+    (load path)))
+
+(define v2-map
+  (cons '("gradus-m1" (device . "/dev/vdb1") (type . "btrfs")
+                     (uuid . "9b1f3d52-7a41-4c6e-9c02-1f5b8e0a7d33"))
+        device-map))
+
+(test-assert "static addressing reaches the generated declaration"
+  (let ((text (generated '((network (management . static)
+                                    (interface . "eno1")
+                                    (address . "192.0.2.10/24")
+                                    (gateway . "192.0.2.1")
+                                    (name-servers . ("192.0.2.53")))))))
+    (and (string-contains text "static-networking-service-type")
+         (string-contains text "192.0.2.10/24")
+         (string-contains text "192.0.2.53"))))
+
+(test-assert "an NTP policy of off installs no time service"
+  (not (string-contains (generated '((ntp (policy . off))))
+                        "ntp-service-type")))
+
+(test-assert "an NTP policy of once installs no time service"
+  (not (string-contains (generated '((ntp (policy . once))))
+                        "ntp-service-type")))
+
+(test-assert "an NTP daemon carries the servers it was given"
+  (let ((text (generated '((ntp (policy . daemon)
+                                (servers . ("time.example.net")))))))
+    (and (string-contains text "ntp-configuration")
+         (string-contains text "time.example.net"))))
+
+(test-assert "the default NTP policy installs the stock service"
+  (let ((text (generated '((ntp (policy . daemon))))))
+    (and (string-contains text "ntp-service-type")
+         (not (string-contains text "ntp-configuration")))))
+
+(test-assert "root SSH key-only is written as prohibit-password"
+  (string-contains (generated '((root-ssh . key-only)
+                                (root-ssh-keys "ssh-ed25519 AAAA...")))
+                   "(permit-root-login prohibit-password)"))
+
+(test-assert "root SSH disabled is written as #f"
+  (string-contains (generated '((root-ssh . disabled)))
+                   "(permit-root-login #f)"))
+
+(test-assert "root's key reaches root's authorized_keys"
+  (let ((text (generated '((root-ssh . key-only)
+                            (root-ssh-keys "ssh-ed25519 ROOTKEY")))))
+    (and (string-contains text "ROOTKEY")
+         (string-contains text "\"root\""))))
+
+(test-assert "root mount options reach the root file system"
+  (let* ((os (generated-os
+                 '((storage (mode . simple) (disk . "/dev/vda")
+                            (options . "noatime")))
+                 device-map))
+         (root (find (lambda (fs)
+                       (string=? (file-system-mount-point fs) "/"))
+                     (operating-system-file-systems os))))
+    (and root (string=? (file-system-options root) "noatime"))))
+
+(define gnu-entry
+  (list (cons 'device "/dev/vdb")
+        (cons 'erase #t)
+        (cons 'partitions
+              (list (list (cons 'mount-point "/gnu")
+                          (cons 'size 0)
+                          (cons 'filesystem "btrfs")
+                          (cons 'options "compress=zstd:3,noatime"))))))
+
+(test-assert "a mount point on a second disk becomes a file system"
+  (let* ((os (generated-os
+               `((storage (mode . simple) (disk . "/dev/vda")
+                          (mounts ,gnu-entry)))
+               v2-map))
+         (gnu (find (lambda (fs)
+                      (string=? (file-system-mount-point fs) "/gnu"))
+                    (operating-system-file-systems os))))
+    (and gnu
+         (string=? (file-system-options gnu) "compress=zstd:3,noatime")
+         (string=? (file-system-type gnu) "btrfs"))))
 
 (exit (if (zero? (test-runner-fail-count runner)) 0 1))
