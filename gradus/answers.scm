@@ -9,7 +9,10 @@
   #:use-module (ice-9 match)
   #:use-module (gradus fs)
   #:use-module (gradus package-groups)
+  #:use-module (ice-9 regex)
+  #:use-module (ice-9 string-fun)
   #:use-module (srfi srfi-1)
+  #:use-module (srfi srfi-13)
   #:use-module (srfi srfi-35)
   #:export (read-answers
             validate-answers
@@ -18,7 +21,8 @@
 
 (define %known-keys
   '(schema-version profile locale timezone keyboard ntp host-name root-password
-    proxy source storage assemble boot network users software desktop))
+    root-ssh root-ssh-keys proxy source storage assemble boot network users
+    software desktop files scripts))
 
 ;; The environments the installer offers, matching the official Guix
 ;; installer's list: four are system services, the rest are package sets.
@@ -68,8 +72,12 @@ whose first form is not a pair is an answers error."
 
 (define (check-values answers)
   (let ((version (answer-ref answers 'schema-version)))
-    (unless (and (integer? version) (>= version 1))
-      (answers-error "schema-version must be an integer of at least 1")))
+    (unless (and (integer? version) (memq version '(1 2)))
+      (answers-error
+       (format #f "schema-version must be 1 or 2, not ~a" version)))
+    (when (and (= version 1) (uses-schema-2? answers))
+      (answers-error
+       "this answer file uses schema version 2 keys; declare (schema-version . 2)")))
   (unless (member (answer-ref answers 'profile) '("desktop" "headless" "custom"))
     (answers-error (format #f "unknown profile: ~a" (answer-ref answers 'profile))))
   (for-each
@@ -117,7 +125,7 @@ the operator can repair without physical access."
                (answers-error (format #f "~a must be a non-negative integer" key))))))
        '(serial-unit serial-speed timeout)))))
 
-(define %source-keys '(channels substitute-services))
+(define %source-keys '(channels substitute-services tls-certificates))
 (define %substitute-kinds '(official mirror builder))
 
 (define (check-source answers)
@@ -283,6 +291,319 @@ the profile agrees with whether any are chosen."
         (answers-error
          "profile desktop promises a desktop environment; choose one or lower the profile")))))
 
+
+;;; Schema version 2.  These keys are optional, but a file that uses them has
+;;; to say so: the version is what tells an older installer to refuse the file
+;;; instead of applying half of it.
+
+(define %v2-top-level '(files scripts root-ssh root-ssh-keys))
+(define %v2-source '(tls-certificates))
+(define %v2-storage '(table-type options mounts))
+(define %v2-network '(address gateway name-servers))
+
+(define (answer-alist? value)
+  "True when VALUE has the shape of an answer section: a list of pairs."
+  (and (list? value) (or (null? value) (every pair? value))))
+
+(define (any-v2-section? answers keys section)
+  (let ((part (assq-ref answers section)))
+    (and (answer-alist? part)
+         (any (lambda (key) (assq-ref part key)) keys))))
+
+(define (uses-schema-2? answers)
+  "True when ANSWERS carries a key that schema version 1 does not know."
+  (or (any (lambda (key) (assq-ref answers key)) %v2-top-level)
+      (any-v2-section? answers %v2-source 'source)
+      (any-v2-section? answers %v2-storage 'storage)
+      (any-v2-section? answers %v2-network 'network)
+      (let ((ntp (assq-ref answers 'ntp)))
+        (and ntp (pair? ntp)))))
+
+(define %ntp-policies '(off once daemon))
+(define %root-ssh-policies '(disabled key-only password))
+(define %table-types '(gpt msdos))
+
+(define (check-ntp answers)
+  "The NTP policy is one of three named values, or the schema 1 shorthand of a
+boolean.  A fourth policy would install a time service nobody asked for or
+silently skip one that was asked for."
+  (let ((ntp (assq-ref answers 'ntp)))
+    (when (and ntp (not (boolean? ntp)))
+      (unless (answer-alist? ntp)
+        (answers-error "ntp must be #t, #f or an association list"))
+      (for-each
+       (lambda (entry)
+         (unless (memq (car entry) '(policy servers))
+           (answers-error (format #f "unknown ntp key: ~a" (car entry)))))
+       ntp)
+      (let ((policy (assq-ref ntp 'policy)))
+        (when (and policy (not (memq policy %ntp-policies)))
+          (answers-error
+           (format #f "unknown ntp policy: ~a (expected one of: ~a)"
+                   policy
+                   (string-join (map symbol->string %ntp-policies) ", ")))))
+      (let ((servers (assq-ref ntp 'servers)))
+        (when servers
+          (unless (and (list? servers) (every non-empty-string? servers))
+            (answers-error "ntp servers must be a list of host names")))))))
+
+(define (ipv4-cidr? value)
+  "True when VALUE is an IPv4 address in CIDR form, for example
+192.0.2.10/24.  An IPv6 literal is accepted without further checking; the
+declaration takes the string as given."
+  (and (string? value)
+       (let ((parts (string-split value #\/)))
+         (and (= (length parts) 2)
+              (let ((prefix (string->number (cadr parts))))
+                (and prefix (integer? prefix) (<= 0 prefix 32)))
+              (or (string-contains (car parts) ":")
+                  (let ((octets (string-split (car parts) #\.)))
+                    (and (= (length octets) 4)
+                         (every (lambda (octet)
+                                  (let ((n (string->number octet)))
+                                    (and n (integer? n) (<= 0 n 255))))
+                                octets))))))))
+
+(define (check-network answers)
+  "Static addressing needs an address and a gateway; giving either to a DHCP
+interface would be a value the declaration cannot express, so it is refused
+rather than dropped."
+  (let ((network (assq-ref answers 'network)))
+    (when network
+      (unless (answer-alist? network)
+        (answers-error "network must be an association list"))
+      (for-each
+       (lambda (entry)
+         (unless (memq (car entry) %v2-network)
+           (answers-error
+            (format #f "unknown network key: ~a (expected one of: management, interface, ~a)"
+                    (car entry)
+                    (string-join (map symbol->string %v2-network) ", ")))))
+       (filter (lambda (entry) (not (memq (car entry) '(management interface))))
+               network))
+      (let* ((management (assq-ref network 'management))
+             (address (assq-ref network 'address))
+             (gateway (assq-ref network 'gateway))
+             (servers (assq-ref network 'name-servers)))
+        (when (and management (not (memq management '(dhcp static))))
+          (answers-error
+           (format #f "unknown network management: ~a (expected dhcp or static)"
+                   management)))
+        (when (eq? management 'static)
+          (unless address
+            (answers-error "static networking needs an address in CIDR form"))
+          (unless (ipv4-cidr? address)
+            (answers-error
+             (format #f "network address is not in CIDR form: ~a" address)))
+          (unless (and (string? gateway) (non-empty-string? gateway))
+            (answers-error "static networking needs a gateway")))
+        (when (and (not (eq? management 'static)) (or address gateway))
+          (answers-error
+           "address and gateway belong to static networking; set (management . static) or drop them"))
+        (when servers
+          (unless (and (list? servers) (every non-empty-string? servers))
+            (answers-error "network name-servers must be a list of host names")))))))
+
+(define (check-root-access answers)
+  "Root may be unreachable over SSH, reachable by key, or reachable by
+password.  The key policy needs a key, or the machine is locked out of the
+only access path the operator asked for."
+  (let ((policy (assq-ref answers 'root-ssh))
+        (keys (assq-ref answers 'root-ssh-keys)))
+    (when (and policy (not (memq policy %root-ssh-policies)))
+      (answers-error
+       (format #f "unknown root-ssh policy: ~a (expected one of: ~a)"
+               policy
+               (string-join (map symbol->string %root-ssh-policies) ", "))))
+    (when keys
+      (unless (and (list? keys) (every non-empty-string? keys))
+        (answers-error "root-ssh-keys must be a list of public keys")))
+    (when (and (eq? policy 'key-only) (or (null? keys) (not keys)))
+      (answers-error
+       "root-ssh key-only needs at least one key in root-ssh-keys"))))
+
+(define %mount-presets '("/home" "/data" "/gnu"))
+
+(define (absolute-path? value)
+  (and (string? value) (string-prefix? "/" value)))
+
+(define (mount-ancestor? ancestor path)
+  "True when ANCESTOR is a strict directory ancestor of PATH, so that a
+partition mounted at ANCESTOR would hide one declared at PATH."
+  (let ((prefix (if (string-suffix? "/" ancestor)
+                    ancestor
+                    (string-append ancestor "/"))))
+    (and (string-prefix? prefix path)
+         (not (string=? prefix (string-append path "/"))))))
+
+(define (check-mounts answers)
+  "Every mount point is absolute, unique, and not nested inside another
+partition of the same disk.  A duplicate hides the entry it shadows, and a
+nested pair cannot both be created: the inner one would live inside the
+outer one's file system."
+  (let* ((storage (assq-ref answers 'storage))
+         (mounts (and storage (assq-ref storage 'mounts))))
+    (when mounts
+      (unless (list? mounts)
+        (answers-error "storage.mounts must be a list"))
+      (let loop ((entries mounts) (seen '()))
+        (when (pair? entries)
+          (let* ((entry (car entries))
+                 (device (assq-ref entry 'device))
+                 (erase (assq-ref entry 'erase))
+                 (table (assq-ref entry 'table-type))
+                 (partitions (assq-ref entry 'partitions)))
+            (unless (answer-alist? entry)
+              (answers-error "each storage.mounts entry must be an association list"))
+            (unless (and (string? device) (non-empty-string? device))
+              (answers-error "each storage.mounts entry needs a device"))
+            (when (and erase (not (boolean? erase)))
+              (answers-error
+               (format #f "erase for ~a must be #t or #f" device)))
+            (when table
+              (unless (memq table %table-types)
+                (answers-error
+                 (format #f "unknown partition table type: ~a (expected gpt or msdos)"
+                         table))))
+            (unless (and (list? partitions) (not (null? partitions)))
+              (answers-error
+               (format #f "~a needs at least one partition" device)))
+            (let partition-loop ((rest partitions) (paths seen) (disk-paths '()))
+              (when (pair? rest)
+                (let* ((partition (car rest))
+                       (path (assq-ref partition 'mount-point))
+                       (size (assq-ref partition 'size))
+                       (filesystem (assq-ref partition 'filesystem))
+                       (options (assq-ref partition 'options))
+                       (subvolumes (assq-ref partition 'subvolumes)))
+                  (unless (answer-alist? partition)
+                    (answers-error "each partition must be an association list"))
+                  (unless (absolute-path? path)
+                    (answers-error
+                     (format #f "mount point must be an absolute path: ~a" path)))
+                  (when (member path '("/" "/boot/efi"))
+                    (answers-error
+                     (format #f "~a belongs to the system disk; choose it there" path)))
+                  (when (member path paths)
+                    (answers-error
+                     (format #f "mount point declared twice: ~a" path)))
+                  (when (any (lambda (other) (mount-ancestor? other path)) disk-paths)
+                    (answers-error
+                     (format #f "mount point ~a sits inside another partition of the same disk" path)))
+                  (when (and size (not (and (integer? size) (>= size 0))))
+                    (answers-error
+                     (format #f "size of ~a must be a non-negative integer of MiB" path)))
+                  (when filesystem
+                    (unless (and (string? filesystem) (fs-lookup filesystem))
+                      (answers-error
+                       (format #f "unknown filesystem for ~a: ~a (expected one of: ~a)"
+                               path filesystem (string-join (fs-names) ", "))))
+                    (when (and subvolumes (not (string=? filesystem "btrfs")))
+                      (answers-error
+                       (format #f "subvolumes are a btrfs feature; ~a is ~a"
+                               path filesystem))))
+                  (when options
+                    (unless (string? options)
+                      (answers-error
+                       (format #f "mount options for ~a must be a string" path))))
+                  (when subvolumes
+                    (unless (and (list? subvolumes) (every pair? subvolumes))
+                      (answers-error
+                       (format #f "subvolumes of ~a must be a list of entries" path)))
+                    (for-each
+                     (lambda (sub)
+                       (unless (answer-alist? sub)
+                         (answers-error
+                          (format #f "each subvolume of ~a must be an alist of name and mount-point"
+                                  path)))
+                       (let ((name (assq-ref sub 'name))
+                             (sub-path (assq-ref sub 'mount-point)))
+                         (unless (and (string? name) (non-empty-string? name))
+                           (answers-error
+                            (format #f "a subvolume of ~a needs a name" path)))
+                         (unless (absolute-path? sub-path)
+                           (answers-error
+                            (format #f "subvolume mount point must be an absolute path: ~a"
+                                    sub-path)))
+                         (when (member sub-path paths)
+                           (answers-error
+                            (format #f "mount point declared twice: ~a" sub-path)))))
+                     subvolumes))
+                  (partition-loop (cdr rest)
+                                  (cons path paths)
+                                  (cons path disk-paths)))))
+            (loop (cdr entries)
+                  (append seen
+                          (map (lambda (p) (assq-ref p 'mount-point))
+                               partitions)))))
+        ))))
+
+(define (check-files answers)
+  "A file needs a source and an absolute destination; a relative destination
+would land inside whatever the working directory happens to be."
+  (let ((files (assq-ref answers 'files)))
+    (when files
+      (unless (and (list? files) (every pair? files))
+        (answers-error "files must be a list of entries"))
+      (for-each
+       (lambda (file)
+         (unless (answer-alist? file)
+           (answers-error "each files entry must be an association list"))
+         (for-each
+          (lambda (entry)
+            (unless (memq (car entry) '(source destination owner mode))
+              (answers-error (format #f "unknown files key: ~a" (car entry)))))
+          file)
+         (let ((source (assq-ref file 'source))
+               (destination (assq-ref file 'destination))
+               (mode (assq-ref file 'mode)))
+           (unless (and (string? source) (non-empty-string? source))
+             (answers-error "each file needs a source"))
+           (unless (absolute-path? destination)
+             (answers-error
+              (format #f "file destination must be an absolute path: ~a" destination)))
+           (when mode
+             (unless (and (string? mode) (string-match "^[0-7]{3,4}$" mode))
+               (answers-error
+                (format #f "file mode must be three or four octal digits: ~a" mode))))))
+       files))))
+
+(define (check-scripts answers)
+  "Scripts are executed, so both are named by path and neither is allowed to
+be empty: an empty script is a typo that would otherwise pass silently."
+  (let ((scripts (assq-ref answers 'scripts)))
+    (when scripts
+      (unless (answer-alist? scripts)
+        (answers-error "scripts must be an association list"))
+      (for-each
+       (lambda (entry)
+         (unless (memq (car entry) '(pre-install post-install))
+           (answers-error (format #f "unknown scripts key: ~a" (car entry)))))
+       scripts)
+      (for-each
+       (lambda (key)
+         (let ((value (assq-ref scripts key)))
+           (when value
+             (unless (and (string? value) (non-empty-string? value))
+               (answers-error
+                (format #f "scripts.~a must be a non-empty path" key))))))
+       '(pre-install post-install)))))
+
+(define (check-storage-mounts answers)
+  "The partition table type and the root mount options live beside the root
+file system they describe."
+  (let* ((storage (assq-ref answers 'storage))
+         (table (and storage (assq-ref storage 'table-type)))
+         (options (and storage (assq-ref storage 'options))))
+    (when table
+      (unless (memq table %table-types)
+        (answers-error
+         (format #f "unknown partition table type: ~a (expected gpt or msdos)"
+                 table))))
+    (when options
+      (unless (string? options)
+        (answers-error "storage options must be a string of mount options")))))
+
 (define (validate-answers answers)
   "Validate an answer form.  Return the form unchanged, or raise an
 answers error listing the first problem found."
@@ -296,4 +617,11 @@ answers error listing the first problem found."
   (check-proxy answers)
   (check-software answers)
   (check-desktop answers)
+  (check-ntp answers)
+  (check-network answers)
+  (check-root-access answers)
+  (check-storage-mounts answers)
+  (check-mounts answers)
+  (check-files answers)
+  (check-scripts answers)
   answers)

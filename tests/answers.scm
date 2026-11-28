@@ -291,6 +291,225 @@
          (append (desktop-form "desktop" '())
                  '((environmentsz . (gnome)))))
         #f)
-      (lambda args #t))))
+      (lambda args #t)))
+
+  ;; --- schema version 2 ------------------------------------------------
+
+  (define (v2 sections)
+    "A schema-2 answer form: the required keys plus SECTIONS, each a
+top-level entry such as (ntp (policy . daemon))."
+    (append `((schema-version . 2)
+              (profile . "headless")
+              (storage (mode . simple) (disk . "/dev/vda"))
+              (users ((name . "tester") (group . "users"))))
+            sections))
+
+  (define (storage-form storage)
+    "A schema-2 answer form whose storage section is STORAGE."
+    `((schema-version . 2)
+      (profile . "headless")
+      (storage . ,storage)
+      (users ((name . "tester") (group . "users")))))
+
+  (define (rejected form)
+    (catch #t
+      (lambda () (validate-answers form) #f)
+      (lambda args #t)))
+
+
+  (define (mounts-test device . partitions)
+    "A schema-2 answer form whose storage section mounts DEVICE at these
+PARTITIONS.  DEVICE may be #f to build an entry that names no disk."
+    (let ((entry (append (if device (list (cons 'device device)) '())
+                         (list (cons 'erase #t)
+                               (cons 'partitions partitions)))))
+      (storage-form `((mode . simple) (disk . "/dev/vda")
+                      (mounts ,entry)))))
+
+  (define (schema-1 . sections)
+    "A schema-1 answer form with SECTIONS appended."
+    (append `((schema-version . 1)
+              (profile . "headless")
+              (storage (mode . simple) (disk . "/dev/vda"))
+              (users ((name . "tester") (group . "users"))))
+            sections))
+
+  (test-assert "schema-version 3 is refused"
+    (rejected (acons 'schema-version 3
+                     (cdr (schema-1)))))
+
+  (test-assert "schema 2 keys under schema-version 1 are refused"
+    (rejected (schema-1 '(ntp (policy . daemon)))))
+
+  (test-assert "the same file under schema-version 2 validates"
+    (validate-answers (v2 '((ntp (policy . daemon))))))
+
+  (test-assert "ntp policy off validates"
+    (validate-answers (v2 '((ntp (policy . off))))))
+
+  (test-assert "ntp policy once with servers validates"
+    (validate-answers
+     (v2 '((ntp (policy . once) (servers . ("time.example.net")))))))
+
+  (test-assert "an unknown ntp policy is refused"
+    (rejected (v2 '((ntp (policy . sometimes))))))
+
+  (test-assert "ntp servers must be a list"
+    (rejected (v2 '((ntp (policy . daemon) (servers . "time.example.net"))))))
+
+  (test-assert "static networking without an address is refused"
+    (rejected (v2 '((network (management . static) (interface . "eno1")
+                             (gateway . "192.0.2.1"))))))
+
+  (test-assert "a static address outside CIDR form is refused"
+    (rejected (v2 '((network (management . static) (interface . "eno1")
+                             (address . "192.0.2.10") (gateway . "192.0.2.1"))))))
+
+  (test-assert "a static address with a bad prefix is refused"
+    (rejected (v2 '((network (management . static) (interface . "eno1")
+                             (address . "192.0.2.10/64")
+                             (gateway . "192.0.2.1"))))))
+
+  (test-assert "an address on a DHCP interface is refused"
+    (rejected (v2 '((network (management . dhcp) (interface . "eno1")
+                             (address . "192.0.2.10/24"))))))
+
+  (test-assert "static networking with address, gateway and DNS validates"
+    (validate-answers
+     (v2 '((network (management . static) (interface . "eno1")
+                    (address . "192.0.2.10/24") (gateway . "192.0.2.1")
+                    (name-servers . ("192.0.2.53" "1.1.1.1")))))))
+
+  (test-assert "an unknown network key is refused"
+    (rejected (v2 '((network (management . dhcp) (interface . "eno1")
+                             (mtu . 1500))))))
+
+  (test-assert "root-ssh key-only without a key is refused"
+    (rejected (v2 '((root-ssh . key-only)))))
+
+  (test-assert "root-ssh key-only with a key validates"
+    (validate-answers
+     (v2 '((root-ssh . key-only)
+           (root-ssh-keys "ssh-ed25519 AAAA...")))))
+
+  (test-assert "root-ssh password without a key validates"
+    (validate-answers (v2 '((root-ssh . password)))))
+
+  (test-assert "an unknown root-ssh policy is refused"
+    (rejected (v2 '((root-ssh . always)))))
+
+  (test-assert "an unknown partition table type is refused"
+    (rejected (storage-form '((mode . simple) (disk . "/dev/vda")
+                              (table-type . mbr)))))
+
+  (test-assert "msdos is accepted as a table type"
+    (validate-answers
+     (storage-form '((mode . simple) (disk . "/dev/vda")
+                     (table-type . msdos)))))
+
+  (test-assert "root mount options must be a string"
+    (rejected (storage-form '((mode . simple) (disk . "/dev/vda")
+                              (options . 42)))))
+
+  (test-assert "a string of root mount options validates"
+    (validate-answers
+     (storage-form '((mode . simple) (disk . "/dev/vda")
+                     (options . "noatime,compress=zstd:3")))))
+
+  (test-assert "a mount point that is not absolute is refused"
+    (rejected (mounts-test "/dev/sdb"
+                           `((mount-point . "gnu") (size . 0)
+                             (filesystem . "btrfs")))))
+
+  (test-assert "the system disk mount points are refused on another disk"
+    (rejected (mounts-test "/dev/sdb"
+                           `((mount-point . "/") (size . 0)
+                             (filesystem . "ext4")))))
+
+  (test-assert "a mount point declared twice is refused"
+    (rejected (mounts-test "/dev/sdb"
+                           `((mount-point . "/gnu") (size . 0)
+                             (filesystem . "btrfs"))
+                           `((mount-point . "/gnu") (size . 0)
+                             (filesystem . "ext4")))))
+
+  (test-assert "a mount point nested inside another of the same disk is refused"
+    (rejected (mounts-test "/dev/sdb"
+                           `((mount-point . "/data") (size . 0)
+                             (filesystem . "ext4"))
+                           `((mount-point . "/data/store") (size . 0)
+                             (filesystem . "ext4")))))
+
+  (test-assert "an unknown filesystem on a mount point is refused"
+    (rejected (mounts-test "/dev/sdb"
+                           `((mount-point . "/gnu") (size . 0)
+                             (filesystem . "zfs")))))
+
+  (test-assert "subvolumes on a non-btrfs mount point are refused"
+    (rejected (mounts-test "/dev/sdb"
+                           `((mount-point . "/gnu") (size . 0)
+                             (filesystem . "ext4")
+                             (subvolumes ((name . "home")
+                                          (mount-point . "/home")))))))
+
+  (test-assert "a btrfs mount point with subvolumes validates"
+    (validate-answers
+     (mounts-test "/dev/sdb"
+                  `((mount-point . "/gnu") (size . 0)
+                    (filesystem . "btrfs")
+                    (options . "compress=zstd:3,noatime")
+                    (subvolumes ((name . "home")
+                                 (mount-point . "/home")))))))
+
+  (test-assert "a mount point without a device is refused"
+    (rejected (mounts-test #f
+                           `((mount-point . "/gnu") (size . 0)
+                             (filesystem . "btrfs")))))
+
+  (test-assert "a negative partition size is refused"
+    (rejected (mounts-test "/dev/sdb"
+                           `((mount-point . "/gnu") (size . -1)
+                             (filesystem . "btrfs")))))
+
+  (test-assert "an erase consent that is not a boolean is refused"
+    (rejected
+     (storage-form
+      '((mode . simple) (disk . "/dev/vda")
+        (mounts ((device . "/dev/sdb") (erase . "yes")
+                 (partitions ((mount-point . "/gnu") (size . 0)
+                              (filesystem . btrfs)))))))))
+
+  (test-assert "a file with a relative destination is refused"
+    (rejected (v2 '((files ((source . "ca.pem")
+                            (destination . "etc/ssl/ca.pem")))))))
+
+  (test-assert "a file with a bad mode is refused"
+    (rejected (v2 '((files ((source . "ca.pem")
+                            (destination . "/etc/ssl/ca.pem")
+                            (mode . "xyz")))))))
+
+  (test-assert "a file with an absolute destination and an octal mode validates"
+    (validate-answers
+     (v2 '((files ((source . "ca.pem")
+                   (destination . "/etc/ssl/certs/site.pem")
+                   (owner . "root:root")
+                   (mode . "0644")))))))
+
+  (test-assert "an unknown files key is refused"
+    (rejected (v2 '((files ((source . "ca.pem")
+                            (destination . "/etc/x")
+                            (perm . "0644")))))))
+
+  (test-assert "an empty script path is refused"
+    (rejected (v2 '((scripts (pre-install . ""))))))
+
+  (test-assert "an unknown scripts key is refused"
+    (rejected (v2 '((scripts (pre . "/tmp/pre.sh"))))))
+
+  (test-assert "both script paths validate"
+    (validate-answers
+     (v2 '((scripts (pre-install . "/tmp/pre.sh")
+                    (post-install . "/tmp/post.sh")))))))
+
 
 (exit (if (zero? (test-runner-fail-count runner)) 0 1))
