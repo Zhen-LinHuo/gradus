@@ -32,76 +32,66 @@ style = swapping one stylesheet. Dark mode follows `prefers-color-scheme`
 with a manual override on `data-theme`.
 
 Initial candidate set (user shortlist): **apple**, **expo**,
-**dell-1996**, **opencode**. ibm/coinbase/stripe/notion/revolut/linear/
-vercel tokens can be generated the same way at any time.
+**dell-1996**, **opencode**. Other enlisted styles can be generated the same
+way at any time.
 
 Offline rule: no webfonts. Each token file names a system/bundled stack;
 styles whose identity needs a licensed face (Sohne, Aeonik Pro) fall back
 per their substitution table.
 
-## Feature baseline (vs openSUSE TW and Agama)
+## What the browser does better
 
-openSUSE TW's installer is the functional ceiling the user benchmarked;
-Agama is the only comparable web installer, weaker than TW. Gradus web must
-at minimum match the TW capabilities Gradus already models, and close the
-two TUI gaps the user called out.
+The page set in `pages.md` is the same for both front ends. The browser
+changes how two of its pages *feel*, not what they collect:
 
-| Capability | TW | Agama | Gradus web plan |
-|---|---|---|---|
-| Locale / keyboard / timezone **searchable, fully visible lists** | ✅ | partial | ✅ native browser lists + filter box — **no hidden items, no blind selection** (TUI gap #1 closed at the frontend; the TUI can reuse the same filtered-list core later) |
-| Storage: multiple disks, per-disk layout, advanced partitioning | ✅ full expert partitioner | partial | ✅ multi-disk answers (`storage.disks` list → per-disk layout), expert fields (fs per partition, mount points, sizes, encryption per disk) — **TUI gap #2 closed in the schema first, then surfaced** |
-| Software selection: patterns/presets | ✅ patterns | ✅ | ✅ package-groups (already in core) rendered as checkbox groups |
-| Boot: bootloader device, menu timeout, kernel params, serial console | ✅ | ✅ | ✅ (core already models; web renders fields) |
-| Network: NIC selection, DHCP/static, DNS | ✅ | ✅ | ✅ (core models) |
-| Users: accounts, groups, SSH keys | ✅ | ✅ | users + keys (keys via web paste — TUI omitted) |
-| Install source: mirrors, proxies, substitute order | ✅ | ✅ | ✅ (core selection models) |
-| Review: inspect + edit generated config before install | ⚠️ (YaST: yes) | ✅ | ✅ core review state machine (inspect file, hand-edit, re-sync) |
-| Unattended answers file | AutoYaST | ✅ | ✅ core `--answers` |
-| Rollback-friendly review | n/a | n/a | ✅ generations are a Guix property; review page links the mechanism |
+- **Every list is fully visible and filterable.** The locale, timezone,
+  keyboard, package-group and disk lists render as native scrollable
+  controls with a filter box. Nothing is hidden below a fold the operator
+  cannot reach, and nothing has to be selected blind. The core keeps
+  returning the whole option list; the front end decides how much of it is
+  on screen at once.
+- **Storage is edited as a table, not a form.** Each disk in
+  `storage.mounts` is a row: device, consent, mount point, file system,
+  size, mount options. The mount-point column offers the four presets
+  (`/`, `/home`, `/data`, `/gnu`) plus any absolute path, and the `/gnu`
+  row carries the explanation from `pages.md` inline — what lives there,
+  and what happens if that disk is lost. Adding a disk is adding a row;
+  removing one is removing it.
 
-Deliberately out of scope (matching the core contract): KDUMP, security
-profiles (SELinux/AppArmor), product-registration flows, atomic-update
-presets.
+Both are rendering choices over answers the schema already accepts, so the
+TUI and `--answers` get the same capabilities without waiting for the
+browser.
 
-## Storage schema upgrade (prerequisite for gap #2)
+## API
 
-The answers schema gains an optional multi-disk shape while staying
-backward-compatible:
-
-```scheme
-(storage
- (mode . simple)                    ; simple | lvm
- (disks . (                         ; NEW: ≥1 disk; single-disk = current shape
-   (disk . "/dev/vda")
-   (role . system)                  ; system | data
-   (esp-size . 1024) (swap-size . 4096) (root-size . 0)
-   (filesystem . ext4)
-   (encryption . #f))))
-```
-
-Rules carried over unchanged: data volumes are adopted never formatted;
-LUKS1 for encrypted roots; unknown keys rejected. The wizard/storage core
-gains `storage-disks` validation (roles, per-disk minimums, system-role
-required exactly once). TUI backport is optional and may follow.
-
-## Progress streaming
-
-Installation progress (`[1/4] … [4/4]`, substitution hits, daemon log
-lines) streams to the browser over a poll of `GET /api/progress`
-(no WebSocket dependency in the vanilla stack). Failure renders the typed
-condition from the core with the contract's exit-code mapping.
-
-## Endpoints (Guile core already owns the state)
+The core exposes a JSON API over the same state machine. The front end
+reads wizard state, posts field values, and polls progress; the core
+validates on every transition, so an invalid answer is rejected with the
+same typed condition the CLI reports.
 
 | Method | Path | Purpose |
-|---|---|---|
-| GET | `/api/wizard` | current step, fields (label/kind/value/options), defaults |
-| POST | `/api/wizard/next` · `/api/wizard/back` | step transitions (validation runs core-side) |
-| POST | `/api/wizard/values` | field updates for the current step |
-| POST | `/api/install/begin` | gate 1 acknowledged → prepare + serialize |
-| GET | `/api/review` | summary from the declaration file (hand-edit detection) |
-| POST | `/api/install/run` | gate 2 acknowledged → init, progress handle |
-| GET | `/api/progress` | poller: stage, log tail, exit state |
+|:--|:--|:--|
+| GET | `/api/wizard` | Current step, its fields, their values and option lists |
+| POST | `/api/wizard/next` | Advance one step; runs the step's validation |
+| POST | `/api/wizard/back` | Return one step |
+| POST | `/api/wizard/values` | Set field values on the current step |
+| POST | `/api/install/begin` | First confirmation (erase consent) |
+| GET | `/api/review` | The rendered declaration and the answers behind it |
+| POST | `/api/install/run` | Second confirmation; starts the installation |
+| GET | `/api/progress` | Stage, log tail, exit state |
+
+The API is a transport for the state machine, not a second implementation of
+it: every mutation goes through the same validation the TUI calls, and the
+installation itself is the same `guix system init`.
+
+## Reach
+
+The server binds to the live environment's address so a second machine on
+the same network can drive the installation — the headless case the console
+TUI serves over serial, served over HTTP instead. The address and the
+self-signed certificate's fingerprint are printed on the console of the
+machine being installed, because a certificate nobody can verify is an
+invitation to type a root password into the wrong page.
 
 ## Non-goals
 

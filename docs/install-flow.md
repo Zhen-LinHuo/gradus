@@ -151,8 +151,9 @@ authorised during installation disappears at the first boot.
 
 ## Assembled storage: RAID and LVM
 
-The NAS mode assembles data volumes from disks that change over time. The
-design survives that because mount addressing is separated from assembly:
+A data pool is assembled from member disks that may be replaced over the
+machine's life. The design survives that because mount addressing is
+separated from assembly:
 
 | Layer | What it is | Identity |
 |:--|:--|:--|
@@ -168,9 +169,9 @@ Consequences that the schema and the renderer must honour:
 - Data volumes are **adopted, never created implicitly**: a data-volume entry
   carries the file-system UUID of the existing volume, and the installer
   assembles — but does not format — it.
-- Root and boot stay outside the data pool: `gradus-root` and `GRADUS-ESP`
-  are independent of whatever happens to the data disks, which is why a
-  failing data array cannot take the boot path down.
+- Root and boot stay outside the data pool: the root and ESP labels are
+  independent of whatever happens to the data disks, which is why a failing
+  data array cannot take the boot path down.
 - `blkid` reports the file system on an assembled device exactly as on a
   partition, so the label-to-UUID device map needs no special case.
 
@@ -190,3 +191,46 @@ show:
    from.
 2. The exact sources that will be used — channels, substitute servers, proxy —
    because those are the decisions that are hardest to notice after the fact.
+
+
+## Capability against the reference installers
+
+The two references are not equally capable, and the differences decide what
+this installer copies and what it refuses. YaST's Expert Partitioner is the
+ceiling: exact per-partition sizes, a file system and mount options per
+partition, partition labels, LUKS per device, LVM with a separate `/home`
+logical volume, RAID, btrfs subvolumes, whole-disk formatting, a choice of
+partition table, and a rescan after hardware is plugged in. Agama, the web
+installer, covers most of that through a proposal plus an override model, and
+adds automation: profiles in JSON/Jsonnet, a CLI that drives the whole
+installation, and remote control of one machine from another. Agama is weaker
+in two places — it cannot create RAID devices or edit btrfs subvolumes in its
+web interface, only in a profile — and both of those are deliberate limits of
+its interface rather than of its model.
+
+What follows from that for Gradus:
+
+- **Storage granularity is taken from YaST, not from Agama.** Mount options,
+  per-partition file systems and sizes, subvolumes and reuse-versus-format are
+  all expressible in a Guix declaration, so the schema carries them. The
+  proposal-plus-override model is the better interface, but a proposal that
+  cannot express what the operator meant is a proposal that gets overridden by
+  hand anyway.
+- **Automation is taken from Agama.** A profile that can be generated, loaded,
+  validated and exported without running an installation is the shape of an
+  answer file, and `--dry-run` plus the review page is this project's version
+  of it.
+- **What neither reference can express is refused rather than approximated.**
+  A bootloader password has no field in Guix's `bootloader-configuration`; a
+  hardware-clock toggle has no field either. Collecting either would produce a
+  setting that the declaration silently drops, which is worse than never
+  offering it. Both are named in `pages.md` under what is deliberately absent.
+- **What Guix expresses differently is given Guix's shape.** Serial console is
+  one answer that produces two settings — the bootloader terminals and the
+  kernel's console argument — because that is what the hardware needs.
+  NVRAM policy is a choice between two bootloaders Guix already ships, not a
+  boolean bolted onto one.
+
+The stage boundaries and the individual settings are otherwise kept: they have
+survived a decade of hardware and operator habits, and a new installer that
+invents its own order teaches its users a new order for no benefit.

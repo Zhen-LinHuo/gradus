@@ -131,7 +131,7 @@ repository's voice; the patch belongs to the tree that will carry it.
 # In this repository
 guix shell -D -f guix.scm -- make check
 
-# Against a Guix checkout, for upstream work
+#### Against a Guix checkout, for upstream work
 ./pre-inst-env guix system --help
 ```
 
