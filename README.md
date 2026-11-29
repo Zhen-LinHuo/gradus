@@ -159,13 +159,15 @@ Not yet consumed: channels, and the `profile` key's own package set.
       `operating-system`, keep provenance.
 - [x] v0.2 — storage: `simple` and `lvm` targets prepared and declared; data
       volumes adopted, never created.
-- [ ] v0.3 — **installer core and TUI**: the page flow of `docs/pages.md`
+- [x] v0.3 — **installer core and TUI**: the page flow of `docs/pages.md`
       driven by one core, with a console front-end that also works over a
       serial line (the only front-end a board without display output can
-      always fall back to).  Interface language includes Simplified Chinese.
-      The answer schema of `docs/contract.md` is version 2: mount points and
-      mount options on additional disks, a partition table choice, static
-      addressing with DNS, the NTP policy, the root SSH policy, TLS
+      always fall back to).  The console serves English only — the Linux
+      console cannot render CJK with its fixed 512-glyph font — and Simplified
+      Chinese belongs to the web front-end, which shares the same string
+      tables.  The answer schema of `docs/contract.md` is version 2: mount
+      points and mount options on additional disks, a partition table choice,
+      static addressing with DNS, the NTP policy, the root SSH policy, TLS
       certificates to trust, target files and pre/post-install scripts.
 - [ ] v0.4 — **ISO integration and unattended installs**: the wizard boots
       straight from the official-style ISO; `--target`, `--erase`, `--yes` and
