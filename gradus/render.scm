@@ -35,6 +35,7 @@
             %esp-label
             render-answers
             render-answers/devices
+            mount-flags mount-options
             root-ssh-permit
             certificate-environment
             answer-authorized-keys
@@ -227,6 +228,40 @@ map is keyed by label strings, so the lookup is by `assoc-ref'."
               (file-system-label label)))
         (file-system-label label))))
 
+;; Mount flags as mount(8) spells them, mapped onto the names Guix's
+;; file-system record accepts.  noatime is a VFS flag rather than an ext4
+;; parameter: handed to the file system driver it is refused at boot, by
+;; which time the installation has long looked complete.
+(define %mount-flags
+  '(("ro" . read-only) ("read-only" . read-only)
+    ("bind" . bind-mount) ("bind-mount" . bind-mount)
+    ("nosuid" . no-suid) ("no-suid" . no-suid)
+    ("nodev" . no-dev) ("no-dev" . no-dev)
+    ("noexec" . no-exec) ("no-exec" . no-exec)
+    ("noatime" . no-atime) ("no-atime" . no-atime)
+    ("nodiratime" . no-diratime) ("no-diratime" . no-diratime)
+    ("strictatime" . strict-atime) ("strict-atime" . strict-atime)
+    ("lazytime" . lazy-time) ("lazy-time" . lazy-time)
+    ("shared" . shared)))
+
+(define (mount-flag-tokens text)
+  (if (string? text)
+      (string-tokenize text (char-set-complement (char-set #\,)))
+      '()))
+
+(define (mount-flags text)
+  "The flags in TEXT, named as the file-system record wants them."
+  (filter-map (lambda (token) (assoc-ref %mount-flags token))
+              (mount-flag-tokens text)))
+
+(define (mount-options text)
+  "TEXT without its flags: what the file system driver itself takes, or #f
+when there is nothing left."
+  (let ((rest (filter-map (lambda (token)
+                            (and (not (assoc-ref %mount-flags token)) token))
+                          (mount-flag-tokens text))))
+    (if (null? rest) #f (string-join rest ","))))
+
 (define (simple-file-systems answers device-map efi?)
   "The file systems for `simple' storage mode: one ext4 root, plus an EFI
 system partition on an EFI machine.  A BIOS machine has a BIOS Boot partition
@@ -242,7 +277,8 @@ addressed by UUID when the map knows them, by label otherwise."
                          (string-append "/dev/mapper/" (crypt-name answers))
                          (file-system-by-label %root-label fs device-map)))
              (type fs)
-             (options options)))
+             (flags (mount-flags options))
+             (options (mount-options options))))
      (if efi?
          (list (file-system
                  (mount-point "/boot/efi")
@@ -516,7 +552,8 @@ gave."
                    (mount-point (assq-ref partition 'mount-point))
                    (device device)
                    (type (or type (fs-default)))
-                   (options options)))
+                   (flags (mount-flags options))
+                   (options (mount-options options))))
            (subvolumes (assq-ref partition 'subvolumes)))
        (cons base
              (if (and subvolumes (string=? (or type "") "btrfs"))
@@ -525,8 +562,10 @@ gave."
                          (mount-point (assq-ref sub 'mount-point))
                          (device device)
                          (type "btrfs")
-                         (options (mount-options-with-subvol
-                                   options (assq-ref sub 'name)))))
+                         (flags (mount-flags options))
+                         (options (mount-options
+                                   (mount-options-with-subvol
+                                    options (assq-ref sub 'name))))))
                       subvolumes)
                  '()))))
    (mount-partitions (assq-ref answers 'storage))))

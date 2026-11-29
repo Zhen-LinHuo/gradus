@@ -238,7 +238,7 @@
     (and (string-contains text "IGRQ5qo7QqONl9NTwcIQD6Pm0xZMTtmgdPdtWVVarZBT")
          (string-contains text "\"root\""))))
 
-(test-assert "root mount options reach the root file system"
+(test-assert "root mount flags reach the root file system"
   (let* ((os (generated-os
                  '((storage (mode . simple) (disk . "/dev/vda")
                             (options . "noatime")))
@@ -246,7 +246,11 @@
          (root (find (lambda (fs)
                        (string=? (file-system-mount-point fs) "/"))
                      (operating-system-file-systems os))))
-    (and root (string=? (file-system-options root) "noatime"))))
+    ;; noatime is a mount flag, not an ext4 parameter: as an option the
+    ;; kernel refuses it at boot, after the install looked complete.
+    (and root
+         (memq 'no-atime (file-system-flags root))
+         (not (file-system-options root)))))
 
 (define gnu-entry
   (list (cons 'device "/dev/vdb")
@@ -266,7 +270,8 @@
                       (string=? (file-system-mount-point fs) "/gnu"))
                     (operating-system-file-systems os))))
     (and gnu
-         (string=? (file-system-options gnu) "compress=zstd:3,noatime")
+         (string=? (file-system-options gnu) "compress=zstd:3")
+         (memq 'no-atime (file-system-flags gnu))
          (string=? (file-system-type gnu) "btrfs"))))
 
 (test-assert "the declaration points git and the daemon at the bundle"

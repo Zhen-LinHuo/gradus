@@ -216,7 +216,10 @@ carry is absent from the alist; a file that is not a declaration raises."
     (format port "      (type ~s)~%" (file-system-type fs))
     ;; Mount options are part of the file system, not an afterthought: the
     ;; /gnu preset and every re-used volume are expressed here.
-    (let ((options (file-system-options fs)))
+    (let ((flags (file-system-flags fs))
+          (options (file-system-options fs)))
+      (when (pair? flags)
+        (format port "      (flags '~s)~%" flags))
       (when (and options (string? options) (not (string-null? options)))
         (format port "      (options ~s)~%" options)))
     (format port "    )~%")))
