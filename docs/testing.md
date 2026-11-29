@@ -299,7 +299,7 @@ Pass criteria:
 - a `post-install` script that exits non-zero stops the installation with
   exit 4 and names the script.
 
-## Matrix
+## Coverage matrix
 
 Every release candidate is installed at least once per row.
 

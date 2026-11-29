@@ -10,6 +10,7 @@ AGENTS.local.md
 *.img
 *.qcow2
 *.log
+/site/
 
 # Editors and OS
 .DS_Store

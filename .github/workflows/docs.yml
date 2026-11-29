@@ -1,0 +1,65 @@
+# Build the documentation site on every change, publish it on every push to
+# main.  The site used to be deployed by hand with `mike`, and the published
+# copy fell behind the source the moment a change was not followed by one —
+# which is how the site came to show a section the repository had deleted.
+#
+# Build tools come from PyPI only: mkdocs, mkdocs-material, mkdocs-static-i18n
+# and mike.  Nothing here needs node.
+name: docs
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Install the build tools
+        run: pip install "mkdocs==1.6.1" "mkdocs-material==9.8.2" mkdocs-static-i18n mike
+
+      - name: Build
+        run: mkdocs build --strict
+
+  deploy:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # mike publishes into the gh-pages branch; it needs its history
+          fetch-depth: 0
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Install the build tools
+        run: pip install "mkdocs==1.6.1" "mkdocs-material==9.8.2" mkdocs-static-i18n mike
+
+      - name: Read the product version
+        id: version
+        run: |
+          value=$(sed -n 's/.*Product version: \*\*\([0-9.]*\)\*\*.*/\1/p' docs/architecture.md)
+          echo "value=$value" >> "$GITHUB_OUTPUT"
+
+      - name: Deploy
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          mike deploy --push --update-aliases "${{ steps.version.outputs.value }}" latest

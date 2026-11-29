@@ -8,18 +8,6 @@ universe. The rule is therefore:
 > Keep here only what needs a product: the end-to-end flow, the unattended
 > contract, and the disk-writing experience.
 
-## Candidates for upstream
-
-| Feature | Why it is generic | Shape of the patch |
-|:--|:--|:--|
-| Substitute URL and signing-key page | Every installation needs it; the current installer only toggles local discovery | A page plus a field in the installer's configuration record |
-| Bootloader options page | `bootloader-configuration` already models timeout, default entry, serial console | A page over existing fields |
-| Configuration import (`--config`) | Any operator with an existing declaration benefits | Larger; requires an installer entry point that skips the wizard |
-| Package selection beyond desktop environments | Every distribution's installer has it | Needs agreement on where the package list comes from |
-
-The first two are small, self-contained and useful to everyone. They should be
-offered upstream before this project grows its own versions of them.
-
 ## Stays here
 
 - The unattended answer-file contract (`docs/contract.md`). It is a product
