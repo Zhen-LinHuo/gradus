@@ -47,6 +47,33 @@ nav:
 
 plugins:
   - search
+  - i18n:
+      # docs/<page>.md is English, docs/<page>.zh.md is Chinese; the suffix
+      # structure keeps the URLs the site already has (/ and /zh/).  The locale
+      # is `zh`, not `zh_CN`, because Material ships its language partials under
+      # the codes it knows — `zh` is Simplified, `zh-TW` and `zh-Hant` are not.
+      # One build has to produce both: `mike deploy` runs mkdocs itself, so a
+      # second config file would be published as nothing.
+      docs_structure: suffix
+      fallback_to_default: true
+      languages:
+        - locale: en
+          default: true
+          name: English
+          build: true
+        - locale: zh
+          name: 中文
+          build: true
+          nav_translations:
+            Home: 首页
+            Architecture: 架构
+            Contract: 安装器契约
+            Pages: 页面规格
+            Install flow: 安装流程
+            Implementation: 实现
+            Testing: 验收测试
+            Upstream: 产品与上游
+            Web front-end: Web 前端
 
 markdown_extensions:
   - admonition
