@@ -9,6 +9,25 @@ changes to it.
 
 Contract version: **1**. Product version: **0.3.0**.
 
+## Design pattern
+
+The pattern is **model–view–controller over a finite state machine**.
+
+- **Model** — the core's data: the answer schema, the selection models, the
+  filesystem capability table, and the pure functions that turn them into a
+  declaration. Plain records, no UI imports, one truth for every frontend.
+- **View** — the frontends. They render the model and report input; they never
+  compute it. The ncurses TUI, the planned web front end and the
+  `--config`/`--answers` CLI are three views of the same model.
+- **Controller** — the state machines. `wizard.scm` decides which page follows
+  which and how far back reaches; `review.scm` decides when a declaration is
+  fit to install. They take the view's input, move the model, and hand the view
+  a new state to draw.
+
+The FSM half is why "back" is not a stack but a question the state machine
+answers with guards. The MVC half is why three frontends can share one truth —
+and the rule below is what keeps that true.
+
 ## Layers
 
 ```mermaid
