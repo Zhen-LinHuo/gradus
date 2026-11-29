@@ -242,11 +242,27 @@ The keys authorised for the live environment are the same keys written into the
 target, so a key that is only present during installation does not silently
 disappear at the first boot.
 
-A `tls-certificates` entry is trusted by the live environment for the duration
-of the installation and installed into the target's certificate bundle, so that
-the first fetch on the new system succeeds too. Certificates are read from a
-file, a path or the medium the operator is installing from — never fetched over
-the connection they are meant to authenticate.
+A `tls-certificates` entry is trusted for the duration of the installation and
+kept on the target, so that the first fetch on the new system succeeds too.
+Certificates are read from a file or a path — never fetched over the
+connection they are meant to authenticate.
+
+The mechanism is a PEM bundle built by concatenation: the certificates this
+host already trusts, followed by the ones the answer file names. The installer
+needs no tool to build it — no `openssl rehash`, which `nss-certs` itself uses
+only at build time, and adding a run-time dependency to the installation medium
+to save one file copy is not a trade worth making. A source that is not a
+certificate is refused before the bundle is written, and so before anything is
+fetched with it.
+
+The bundle lands in `/etc/gradus/ca-certificates.crt` on the target — a
+directory the installer already owns, never `/etc/ssl`, which the system profile
+owns. `SSL_CERT_FILE`, `GIT_SSL_CAINFO` and `CURL_CA_BUNDLE` are pointed at it:
+in the live environment for the duration of the installation, and in the
+target's `guix-configuration` afterwards. `GIT_SSL_CAINFO` is the variable git
+reads and refuses to work without, and the same three are the ones Guix's own
+services set. That the chain holds end to end can only be shown on the
+installation medium, not on a developer host — test T13 measures it.
 
 The channels file may pin each channel to a commit. The installer records the
 resolved commit in the provenance artefact and never rewrites the file.

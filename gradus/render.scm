@@ -35,6 +35,7 @@
             render-answers
             render-answers/devices
             root-ssh-permit
+            certificate-environment
             answer-authorized-keys
             answer-package-names
             answer-desktop-package-names
@@ -512,6 +513,18 @@ gave."
                       subvolumes)
                  '()))))
    (mount-partitions (assq-ref answers 'storage))))
+
+(define (certificate-environment answers)
+  "The environment entries that point git and the Guix daemon at the bundle
+the installer left in /etc/gradus, or none when the answers named no
+certificate.  The bundle is written there rather than into /etc/ssl because
+the system profile owns that directory."
+  (if (and (assq-ref answers 'source)
+           (assq-ref (assq-ref answers 'source) 'tls-certificates))
+      (list "SSL_CERT_FILE=/etc/gradus/ca-certificates.crt"
+            "GIT_SSL_CAINFO=/etc/gradus/ca-certificates.crt"
+            "CURL_CA_BUNDLE=/etc/gradus/ca-certificates.crt")
+      '()))
 
 (define (render-answers/devices answers device-map)
   "Render a validated answer form into an operating-system declaration.

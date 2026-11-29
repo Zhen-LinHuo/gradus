@@ -6,6 +6,7 @@
 (define-module (gradus install)
   #:use-module (ice-9 popen)
   #:use-module (ice-9 rdelim)
+  #:use-module (ice-9 ftw)
   #:use-module (ice-9 regex)
   #:use-module (ice-9 string-fun)
   #:use-module (web client)
@@ -34,7 +35,9 @@
             install-target-files!
             run-post-install!
             apply-proxy-environment
-            restart-guix-daemon))
+            restart-guix-daemon
+            build-ca-bundle
+            trust-certificates!))
 
 
 (define (resolve-source source)
@@ -328,12 +331,112 @@ afterwards: an installer leaves a declaration behind, not its own debris."
                           status)
                 (exit +exit-install+)))))))))
 
+
+;;; Trust.  An extra certificate authority has to reach two things: the
+;;; installation itself, and the installed system afterwards.  The mechanism is
+;;; the one Guix's own services already point at -- a PEM bundle at
+;;; /etc/ssl/certs/ca-certificates.crt -- built by concatenation, so the
+;;; installer gains no dependency to do it.  Hashing the directory the way
+;;; nss-certs does would need openssl at run time, and nss-certs uses it only
+;;; at build time.
+
+(define %system-certificate-directories
+  '("/etc/ssl/certs" "/etc/pki/tls/certs" "/usr/share/ca-certificates"))
+
+(define (read-all path)
+  "The contents of PATH, or #f when it cannot be read."
+  (catch #t
+    (lambda ()
+      (call-with-input-file path
+        (lambda (port)
+          (let loop ((chars '()))
+            (let ((char (read-char port)))
+              (if (eof-object? char)
+                  (list->string (reverse chars))
+                  (loop (cons char chars))))))))
+    (lambda _ #f)))
+
+(define (pem-in? contents)
+  "Whether CONTENTS holds a certificate rather than a hash table entry."
+  (and contents (string-contains contents "-----BEGIN CERTIFICATE")))
+
+(define (system-certificates)
+  "Every certificate this host already trusts, concatenated.  The hashed names
+in these directories are symlinks to the PEM files, so both are read; a
+missing directory costs nothing, and a duplicate costs nothing either."
+  (string-join
+   (filter-map
+    (lambda (directory)
+      (let ((files (catch #t
+                     (lambda () (scandir directory))
+                     (lambda _ #f))))
+        (and files
+             (let ((pems (filter (lambda (name)
+                                   (or (string-suffix? ".pem" name)
+                                       (string-suffix? ".0" name)))
+                                 files)))
+               (and (pair? pems)
+                    (string-join
+                     (filter-map
+                      (lambda (name)
+                        (let ((contents (read-all
+                                         (string-append directory "/" name))))
+                          (and (pem-in? contents) contents)))
+                      pems)
+                     "\n"))))))
+    %system-certificate-directories)
+   "\n"))
+
+(define (build-ca-bundle answers destination)
+  "Write the certificates of ANSWERS after the ones this host already trusts,
+and return DESTINATION, or #f when the answers name none.  A source that is
+not a certificate is refused here, before anything is fetched with it."
+  (let ((extra (and (assq-ref answers 'source)
+                    (assq-ref (assq-ref answers 'source) 'tls-certificates))))
+    ;; `if' rather than `when': an unanswered question has to say no, and
+    ;; `when' returns an unspecified value that is truthy.
+    (if (not (pair? extra))
+        #f
+      (let ((theirs (map (lambda (source)
+                           (let ((contents (and (file-exists? source)
+                                                (read-all source))))
+                             (or (and (pem-in? contents) contents)
+                                 (answers-error
+                                  (format #f "not a certificate: ~a" source)))))
+                         extra)))
+        (call-with-output-file destination
+          (lambda (port)
+            (display (system-certificates) port)
+            (newline port)
+            (for-each (lambda (pem) (display pem port) (newline port))
+                      theirs)))
+        destination))))
+
+(define (trust-certificates! answers)
+  "Make the certificates of ANSWERS part of this installation's trust, and
+return the bundle's path, or #f when the answers name none.  The three
+variables are the ones git, curl and the Guix daemon read; the live
+environment keeps them until the installation ends."
+  (let ((bundle (build-ca-bundle
+                 answers
+                 (string-append (or (getenv "TMPDIR") "/tmp")
+                                "/gradus-ca-certificates.crt"))))
+    (when bundle
+      (log-line "trusting ~a" bundle)
+      (setenv "SSL_CERT_FILE" bundle)
+      (setenv "GIT_SSL_CAINFO" bundle)
+      (setenv "CURL_CA_BUNDLE" bundle))
+    bundle))
+
 (define (prepare-answers/alist answers answers-file root)
   "Validate ANSWERS, prepare and mount the target beneath ROOT and write the
 declaration it renders.  ANSWERS-FILE is where the answers are recorded for
 provenance.  Return two values: the declaration path and the device map the
 prepare step read back, which a later re-render needs."
   (let* ((answers (validate-answers answers))
+         ;; Ignored: the point is the side effect, which also refuses a
+         ;; source that is not a certificate before any disk is written.
+         (_ (trust-certificates! answers))
          (device-map (prepare-target answers))
          (os (render-answers/devices answers device-map))
          (declaration "/tmp/gradus-declaration.scm"))
@@ -367,6 +470,13 @@ system."
                                   (list declaration root))))
       (exit +exit-install+)))
   (write-provenance root declaration "answers")
+  ;; The bundle goes where the installer already owns /etc/gradus, so it never
+  ;; collides with whatever the system profile puts in /etc/ssl.
+  (let ((bundle (build-ca-bundle
+                 answers (string-append root "/etc/gradus/ca-certificates.crt"))))
+    (when bundle
+      (log-line "certificate bundle kept at ~a/etc/gradus/ca-certificates.crt"
+                root)))
   (install-target-files! answers root)
   (run-post-install! answers root)
   (finish-target root)

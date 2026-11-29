@@ -223,7 +223,8 @@ carry is absent from the alist; a file that is not a declaration raises."
 
 (define (emit-services port answers)
   (let ((urls (selection-substitute-urls answers))
-        (environment (proxy-environment answers)))
+        (environment (append (proxy-environment answers)
+                             (certificate-environment answers))))
     (format port "  (services~%")
     (format port "   (append~%")
     (let* ((network (or (assq-ref answers 'network) '()))

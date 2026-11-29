@@ -269,4 +269,13 @@
          (string=? (file-system-options gnu) "compress=zstd:3,noatime")
          (string=? (file-system-type gnu) "btrfs"))))
 
+(test-assert "the declaration points git and the daemon at the bundle"
+  (let ((text (generated '((source (tls-certificates . ("ca.pem")))))))
+    (and (string-contains text "SSL_CERT_FILE=/etc/gradus/ca-certificates.crt")
+         (string-contains text "GIT_SSL_CAINFO=/etc/gradus/ca-certificates.crt"))))
+
+(test-assert "a declaration without a certificate says nothing about one"
+  (not (string-contains (generated '()) "SSL_CERT_FILE")))
+
+
 (exit (if (zero? (test-runner-fail-count runner)) 0 1))

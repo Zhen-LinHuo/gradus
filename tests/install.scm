@@ -107,4 +107,48 @@
 
 (clean-scratch)
 
+;; --- certificate trust -------------------------------------------------
+
+;; The checks here are about concatenation and refusal, not about X.509: the
+;; bundle has to hold the host's certificates followed by the operator's, and
+;; a source that is not a certificate has to be refused before it is trusted.
+(define fake-pem
+  (string-append "-----BEGIN CERTIFICATE-----\n"
+                 "MIIBfake-for-the-test-only\n"
+                 "-----END CERTIFICATE-----\n"))
+
+(define cert-path (write-file (string-append scratch "/site.pem") fake-pem))
+
+(test-assert "a certificate is appended to the host's own"
+  (let ((bundle (build-ca-bundle
+                 `((source (tls-certificates . (,cert-path))))
+                 (string-append scratch "/bundle.crt"))))
+    (and bundle
+         (let ((contents (slurp bundle)))
+           (and (string-contains contents "MIIBfake-for-the-test-only")
+                (string-contains contents "-----BEGIN CERTIFICATE"))))))
+
+(test-assert "no certificate in the answers means no bundle is written"
+  (let ((path (string-append scratch "/never.crt")))
+    (and (not (build-ca-bundle '() path))
+         (not (file-exists? path)))))
+
+(test-assert "a source that is not a certificate is refused"
+  (let ((not-a-cert (write-file (string-append scratch "/notes.txt")
+                                "just a note")))
+    (catch #t
+      (lambda ()
+        (build-ca-bundle `((source (tls-certificates . (,not-a-cert))))
+                         (string-append scratch "/bad.crt"))
+        #f)
+      (lambda args #t))))
+
+(test-assert "the live environment is pointed at the bundle"
+  (let ((path (trust-certificates!
+               `((source (tls-certificates . (,cert-path)))))))
+    (and path
+         (string=? (getenv "SSL_CERT_FILE") path)
+         (string=? (getenv "GIT_SSL_CAINFO") path)
+         (string=? (getenv "CURL_CA_BUNDLE") path))))
+
 (exit (if (zero? (test-runner-fail-count runner)) 0 1))
