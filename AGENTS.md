@@ -10,11 +10,16 @@ surface: write them as sentences, not as codes.
 
 ## Documentation first
 
-The documents in `docs/` are the specification: `contract.md` for the external
-contract, `architecture.md` for the structure and the core/frontend boundary,
-`pages.md` for the wizard surface. Code is written from the reviewed documents,
-never the other way round. A change in behaviour that is not reflected there is
-incomplete, regardless of whether the code works.
+The documents in `docs/` are the specification, and `docs/index.md` is the map
+of them: `contract.md` for the external contract, `pages.md` for the wizard
+surface, `install-flow.md` for the stage order and the settings' provenance,
+`architecture.md` for the structure and the core/frontend boundary,
+`webui.md` for the browser front end, `testing.md` for the acceptance tests,
+`implementation.md` for the module layout, `upstream.md` for the boundary with
+Guix. Code is written from the reviewed documents, never the other way round.
+A change in behaviour that is not reflected there is incomplete, regardless of
+whether the code works. Status lives in the roadmap in `README.md`; a document
+in `docs/` states what the software does, not how far along it is.
 
 Promote a feature to the roadmap in `README.md` only after its page or option is
 specified in `docs/`. Specifications describe observable behaviour; they do not
@@ -39,6 +44,13 @@ describe implementation.
   Upstream patches are written for Guix and offered under Guix's licence.
 - A patch that cannot be sent upstream without mentioning a private machine,
   domain or fleet is not upstreamable; keep it here and say so in the commit.
+
+## Syntax gate
+
+The implementation is Guile Scheme, where a single unbalanced parenthesis
+silences an entire file. Before committing, run `make check-parens`: it reads
+every tracked `.scm` file through the Guile reader and fails with the exact
+location of the first imbalance. It is part of `make check`.
 
 ## Branches and review
 

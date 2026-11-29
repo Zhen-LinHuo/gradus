@@ -1,14 +1,21 @@
-GUILE = guix shell --pure -q guix guile -- guile
+# coreutils: the install step runs mkdir/chmod/cp, as it does on the medium.
+GUILE = guix shell --pure -q guix guile coreutils -- guile
 
-.PHONY: check walkthrough iso vm-install vm-clean
+# Reader gate: every .scm file must survive a full read.  A missing or extra
+# parenthesis is caught here, with an exact line number, before any test runs.
+check-parens:
+	@$(GUILE) -c '(use-modules (ice-9 rdelim)) (define (check f) (catch #t (lambda () (call-with-input-file f (lambda (p) (let lp () (unless (eof-object? (read p)) (lp))))) #t) (lambda args (format (current-error-port) "FAIL: ~a~%" f) #f))) (define failures 0) (for-each (lambda (f) (unless (check f) (set! failures (1+ failures)))) (cdr (command-line))) (exit (if (> failures 0) 1 0))' $(shell git ls-files "*.scm")
 
-check:
+.PHONY: check check-parens walkthrough iso vm-install vm-clean
+
+check: check-parens
 	$(GUILE) -L . tests/script.scm
 	$(GUILE) -L . tests/answers.scm
 	$(GUILE) -L . tests/fs.scm
 	$(GUILE) -L . tests/package-groups.scm
 	$(GUILE) -L . tests/selection.scm
 	$(GUILE) -L . tests/storage.scm
+	$(GUILE) -L . tests/install.scm
 	$(GUILE) -L . tests/wizard.scm
 	$(GUILE) -L . tests/wizard-set.scm
 	$(GUILE) -L . tests/render.scm
@@ -27,7 +34,7 @@ iso: .build/gradus-src.tar.gz
 	guix system image --image-type=iso9660 --image-size=9G conf/live.scm \
 	  | tee .build/iso-path
 
-.build/gradus-src.tar.gz:
+.build/gradus-src.tar.gz: $(shell git ls-files 2>/dev/null)
 	@mkdir -p .build
 	tar czf $@ --exclude=.git --exclude=.build .
 

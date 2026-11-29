@@ -4,6 +4,7 @@
 ;;; This file is part of Gradus.
 
 (use-modules (srfi srfi-64)
+             (srfi srfi-1)
              (gradus wizard)
              (gradus storage))
 
@@ -75,5 +76,60 @@
       (list (assq-ref answer 'esp-size) (assq-ref answer 'swap-size)
             (assq-ref answer 'root-size)
             (assq-ref (assq-ref answer 'encryption) 'mode))))
+
+;; --- additional disks -------------------------------------------------
+
+;; `mounts' takes its entries directly after the key: wrapping them in one
+;; more list would make the value a list of lists, and no entry would be
+;; found at all.
+(define mounts-storage
+  '((mode . simple) (disk . "/dev/vda")
+    (mounts ((device . "/dev/vdb") (erase . #t)
+             (partitions ((mount-point . "/gnu") (size . 1024)
+                          (filesystem . "btrfs"))
+                         ((mount-point . "/data") (size . 0)
+                          (filesystem . "ext4"))))
+            ((device . "/dev/vdc") (erase . #t)
+             (partitions ((mount-point . "/home") (size . 512)
+                          (filesystem . "ext4")))))))
+
+(test-equal "a mount label stays short enough for a file system to keep"
+  "gradus-m1" (mount-label 1))
+
+(test-equal "partitions are labelled in declaration order"
+  '(("gradus-m1" . "/gnu") ("gradus-m2" . "/data") ("gradus-m3" . "/home"))
+  (map (lambda (labelled)
+         (cons (car labelled)
+               (assq-ref (cdr labelled) 'mount-point)))
+       (mount-partitions mounts-storage)))
+
+(test-equal "partitions are grouped per disk, so each disk is written once"
+  '(2 1)
+  (map length (mount-partition-groups mounts-storage)))
+
+(test-equal "a sized partition becomes a parted row"
+  '(("m1" #f 1 1025))
+  (mount-layout '(((mount-point . "/gnu") (size . 1024)))))
+
+(test-equal "a partition of size 0 takes the rest of the disk"
+  '(("m1" #f 1 1025) ("m2" #f 1025 "100%"))
+  (mount-layout '(((mount-point . "/gnu") (size . 1024))
+                  ((mount-point . "/data") (size . 0)))))
+
+(test-assert "only the last partition may take the rest of the disk"
+  (catch #t
+    (lambda ()
+      (mount-layout '(((mount-point . "/gnu") (size . 0))
+                      ((mount-point . "/data") (size . 100))))
+      #f)
+    (lambda args #t)))
+
+(test-equal "the partition table reaches the parted invocation"
+  '("-s" "/dev/vdb" "mklabel" "msdos")
+  (take (parted-arguments "/dev/vdb" '() #:table "msdos") 4))
+
+(test-equal "the partition table defaults to gpt"
+  '("-s" "/dev/vdb" "mklabel" "gpt")
+  (take (parted-arguments "/dev/vdb" '()) 4))
 
 (exit (if (zero? (test-runner-fail-count runner)) 0 1))

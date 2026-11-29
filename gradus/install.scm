@@ -6,6 +6,11 @@
 (define-module (gradus install)
   #:use-module (ice-9 popen)
   #:use-module (ice-9 rdelim)
+  #:use-module (ice-9 ftw)
+  #:use-module (ice-9 regex)
+  #:use-module (ice-9 string-fun)
+  #:use-module (web client)
+  #:use-module (web response)
   #:use-module (gradus utils)
   #:use-module (gradus fs)
   #:use-module (gradus selection)
@@ -26,8 +31,15 @@
             install-answers/alist
             prepare-answers/alist
             install-declaration!
+            run-pre-install!
+            install-target-files!
+            run-post-install!
             apply-proxy-environment
-            restart-guix-daemon))
+            restart-guix-daemon
+            build-ca-bundle
+            trust-certificates!
+            nm-keyfile
+            install-network-keyfile!))
 
 
 (define (resolve-source source)
@@ -216,12 +228,306 @@ operator does not own alone."
       (log-line "the daemon socket did not appear; restore it with 'herd start guix-daemon'")
       (exit +exit-install+))))
 
+
+;;; The three things the answers may ask for that are not part of the
+;;; declaration: a script to run before the target is written, files to place
+;;; in it afterwards, and a script to run inside it.  All three are named by
+;;; the answers, all three are shown before they run, and none of them runs
+;;; under `--dry-run'.
+
+(define (url? source)
+  (and (string? source) (string-match "^https?://" source)))
+
+(define (copy-source! source port)
+  "Write SOURCE to PORT.  A URL is fetched, an existing file is copied, and
+anything else is the literal content of the file — in that order, so that a
+certificate handed over as text does not have to be quoted as a path."
+  (cond ((url? source)
+         (let* ((response (http-get source #:streaming? #t))
+                (head (if (pair? response) (car response) response))
+                (body (if (pair? response) (cdr response) (response-port head))))
+           (unless (= 200 (response-code head))
+             (error (format #f "cannot fetch ~a: HTTP ~a"
+                            source (response-code head))))
+           (let loop ()
+             (let ((char (read-char body)))
+               (unless (eof-object? char)
+                 (write-char char port)
+                 (loop))))))
+        ((file-exists? source)
+         (call-with-input-file source
+           (lambda (in)
+             (let loop ()
+               (let ((char (read-char in)))
+                 (unless (eof-object? char)
+                   (write-char char port)
+                   (loop)))))))
+        ((and (string? source) (string-prefix? "/" source))
+         (error "no such file for" source))
+        (else
+         (display source port))))
+
+(define (run-script! label path)
+  "Run PATH with sh and log it as LABEL.  A script that fails stops the
+installation, because the failure belongs to the script and not to the
+installer, and the report names the script."
+  (log-line "~a: ~a" label path)
+  (unless (and (string? path) (file-exists? path))
+    (error (format #f "~a script does not exist" label) path))
+  (unless (zero? (run-command/stream "/bin/sh" path))
+    (log-line "~a failed; the installation stops here" label)
+    (exit +exit-install+)))
+
+(define (run-pre-install! answers)
+  "Run the pre-install script in the live environment, before anything is
+written to a disk.  Running it later would mean the target had already been
+partitioned by a script the operator has not seen fail."
+  (let ((scripts (assq-ref answers 'scripts)))
+    (when scripts
+      (let ((path (assq-ref scripts 'pre-install)))
+        (when path (run-script! "pre-install" path))))))
+
+(define (install-target-files! answers root)
+  "Write the files the answers name into ROOT.  Each destination is under
+ROOT because the answers are validated for an absolute path, and each keeps
+the owner and mode it asked for."
+  (for-each
+   (lambda (entry)
+     (let* ((destination (assq-ref entry 'destination))
+            (path (string-append root destination))
+            (owner (assq-ref entry 'owner))
+            (mode (assq-ref entry 'mode)))
+       (log-line "file: ~a" destination)
+       (unless (zero? (run-command/stream "mkdir" "-p" (dirname path)))
+         (error "cannot create the directory for" destination))
+       (call-with-output-file path
+         (lambda (port) (copy-source! (assq-ref entry 'source) port)))
+       (when owner
+         (unless (zero? (run-command/stream "chown" owner path))
+           (error "cannot set the owner of" destination)))
+       (when mode
+         (unless (zero? (run-command/stream "chmod" mode path))
+           (error "cannot set the mode of" destination)))))
+   (or (assq-ref answers 'files) '())))
+
+(define (store-shell root)
+  "A shell found in ROOT's own store, or #f.  The store is searched by name
+rather than by path because the two closures need not agree on which bash
+they carry, and an install that has already written a declaration should not
+fail for want of knowing the host's path."
+  (let* ((store (string-append root "/gnu/store"))
+         (dir (and (file-exists? store) (opendir store))))
+    (if (not dir)
+        #f
+      (let loop ((name (readdir dir)) (found #f))
+        (cond (found (closedir dir) found)
+              ((eof-object? name) (closedir dir) #f)
+              (else
+               (loop (readdir dir)
+                     (or found
+                         (and (string-contains name "bash")
+                              (let ((sh (string-append store "/" name "/bin/sh")))
+                                (and (file-exists? sh)
+                                     (string-append "/gnu/store/" name "/bin/sh"))))))))))))
+
+(define (target-shell root)
+  "The shell to run a script with inside ROOT.
+
+A Guix system has no /bin/sh of its own: every executable lives in the store.
+The host's own resolved path is the common answer -- both sides usually carry
+the same closure -- but not the only one, so the target's store is searched
+when it is not there.  A target with no shell at all is refused rather than
+run with a shell found somewhere else."
+  (let* ((host (catch #t
+                 (lambda () (canonicalize-path "/bin/sh"))
+                 (lambda args #f)))
+         (inside (and host (string-append root host))))
+    (cond ((and host inside (file-exists? inside)) host)
+          ((file-exists? (string-append root "/bin/sh")) "/bin/sh")
+          ((store-shell root))
+          (else (error "no shell inside the target; refusing to run the post-install script"
+                       root)))))
+
+(define (run-post-install! answers root)
+  "Run the post-install script inside ROOT.  The script is copied in, run
+from inside the target so that it sees the system it belongs to, and removed
+afterwards: an installer leaves a declaration behind, not its own debris."
+  (let ((scripts (assq-ref answers 'scripts)))
+    (when scripts
+      (let ((path (assq-ref scripts 'post-install)))
+        (when path
+          (let ((inside (string-append root "/tmp/gradus-post-install.sh")))
+            (unless (and (string? path) (file-exists? path))
+              (error "post-install script does not exist" path))
+            (log-line "post-install: ~a" path)
+            (unless (zero? (run-command/stream "cp" path inside))
+              (error "cannot copy the post-install script into the target"
+                     path))
+            (let ((status (run-command/stream "chroot" root
+                                              (target-shell root)
+                                              "/tmp/gradus-post-install.sh")))
+              (system* "rm" "-f" inside)
+              (unless (zero? status)
+                (log-line "the post-install script failed with status ~a"
+                          status)
+                (exit +exit-install+)))))))))
+
+
+;;; Trust.  An extra certificate authority has to reach two things: the
+;;; installation itself, and the installed system afterwards.  The mechanism is
+;;; the one Guix's own services already point at -- a PEM bundle at
+;;; /etc/ssl/certs/ca-certificates.crt -- built by concatenation, so the
+;;; installer gains no dependency to do it.  Hashing the directory the way
+;;; nss-certs does would need openssl at run time, and nss-certs uses it only
+;;; at build time.
+
+(define %system-certificate-directories
+  '("/etc/ssl/certs" "/etc/pki/tls/certs" "/usr/share/ca-certificates"))
+
+(define (read-all path)
+  "The contents of PATH, or #f when it cannot be read."
+  (catch #t
+    (lambda ()
+      (call-with-input-file path
+        (lambda (port)
+          (let loop ((chars '()))
+            (let ((char (read-char port)))
+              (if (eof-object? char)
+                  (list->string (reverse chars))
+                  (loop (cons char chars))))))))
+    (lambda _ #f)))
+
+(define (pem-in? contents)
+  "Whether CONTENTS holds a certificate rather than a hash table entry."
+  (and contents (string-contains contents "-----BEGIN CERTIFICATE")))
+
+(define (system-certificates)
+  "Every certificate this host already trusts, concatenated.  The hashed names
+in these directories are symlinks to the PEM files, so both are read; a
+missing directory costs nothing, and a duplicate costs nothing either."
+  (string-join
+   (filter-map
+    (lambda (directory)
+      (let ((files (catch #t
+                     (lambda () (scandir directory))
+                     (lambda _ #f))))
+        (and files
+             (let ((pems (filter (lambda (name)
+                                   (or (string-suffix? ".pem" name)
+                                       (string-suffix? ".0" name)))
+                                 files)))
+               (and (pair? pems)
+                    (string-join
+                     (filter-map
+                      (lambda (name)
+                        (let ((contents (read-all
+                                         (string-append directory "/" name))))
+                          (and (pem-in? contents) contents)))
+                      pems)
+                     "\n"))))))
+    %system-certificate-directories)
+   "\n"))
+
+(define (build-ca-bundle answers destination)
+  "Write the certificates of ANSWERS after the ones this host already trusts,
+and return DESTINATION, or #f when the answers name none.  A source that is
+not a certificate is refused here, before anything is fetched with it."
+  (let ((extra (and (assq-ref answers 'source)
+                    (assq-ref (assq-ref answers 'source) 'tls-certificates))))
+    ;; `if' rather than `when': an unanswered question has to say no, and
+    ;; `when' returns an unspecified value that is truthy.
+    (if (not (pair? extra))
+        #f
+      (let ((theirs (map (lambda (source)
+                           (let ((contents (and (file-exists? source)
+                                                (read-all source))))
+                             (or (and (pem-in? contents) contents)
+                                 (answers-error
+                                  (format #f "not a certificate: ~a" source)))))
+                         extra)))
+        (call-with-output-file destination
+          (lambda (port)
+            (display (system-certificates) port)
+            (newline port)
+            (for-each (lambda (pem) (display pem port) (newline port))
+                      theirs)))
+        destination))))
+
+(define (trust-certificates! answers)
+  "Make the certificates of ANSWERS part of this installation's trust, and
+return the bundle's path, or #f when the answers name none.  The three
+variables are the ones git, curl and the Guix daemon read; the live
+environment keeps them until the installation ends."
+  (let ((bundle (build-ca-bundle
+                 answers
+                 (string-append (or (getenv "TMPDIR") "/tmp")
+                                "/gradus-ca-certificates.crt"))))
+    (when bundle
+      (log-line "trusting ~a" bundle)
+      (setenv "SSL_CERT_FILE" bundle)
+      (setenv "GIT_SSL_CAINFO" bundle)
+      (setenv "CURL_CA_BUNDLE" bundle))
+    bundle))
+
+
+(define (nm-keyfile answers)
+  "The NetworkManager keyfile for a desktop whose answers ask for a static
+address, or #f when they do not.  A desktop leaves networking to
+NetworkManager, so the static-networking service never joins it, and without
+this file the address the operator typed would not exist after the first
+boot."
+  (let ((network (assq-ref answers 'network)))
+    (and (desktop-environment? answers)
+         network
+         (eq? (assq-ref network 'management) 'static)
+         (let ((interface (or (assq-ref network 'interface) "eth0"))
+               (address (assq-ref network 'address))
+               (gateway (assq-ref network 'gateway))
+               (servers (or (assq-ref network 'name-servers) '())))
+           (string-append
+            "[connection]" "\n"
+            "id=gradus-static" "\n"
+            "type=ethernet" "\n"
+            (format #f "interface-name=~a" interface) "\n"
+            "autoconnect=true" "\n"
+            "\n" "[ipv4]" "\n"
+            "method=manual" "\n"
+            (format #f "address1=~a,~a" address gateway) "\n"
+            (if (null? servers)
+                ""
+                (format #f "dns=~{~a;~}" servers))
+            (if (null? servers) "" "\n")
+            "may-fail=false" "\n"
+            "\n" "[ipv6]" "\n"
+            "method=disabled" "\n")))))
+
+(define (install-network-keyfile! answers root)
+  "Write the keyfile for a desktop's static address into ROOT, with the mode
+NetworkManager insists on -- root-owned and readable by no one else, or it is
+ignored.  Nothing is written when the answers do not ask for one."
+  (let ((content (nm-keyfile answers)))
+    (when content
+      (let ((path (string-append root
+                                 "/etc/NetworkManager/system-connections"
+                                 "/gradus-static.nmconnection")))
+        (log-line "static address: NetworkManager keyfile")
+        (unless (zero? (run-command/stream "mkdir" "-p" (dirname path)))
+          (error "cannot create the NetworkManager directory" path))
+        (call-with-output-file path
+          (lambda (port) (display content port)))
+        (unless (zero? (run-command/stream "chmod" "600" path))
+          (error "cannot set the mode of the NetworkManager keyfile" path))
+        path))))
+
 (define (prepare-answers/alist answers answers-file root)
   "Validate ANSWERS, prepare and mount the target beneath ROOT and write the
 declaration it renders.  ANSWERS-FILE is where the answers are recorded for
 provenance.  Return two values: the declaration path and the device map the
 prepare step read back, which a later re-render needs."
   (let* ((answers (validate-answers answers))
+         ;; Ignored: the point is the side effect, which also refuses a
+         ;; source that is not a certificate before any disk is written.
+         (_ (trust-certificates! answers))
          (device-map (prepare-target answers))
          (os (render-answers/devices answers device-map))
          (declaration "/tmp/gradus-declaration.scm"))
@@ -255,12 +561,22 @@ system."
                                   (list declaration root))))
       (exit +exit-install+)))
   (write-provenance root declaration "answers")
+  ;; The bundle goes where the installer already owns /etc/gradus, so it never
+  ;; collides with whatever the system profile puts in /etc/ssl.
+  (let ((bundle (build-ca-bundle
+                 answers (string-append root "/etc/gradus/ca-certificates.crt"))))
+    (when bundle
+      (log-line "certificate bundle kept at ~a/etc/gradus/ca-certificates.crt"
+                root)))
+  (install-target-files! answers root)
+  (run-post-install! answers root)
   (finish-target root)
   (log-line "installed; declaration kept at ~a/etc/config.scm" root))
 
 (define (install-answers/alist answers answers-file root)
   "Prepare the target from the ANSWERS alist, render, mount and install.
 ANSWERS-FILE is where the answers are (or will be) recorded for provenance."
+  (run-pre-install! answers)
   (call-with-values
       (lambda () (prepare-answers/alist answers answers-file root))
     (lambda (declaration device-map)

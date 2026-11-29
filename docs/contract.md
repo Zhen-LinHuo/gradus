@@ -2,10 +2,14 @@
 
 This document is the authoritative definition of what the installer accepts,
 what it produces, and what it promises. Anything that consumes the installer —
-a fleet repository, a CI job, a human with a USB stick — may rely on this file
+an automated pipeline, a CI job, a human with a USB stick — may rely on this file
 and on nothing else.
 
 Contract version: **1**. Product version: **0.3.0**.
+
+Which parts of this contract the software implements today is tracked in the
+roadmap in `README.md`. This file states the contract; it does not narrate
+progress.
 
 ## 1. Scope
 
@@ -17,15 +21,6 @@ with `guix system reconfigure` and the configuration file the installer left
 behind.
 
 ## 2. Invocation modes
-
-**Implementation status (v0.2).** Of this section, the following exist today:
-`--config FILE` and `--answers FILE`, `--root DIR` (the mount point under which
-the target's file systems are mounted; default `/mnt`), `--dry-run`, `--log`,
-`--version`.  In `--config` mode the target's file systems must already exist,
-carrying the labels or UUIDs that `FILE` names — the installer mounts them and
-does not partition.  In `--answers` mode the target disk is prepared from the
-answer file.  `--target`, `--erase`, `--proxy`, `--no-proxy` and `--yes` are
-specified but not implemented yet.
 
 | Mode | Command shape | What is required | What is written |
 |:--|:--|:--|:--|
@@ -47,6 +42,7 @@ prints it to standard output, and exits without touching any device.
 | `--erase` | Permit writing to `DEV`. Without it, a device carrying a file system is refused |
 | `--proxy URL` | Use this HTTP/HTTPS proxy for the installation, overriding the answer file |
 | `--no-proxy LIST` | Comma-separated hosts that bypass the proxy, overriding the answer file |
+| `--root DIR` | Mount point under which the target's file systems are mounted (default `/mnt`) |
 | `--dry-run` | Check and print; write nothing |
 | `--yes` | Answer confirmation prompts affirmatively (requires `--erase` for destructive modes) |
 | `--log FILE` | Write the transcript to `FILE` in addition to the default location |
@@ -78,14 +74,26 @@ An answer file is an S-expression read with Scheme's `read`. It describes the
 *installation*, not the whole system: it carries facts and a small number of
 policies, and the renderer fills in everything else from the selected profile.
 
+`schema-version` is **2** below. Every key the version adds is optional and
+takes the default shown, so a version-1 file remains valid, and a version-2
+file is rejected by an older installer with the unknown-key error rather than
+silently partly applied.
+
 ```scheme
-;; answers.scm — schema version 1
-((schema-version . 1)
+;; answers.scm — schema version 2
+((schema-version . 2)
  (profile . "desktop")
  (locale . "en_GB.utf8")
  (timezone . "Europe/London")
  (keyboard . "gb")
  (host-name . "workstation")
+ (root-password . "$y$j9T$…")        ; hashed; plaintext is accepted and hashed on read
+ (root-ssh . key-only)               ; disabled (default) | key-only | password
+ (root-ssh-keys "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIGRQ5qo7QqONl9NTwcIQD6Pm0xZMTtmgdPdtWVVarZBT alice@workstation") ; what key-only lets root log in with
+
+ (ntp
+  (policy . daemon)                  ; off | once | daemon  (default: daemon)
+  (servers . ("0.pool.ntp.org")))     ; used when policy is daemon
 
  (proxy
   (http . "http://proxy.example.net:3128")
@@ -101,39 +109,60 @@ policies, and the renderer fills in everything else from the selected profile.
    ((name . "lan-cache")
     (url . "http://cache.example.net")
     (kind . builder)
-    (key . "cache.example.net.pub"))))
+    (key . "cache.example.net.pub")))
+  (tls-certificates . ("ca.pem")))    ; PEM files or paths; trusted by the live
+                                      ; environment and installed into the target
 
  (storage
-  (mode . simple)                 ; simple | lvm | existing
+  (mode . simple)                   ; simple | lvm | existing
   (disk . "/dev/nvme0n1")
   (erase . #f)
-  (esp-size . 1024)               ; MiB; the ESP (EFI) or BIOS Boot partition
-  (swap-size . 0)                 ; MiB; 0 means no swap partition
-  (root-size . 0)                 ; MiB; 0 means the rest of the disk
-  (encryption (mode . luks)       ; LUKS1 — GRUB must read the root at boot
+  (table-type . gpt)                ; gpt (default) | msdos
+  (esp-size . 1024)                 ; MiB; the ESP (EFI) or BIOS Boot partition
+  (swap-size . 0)                   ; MiB; 0 means no swap partition
+  (root-size . 0)                   ; MiB; 0 means the rest of the disk
+  (filesystem . "ext4")             ; any name in the capability table
+  (options . "noatime")             ; mount options for /
+  (encryption (mode . luks)         ; LUKS1 — GRUB must read the root at boot
               (name . "cryptroot")
-              (passphrase . "…")) ; never written to the declaration
-  (data-volumes . ()))            ; never formatted unless erase? is #t per volume
+              (passphrase . "…"))   ; never written to the declaration
+  (mounts                           ; additional disks and their mount points,
+   ((device . "/dev/sdb")          ; each written only under its own erase flag
+    (erase . #t)
+    (table-type . gpt)
+    (partitions
+     ((mount-point . "/gnu")        ; / /home /data /gnu or any absolute path
+      (size . 0)                    ; MiB; 0 means the rest of the disk
+      (filesystem . "btrfs")
+      (options . "compress=zstd:3,noatime")
+      (subvolumes                   ; btrfs only; created and declared
+       ((name . "home") (mount-point . "/home")))))))
+  (data-volumes . ()))              ; never formatted unless erase? is #t per volume
 
  (boot
-  (bootloader . grub-efi)         ; grub-efi | grub-bios | extlinux | u-boot | none
+  (bootloader . grub-efi)           ; grub-efi | grub-bios | extlinux | u-boot | none
   (target . "/dev/nvme0n1")
   (kernel . linux-libre)
   (extra-kernel-arguments . ("console=ttyS0,115200"))
-  (timeout . 5)                   ; -1 waits indefinitely
+  (timeout . 5)                     ; -1 waits indefinitely
   (stop-at-menu . #f)
   (default-entry . 0)
   (update-nvram . #t)
+  (serial-unit . 0)                 ; ttyS0; both are needed before GRUB talks
+  (serial-speed . 115200)
   (keep-generations . 5))
 
  (network
-  (management . dhcp)             ; dhcp | static
-  (interface . "eno1"))
+  (management . static)             ; dhcp | static
+  (interface . "eno1")
+  (address . "192.0.2.10/24")
+  (gateway . "192.0.2.1")
+  (name-servers . ("192.0.2.53" "1.1.1.1")))
 
  (users
   ((name . "alice")
    (groups . ("wheel" "audio" "video"))
-   (ssh-keys . ("ssh-ed25519 AAAA..."))))
+   (ssh-keys . ("ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIGRQ5qo7QqONl9NTwcIQD6Pm0xZMTtmgdPdtWVVarZBT alice@workstation"))))
 
  (desktop
   (environments . (gnome sway)))     ; system services and package sets
@@ -141,13 +170,26 @@ policies, and the renderer fills in everything else from the selected profile.
  (software
   (package-groups . ())
   (extra-packages . ())
-  (manifest . #f)))
+  (manifest . #f))
+
+ (files                             ; written into the target after install
+  ((source . "ca.pem")              ; content, or a path, or a URL
+   (destination . "/etc/ssl/certs/site.crt")
+   (owner . "root:root")
+   (mode . "0644")))
+
+ (scripts
+  (pre-install . "pre.sh")          ; run in the live environment, before writing
+  (post-install . "post.sh")))      ; run inside the target, after the declaration
 ```
 
 Rules:
 
 - Unknown keys are an error, not ignored. Silent acceptance of a typo is how an
   unattended install ends up different from what the operator reviewed.
+- **Every refusal happens before a disk is written.** A value the declaration
+  cannot express is rejected while the answers are read, with the reason
+  attached to the key that carried it.
 - `software.package-groups` names the installer's bundled package groups.
   Each package group is a Guix manifest file the machine can also consume on
   its own with `guix package -m <file>`; an unknown name is an error, and the
@@ -159,20 +201,19 @@ Rules:
   package sets. An unknown name is an error, and so is an unknown key inside
   `desktop`. The profile must agree with the choice: environments require
   `desktop` or `custom`, and `desktop` without an environment is an error.
-- Every key in the example above is optional except `schema-version`, `profile`,
-  `storage` and `users`; omitted keys take documented defaults.
+- Every key is optional except `schema-version`, `profile`, `storage` and
+  `users`; omitted keys take documented defaults.
 - `erase` defaults to `#f`. A data volume is never formatted implicitly; each
-  volume carries its own `erase?` flag.
+  volume carries its own `erase?` flag, and each disk in `storage.mounts`
+  carries its own `erase` — one consent never covers two disks.
 - `bootloader` may be `none`. In that case no bootloader is installed and the
   existing one is left untouched; the renderer omits the field and the review
   stage states plainly that the machine will not boot unaided.
 - A substitute service's `kind` decides whether a key is required. `mirror`
   serves official store paths signed by their original builders and needs no new
   key; `builder` signs its own artefacts and must carry one.
-- Proxy credentials are secrets. They are never printed in full, and they are
-  written to the target only when the operator asks for that.
-- Command-line `--proxy` and `--no-proxy` override the corresponding answer-file
-  values; the answer file is not rewritten to match.
+- Values not written by the installer are not read back: the answer file is the
+  operator's, and the installer never rewrites it to match.
 - The renderer is deterministic: the same answer file and the same profile at
   the same version produce the same declaration.
 - Encryption is refused where the installer cannot honour it, before anything
@@ -181,6 +222,14 @@ Rules:
   to format the container and is never written to the declaration; the
   declaration carries the container's LUKS UUID, which is the only form GRUB
   can unlock. A declaration without that UUID is not written.
+- `storage.mounts` entries name mount points, not partitions. A mount point
+  that is not absolute, or that would shadow a parent of another declared mount
+  point, is an error.
+- `scripts` are executed, not interpreted by the installer: `pre-install` runs
+  in the live environment before the target is written, `post-install` runs
+  inside the target after the declaration is installed and before it is
+  unmounted. `--dry-run` runs neither. A non-zero exit stops the installation
+  and is reported as the script's failure, not as an installer error.
 
 ### 4.1 Sources and trust
 
@@ -192,6 +241,31 @@ Signature checking is never relaxed. A mirror accelerates; it does not vouch.
 The keys authorised for the live environment are the same keys written into the
 target, so a key that is only present during installation does not silently
 disappear at the first boot.
+
+A `tls-certificates` entry is trusted for the duration of the installation and
+kept on the target, so that the first fetch on the new system succeeds too.
+Certificates are read from a file or a path — never fetched over the
+connection they are meant to authenticate.
+
+The mechanism is a PEM bundle built by concatenation: the certificates this
+host already trusts, followed by the ones the answer file names. The installer
+needs no tool to build it — no `openssl rehash`, which `nss-certs` itself uses
+only at build time, and adding a run-time dependency to the installation medium
+to save one file copy is not a trade worth making. A source that is not a
+certificate is refused before the bundle is written, and so before anything is
+fetched with it.
+
+The bundle lands in `/etc/gradus/ca-certificates.crt` on the target — a
+directory the installer already owns, never `/etc/ssl`, which the system profile
+owns. `SSL_CERT_FILE`, `GIT_SSL_CAINFO` and `CURL_CA_BUNDLE` are pointed at it:
+in the live environment for the duration of the installation, and in the
+target's `guix-configuration` afterwards. `GIT_SSL_CAINFO` is the variable git
+reads and refuses to work without, and the same three are the ones Guix's own
+services set. That the chain holds end to end can only be shown on the
+installation medium, not on a developer host — test T13 measures it.
+
+The channels file may pin each channel to a commit. The installer records the
+resolved commit in the provenance artefact and never rewrites the file.
 
 ## 5. Artefacts
 
@@ -208,24 +282,23 @@ On the target, after a successful installation:
 reformatting, no regeneration after the fact. Provenance exists so that "what is
 on this machine" and "what was requested" can be compared without guesswork.
 
+The declaration and the answers may also be saved to removable media from the
+review page. Saving is how a reviewed configuration leaves the installer and
+reaches a repository.
+
 ## 6. Guarantees
 
-1. **No implicit destruction.** A device is written only when it is named by
-   `--target` *and* erasure is requested (`--erase` in unattended mode, an
-   explicit confirmation in interactive mode).
-2. **No hidden sources.** Packages are fetched only from the channels and
-   substitute URLs declared in the answers or configuration. The installer does
-   not add sources of its own.
-3. **Dry run is inert.** `--dry-run` creates no mount, no partition, no file.
-4. **Refusal over guessing.** If a declared file system does not resolve, if the
-   bootloader target is ambiguous, or if the target is mounted or is the live
-   medium, the installer stops with a non-zero exit status. It does not pick a
-   default device.
-5. **Provenance.** A successful installation always leaves the artefacts in §5.
-6. **Proxy where it is needed.** A proxy configured for the installation is used
-   for every fetch the installation performs, and is configured for the target's
-   Guix daemon. A `no_proxy` entry always takes precedence, so a local cache is
-   not sent through the proxy that provides external access.
+1. **Nothing is written without consent.** A device carrying a file system is
+   refused unless `--erase` names it, and the confirmation repeats the device
+   name and its size.
+2. **An existing file system is left alone.** A data volume with `erase? = #f`
+   is mounted, never prepared. This is how a reinstall preserves data.
+3. **The declaration is the artefact.** What is installed and what is stored on
+   the target are the same file, byte for byte.
+4. **Refusals precede writes.** Every check that can fail runs before the first
+   byte reaches a disk.
+5. **Failure reports the state of the target as it is**, not as it was intended
+   to be.
 
 ## 7. Exit status
 
@@ -237,6 +310,9 @@ on this machine" and "what was requested" can be compared without guesswork.
 | 3 | Target unsuitable (mounted, missing, too small, live medium, insufficient privileges) |
 | 4 | Installation failed |
 | 5 | Interrupted by the operator |
+
+A failure of a script declared in `scripts` is an installation failure: exit 4,
+with the script's own status and output in the report.
 
 After exit 3 or 4, the installer reports exactly which step failed and what is
 currently on the target. It does not attempt an automatic repair.
@@ -256,6 +332,8 @@ currently on the target. It does not attempt an automatic repair.
 - **Contract version** changes only when an existing caller would break:
   option removal, answer-file key removal, artefact path change, altered
   guarantee. Product major version follows the contract major version.
+  Adding an optional answer key — including every key schema version 2 adds —
+  is not a break: a version-1 file stays valid.
 - **Product version** is SemVer. Adding a page, an optional answer key or a
   target architecture is a minor bump.
 - The answer file declares its own `schema-version`; the installer refuses a

@@ -94,4 +94,67 @@
   (if (file-exists? "/sys/firmware/efi") 'grub-efi 'grub-bios)
   (firmware-bootloader))
 
+;; --- schema version 2, as the pages now emit it ------------------------
+
+(test-equal "the wizard declares schema version 2"
+  2 (assq-ref (with-defaults '()) 'schema-version))
+
+;; The two keys every answer file needs, which the pages supply on the way
+;; through; the wizard itself only fills in what no page asks about.
+(define base-answers
+  (quote ((storage (mode . simple) (disk . "/dev/vda"))
+          (users ((name . "tester") (group . "users"))))))
+
+(test-assert "an NTP policy and a root SSH policy validate"
+  (validate-answers
+   (with-defaults
+    (append base-answers
+            (quote ((ntp (policy . daemon) (servers . ("0.pool.ntp.org")))
+                    (root-ssh . key-only)
+                    (root-ssh-keys "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIGRQ5qo7QqONl9NTwcIQD6Pm0xZMTtmgdPdtWVVarZBT alice@workstation")))))))
+
+(test-assert "an NTP policy that installs no service validates"
+  (validate-answers
+   (with-defaults (append base-answers (quote ((ntp (policy . off))))))))
+
+(test-assert "a key-only root policy without a key is refused"
+  (catch #t
+    (lambda ()
+      (validate-answers
+       (with-defaults (append base-answers (quote ((root-ssh . key-only))))))
+      #f)
+    (lambda args #t)))
+
+
+(test-equal "the storage answer carries a partition table and mount options"
+  '(msdos "noatime")
+  (let ((answer (storage-answers 'simple "/dev/vda"
+                                 #:table-type 'msdos
+                                 #:options "noatime")))
+    (list (assq-ref answer 'table-type) (assq-ref answer 'options))))
+
+(test-equal "an empty mount option is left out rather than stored empty"
+  '()
+  (let ((answer (storage-answers 'simple "/dev/vda" #:options "")))
+    (filter (lambda (pair) (eq? (car pair) 'options)) answer)))
+
+(test-equal "the disks beyond the system one travel with the storage answer"
+  1
+  (let* ((entry (list (cons 'device "/dev/sdb") (cons 'erase #t)
+                      (cons 'partitions
+                            (list (list (cons 'mount-point "/gnu")
+                                        (cons 'size 0)
+                                        (cons 'filesystem "btrfs"))))))
+         (storage (storage-answers 'simple "/dev/vda" #:mounts (list entry))))
+    (length (assq-ref storage 'mounts))))
+
+(test-assert "a storage answer without the new keys still validates"
+  (validate-answers
+   (with-defaults
+    (append (filter (lambda (pair) (not (eq? (car pair) 'storage)))
+                    base-answers)
+            (list (cons 'storage
+                        (storage-answers 'simple "/dev/vda")))))))
+
+
 (exit (if (zero? (test-runner-fail-count runner)) 0 1))

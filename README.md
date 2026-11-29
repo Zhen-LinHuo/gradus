@@ -61,11 +61,6 @@ and Guix revision produced it).
 the steps of a course. An installer is exactly that. It establishes the ground
 the system stands on, and then it is finished.
 
-The companion a running system needs — the manager that keeps services, storage
-and updates in order — is **Magister**: the rank reached at the top of the
-*gradus*. In Latin, *gradus magistri* is the degree of master. One ascent with
-two ends: the step, and the household.
-
 ## Why another installer
 
 The official Guix installer is a text-based wizard. It is a good wizard, but it
@@ -129,6 +124,7 @@ guarantees the installer makes.
 |:--|:--|
 | [`docs/contract.md`](docs/contract.md) | The shared contract: CLI, answer file, artefacts, guarantees, versioning |
 | [`docs/pages.md`](docs/pages.md) | Page-by-page specification of the interactive installer |
+| [`docs/webui.md`](docs/webui.md) | The browser front end: stack, theming, API, reach |
 | [`docs/install-flow.md`](docs/install-flow.md) | Stage-by-stage flow, and what is taken from YaST/Agama and Anaconda |
 | [`docs/implementation.md`](docs/implementation.md) | Language, module layout, Guix boundary, upstream coding conventions |
 | [`docs/testing.md`](docs/testing.md) | Acceptance tests and the VM/hardware matrix every release must pass |
@@ -150,15 +146,27 @@ machine: a desktop gets a graphical installation; a router or a NAS usually has
 no display output at all, so for those the order of preference is unattended
 installation, then remote installation, and only then a console.
 
+**Implemented today:** the answer schema and validator, the wizard page model
+with its back semantics, typed conditions, the selection models for
+substitutes, proxy and kernel arguments, the filesystem capability table with
+its settling dispatch, the package-group manifests and their expansion into
+the package set, the desktop environments as the official installer offers
+them, the review workflow with its inspect, edit and confirm gates, the
+storage operations for the supported file systems, and the console TUI.
+Not yet consumed: channels, and the `profile` key's own package set.
+
 - [x] v0.1 — `--config` mode: mount a prepared target, install a given
       `operating-system`, keep provenance.
 - [x] v0.2 — storage: `simple` and `lvm` targets prepared and declared; data
       volumes adopted, never created.
-- [ ] v0.3 — **installer core and TUI**: the page flow (language, source with
-      proxy/mirror/self-hosted cache, storage, users, review, install) driven
-      by one core, with a console front-end that also works over a serial line
-      (the only front-end a board without display output can always fall back
-      to).  Interface language includes Simplified Chinese.
+- [ ] v0.3 — **installer core and TUI**: the page flow of `docs/pages.md`
+      driven by one core, with a console front-end that also works over a
+      serial line (the only front-end a board without display output can
+      always fall back to).  Interface language includes Simplified Chinese.
+      The answer schema of `docs/contract.md` is version 2: mount points and
+      mount options on additional disks, a partition table choice, static
+      addressing with DNS, the NTP policy, the root SSH policy, TLS
+      certificates to trust, target files and pre/post-install scripts.
 - [ ] v0.4 — **ISO integration and unattended installs**: the wizard boots
       straight from the official-style ISO; `--target`, `--erase`, `--yes` and
       the boot page land, making the answer file the unattended path for

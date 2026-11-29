@@ -26,6 +26,7 @@ STEPS = [
     (["Keyboard layout"], "c"),               # locale form: accept
     (["Root filesystem", "Target disk"], "c"),  # storage form: accept defaults
     (["Planned layout"], "\r"),               # plan: use it
+    (["Additional disk"], "c"),                # extra disks: none by default
     (["Substitute servers"], "\r"),           # source: accept the list
     (["HTTP proxy"], "\r"),                   # source: no proxy; the page continues
     (["Desktop environment"], "c"),            # desktop: no environment, headless
@@ -34,6 +35,7 @@ STEPS = [
     (["Host name"], "c"),                     # network: accept
     (["User name"], "\r"),                    # users: accept the default name
     (["password"], "pw123456\r" * 4),         # user x2, root x2
+    (["Root login over SSH"], "\r"),          # root over SSH: disabled
     (["What next?"], "\r"),                   # review: install
     (["Every partition"], "2\r"),             # gate 1: yes, erase (default is no)
     (["dry run: nothing was written"], None),  # validation mode did its work

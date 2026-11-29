@@ -22,7 +22,7 @@ flowchart TB
     end
     subgraph fe["frontends — thin clients"]
         TUI["tui.scm<br/>(ncurses)"]
-        WEB["web frontend (planned)"]
+        WEB["web front end"]
         CLI["--config / --answers<br/>(no interaction)"]
     end
     TUI --> WIZ
@@ -160,21 +160,13 @@ written to the target exits 3, one encountered during installation exits 4;
 a `defect` exits 4. The CLI entry point applies the mapping, so every
 frontend inherits it.
 
-## Implementation status
+## Where the specification lives
 
-Implemented today: the answer schema and validator, the wizard page model
-with its back semantics, typed conditions, the selection models for
-substitutes, proxy and kernel arguments, the filesystem capability table
-with its settling dispatch, the package-group manifests and their expansion
-into the package set, the desktop environments as the official installer
-offers them (four as services, seven as package sets), the review workflow
-with its inspect, edit and confirm gates, the storage operations for the
-supported file systems, and the TUI. Not yet consumed: channels, specified
-above, and the `profile` key's own package set — the profile now follows
-the desktop page's selection but contributes no packages of its own. The web
-frontend is planned. Until a section is implemented, `docs/contract.md`
-section 2 and `docs/pages.md` remain the authority on what the software
-accepts today.
+`docs/contract.md` defines what the software accepts and produces;
+`docs/pages.md` defines the wizard surface. Code is written from those two
+documents. The parts of the specification the software does not implement yet
+are listed in the roadmap in `README.md`; this document describes structure,
+not progress.
 
 ## Cross-cutting invariants
 

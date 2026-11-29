@@ -24,8 +24,10 @@
   #:use-module (gnu services desktop)
   #:use-module (gnu services ssh)
   #:use-module (gnu services xorg)
+  #:use-module (guix gexp)
   #:use-module (gnu services networking)
   #:use-module (ice-9 string-fun)
+  #:use-module (srfi srfi-13)
   #:use-module (gradus answers)
   #:use-module (gradus storage)
   #:use-module (srfi srfi-1)
@@ -33,6 +35,10 @@
             %esp-label
             render-answers
             render-answers/devices
+            mount-flags mount-options
+            root-ssh-permit
+            certificate-environment
+            answer-authorized-keys
             answer-package-names
             answer-desktop-package-names
             answer-environments
@@ -222,19 +228,57 @@ map is keyed by label strings, so the lookup is by `assoc-ref'."
               (file-system-label label)))
         (file-system-label label))))
 
+;; Mount flags as mount(8) spells them, mapped onto the names Guix's
+;; file-system record accepts.  noatime is a VFS flag rather than an ext4
+;; parameter: handed to the file system driver it is refused at boot, by
+;; which time the installation has long looked complete.
+(define %mount-flags
+  '(("ro" . read-only) ("read-only" . read-only)
+    ("bind" . bind-mount) ("bind-mount" . bind-mount)
+    ("nosuid" . no-suid) ("no-suid" . no-suid)
+    ("nodev" . no-dev) ("no-dev" . no-dev)
+    ("noexec" . no-exec) ("no-exec" . no-exec)
+    ("noatime" . no-atime) ("no-atime" . no-atime)
+    ("nodiratime" . no-diratime) ("no-diratime" . no-diratime)
+    ("strictatime" . strict-atime) ("strict-atime" . strict-atime)
+    ("lazytime" . lazy-time) ("lazy-time" . lazy-time)
+    ("shared" . shared)))
+
+(define (mount-flag-tokens text)
+  (if (string? text)
+      (string-tokenize text (char-set-complement (char-set #\,)))
+      '()))
+
+(define (mount-flags text)
+  "The flags in TEXT, named as the file-system record wants them."
+  (filter-map (lambda (token) (assoc-ref %mount-flags token))
+              (mount-flag-tokens text)))
+
+(define (mount-options text)
+  "TEXT without its flags: what the file system driver itself takes, or #f
+when there is nothing left."
+  (let ((rest (filter-map (lambda (token)
+                            (and (not (assoc-ref %mount-flags token)) token))
+                          (mount-flag-tokens text))))
+    (if (null? rest) #f (string-join rest ","))))
+
 (define (simple-file-systems answers device-map efi?)
   "The file systems for `simple' storage mode: one ext4 root, plus an EFI
 system partition on an EFI machine.  A BIOS machine has a BIOS Boot partition
 instead, which carries no file system and is not mounted.  Devices are
 addressed by UUID when the map knows them, by label otherwise."
-  (let ((fs (or (assq-ref (assq-ref answers 'storage) 'filesystem) (fs-default))))
+  (let* ((storage (assq-ref answers 'storage))
+         (fs (or (assq-ref storage 'filesystem) (fs-default)))
+         (options (assq-ref storage 'options)))
     (append
      (list (file-system
              (mount-point "/")
              (device (if (encryption answers)
                          (string-append "/dev/mapper/" (crypt-name answers))
                          (file-system-by-label %root-label fs device-map)))
-             (type fs)))
+             (type fs)
+             (flags (mount-flags options))
+             (options (mount-options options))))
      (if efi?
          (list (file-system
                  (mount-point "/boot/efi")
@@ -392,6 +436,152 @@ proxy into the installed system."
        (environment (append environment
                             (guix-configuration-environment config)))))))
 
+
+;;; Schema version 2: the settings the page set collects that schema 1 had
+;;; no key for.  Each one lands in the declaration or it is not collected.
+
+(define (root-ssh-permit answers)
+  "The `permit-root-login' value the answers ask for.  `disabled' is #f,
+which is also the field's default; it is still written so that the
+declaration says what was decided rather than what was inherited."
+  (case (assq-ref answers 'root-ssh)
+    ((key-only) 'prohibit-password)
+    ((password) #t)
+    (else #f)))
+
+(define (answer-authorized-keys answers)
+  "The `authorized-keys' of sshd: the keys of every user in the answers, plus
+root's own list when root may log in with one.
+
+Each key becomes a store file rather than a string.  sshd's builder reads
+every entry with `call-with-input-file', so a key handed over as text is a
+path it cannot open, and the install fails inside a derivation that names
+neither the field nor the file."
+  (let ((user-keys
+         (filter-map
+          (lambda (u)
+            (let ((keys (assq-ref u 'ssh-keys)))
+              (and (pair? keys) (cons (assq-ref u 'name) keys))))
+          (or (assq-ref answers 'users) '())))
+        (root-keys (assq-ref answers 'root-ssh-keys)))
+    (if (pair? root-keys)
+        (cons (cons "root" root-keys) user-keys)
+        user-keys)))
+
+(define (authorized-key-files entries)
+  "ENTRIES as sshd's service wants them: `(user file ...)', every key a store
+file.  The service's builder reads each entry with `call-with-input-file', so
+a key handed over as text is a path it cannot open."
+  (map (lambda (entry)
+         (cons (car entry)
+               (map (lambda (key) (plain-file "authorized-key.pub" key))
+                    (cdr entry))))
+       entries))
+
+(define (answer-openssh answers)
+  "The sshd of the target.  Root's access is a decision of the answers, not
+a default inherited from the service's own."
+  (service openssh-service-type
+           (openssh-configuration
+            (permit-root-login (root-ssh-permit answers))
+            (authorized-keys
+             (authorized-key-files (answer-authorized-keys answers))))))
+
+(define (answer-network answers)
+  "The network service of a headless target: a static address when the
+answers give one, dhcp otherwise.  A desktop leaves networking to
+NetworkManager, and two network managers on one host is not a
+configuration, so the caller only reaches this for a headless target."
+  (let ((network (assq-ref answers 'network)))
+    (if (eq? (and network (assq-ref network 'management)) 'static)
+        (let ((interface (assq-ref network 'interface))
+              (address (assq-ref network 'address))
+              (gateway (assq-ref network 'gateway))
+              (servers (or (assq-ref network 'name-servers) '())))
+          (service static-networking-service-type
+                   (list
+                    (static-networking
+                     (addresses (list (network-address
+                                       (device interface)
+                                       (value address))))
+                     (routes (list (network-route
+                                    (destination "default")
+                                    (gateway gateway))))
+                     (name-servers servers)))))
+        (service dhcpcd-service-type))))
+
+(define (answer-ntp answers)
+  "The time service of the target, or none.  `off' and `once' install no
+service at all: the answers asked for no daemon, and installing one anyway
+would be a setting the declaration silently adds."
+  (let ((ntp (assq-ref answers 'ntp)))
+    (cond ((and (pair? ntp) (eq? (assq-ref ntp 'policy) 'off)) '())
+          ((and (pair? ntp) (eq? (assq-ref ntp 'policy) 'once)) '())
+          ((eq? ntp #f) '())
+          ((and (pair? ntp) (assq-ref ntp 'servers))
+           (list (service ntp-service-type
+                          (ntp-configuration
+                           (servers (map (lambda (name)
+                                           (ntp-server (address name)))
+                                         (assq-ref ntp 'servers)))))))
+          (else (list (service ntp-service-type))))))
+
+(define (mount-options-with-subvol options name)
+  "OPTIONS with its subvol entry replaced by NAME, so that a subvolume of a
+partition keeps the partition's other options."
+  (let ((parts (filter (lambda (option)
+                         (not (string-prefix? "subvol=" option)))
+                       (if (and options (string? options) (not (string-null? options)))
+                           (string-split options #\,)
+                           '()))))
+    (string-join (append parts (list (string-append "subvol=" name))) ",")))
+
+(define (mount-file-systems answers device-map)
+  "The file systems declared by storage.mounts, plus one per btrfs
+subvolume.  Each is addressed by UUID when the storage step read one back,
+by label otherwise, and every one of them carries the options the answers
+gave."
+  (append-map
+   (lambda (labelled)
+     (let* ((label (car labelled))
+            (partition (cdr labelled))
+            (type (assq-ref partition 'filesystem))
+            (options (assq-ref partition 'options))
+            (device (file-system-by-label label type device-map))
+            (base (file-system
+                   (mount-point (assq-ref partition 'mount-point))
+                   (device device)
+                   (type (or type (fs-default)))
+                   (flags (mount-flags options))
+                   (options (mount-options options))))
+           (subvolumes (assq-ref partition 'subvolumes)))
+       (cons base
+             (if (and subvolumes (string=? (or type "") "btrfs"))
+                 (map (lambda (sub)
+                        (file-system
+                         (mount-point (assq-ref sub 'mount-point))
+                         (device device)
+                         (type "btrfs")
+                         (flags (mount-flags options))
+                         (options (mount-options
+                                   (mount-options-with-subvol
+                                    options (assq-ref sub 'name))))))
+                      subvolumes)
+                 '()))))
+   (mount-partitions (assq-ref answers 'storage))))
+
+(define (certificate-environment answers)
+  "The environment entries that point git and the Guix daemon at the bundle
+the installer left in /etc/gradus, or none when the answers named no
+certificate.  The bundle is written there rather than into /etc/ssl because
+the system profile owns that directory."
+  (if (and (assq-ref answers 'source)
+           (assq-ref (assq-ref answers 'source) 'tls-certificates))
+      (list "SSL_CERT_FILE=/etc/gradus/ca-certificates.crt"
+            "GIT_SSL_CAINFO=/etc/gradus/ca-certificates.crt"
+            "CURL_CA_BUNDLE=/etc/gradus/ca-certificates.crt")
+      '()))
+
 (define (render-answers/devices answers device-map)
   "Render a validated answer form into an operating-system declaration.
 DEVICE-MAP is the label-keyed map returned by the storage step; labels for
@@ -435,17 +625,16 @@ plain record: nothing is installed by this procedure."
                                  answers device-map
                                  (eq? (assq-ref boot 'bootloader)
                                       'grub-efi)))
+                            (mount-file-systems answers device-map)
                             (data-volume-file-systems storage)))
       (services
-       (append (list (service openssh-service-type))
+       (append (list (answer-openssh answers))
                ;; A desktop brings NetworkManager through %desktop-services;
                ;; two network managers on one host is not a configuration.
                (if (desktop-environment? answers)
                    '()
-                   (list (service dhcpcd-service-type)))
-               (if (assq-ref answers 'ntp)
-                   (list (service ntp-service-type))
-                   '())
+                   (list (answer-network answers)))
+               (answer-ntp answers)
                (filter-map environment-service (answer-environments answers))
                (if (and (desktop-environment? answers)
                         (answer-keyboard answers))

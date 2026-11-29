@@ -486,6 +486,58 @@ fields once an `action' row is activated."
            (format #f "Unallocated: ~a MiB of ~a MiB" free total))
       free)))
 
+
+(define (ask-extra-mounts win wizard system-disk)
+  "Ask for disks beyond SYSTEM-DISK, one form at a time, until the operator
+picks `none'.  Each becomes a mount point on its own disk, with its own erase
+consent: one consent never covers two disks.  `/' is not offered here because
+it belongs to the system disk, and the validator says so."
+  (let ((all (filter (lambda (entry) (not (equal? (%disk-name entry) system-disk)))
+                     (%disks))))
+    (let loop ((taken '()))
+      (let* ((free (filter (lambda (entry)
+                             (not (member (%disk-name entry) taken)))
+                           all))
+             (labels (map (lambda (entry)
+                            (format #f "~a  (~a MiB)"
+                                    (%disk-name entry) (%disk-mib entry)))
+                          free))
+             (fields (list (make-field "Extra disk" 'menu "none"
+                                       (cons "none" labels))
+                           (make-field "Write this disk" 'menu "no"
+                                       (list "no" "yes"))
+                           (make-field "Mount point" 'menu "/gnu"
+                                       (list "/home" "/data" "/gnu" "other"))
+                           (make-field "Size (MiB, 0 = rest)" 'menu 0
+                                       (list 0 1024 8192 32768))
+                           (make-field "Filesystem" 'menu "btrfs" (fs-names))
+                           (make-field "Continue" 'action #f '())))
+             (r (form win "Additional disk" fields))
+             (choice (field-value (list-ref r 0))))
+        (if (or (null? free) (equal? choice "none"))
+            '()
+            (let* ((index (or (list-index (lambda (label)
+                                            (equal? label choice))
+                                          labels)
+                              0))
+                   (entry (list-ref free index))
+                   (consent? (equal? "yes" (field-value (list-ref r 1))))
+                   (mount-point (let ((value (field-value (list-ref r 2))))
+                                  (if (equal? value "other")
+                                      (ask wizard win 18 "Mount point" "/data")
+                                      value)))
+                   (size (size-of win "Size" (field-value (list-ref r 3))))
+                   (filesystem (field-value (list-ref r 4))))
+              (if (not consent?)
+                  '()
+                  (cons (list (cons 'device (%disk-name entry))
+                              (cons 'erase #t)
+                              (cons 'partitions
+                                    (list (list (cons 'mount-point mount-point)
+                                                (cons 'size size)
+                                                (cons 'filesystem filesystem)))))
+                        (loop (cons (%disk-name entry) taken))))))))))
+
 (define (page-storage win wizard)
   (let* ((disks (%disks))
          (labels (map (lambda (d)
@@ -507,6 +559,9 @@ fields once an `action' row is activated."
                        (make-field "Root size (MiB, 0 = rest of disk)" 'menu 0
                                    (list 0 8192 16384 32768 "custom (type a value)"))
                        (make-field "Encrypt root" 'menu "no" (list "no" "yes (LUKS1)"))
+                       (make-field "Partition table" 'menu "gpt"
+                                   (list "gpt" "msdos"))
+                       (make-field "Root mount options" 'text "" '())
                        (make-field "Continue" 'action #f '())))
          (r (form win "Storage" fields)))
     (let* ((label (field-value (list-ref r 0)))
@@ -519,7 +574,10 @@ fields once an `action' row is activated."
            (esp (size-of win "ESP size" (field-value (list-ref r 3))))
            (swap (size-of win "Swap size" (field-value (list-ref r 4))))
            (root (size-of win "Root size" (field-value (list-ref r 5))))
-           (encrypt (equal? "yes (LUKS1)" (field-value (list-ref r 6)))))
+           (encrypt (equal? "yes (LUKS1)" (field-value (list-ref r 6))))
+           (table (if (equal? "msdos" (field-value (list-ref r 7)))
+                      'msdos 'gpt))
+           (root-options (field-value (list-ref r 8))))
       (clear win)
       (box win (acs-vline) (acs-hline))
       (put win 0 2 " Planned layout ")
@@ -533,9 +591,15 @@ fields once an `action' row is activated."
         (cond ((= k 27) (page-storage win wizard))
               ((= k 3) (quit!))
               (else
-               (let ((storage (storage-answers mode disk
-                                               #:esp-size esp #:swap-size swap
-                                               #:root-size root #:filesystem fs)))
+               ;; The disks beyond this one are asked for after the plan is
+               ;; accepted, so changing a size does not ask about them again.
+               (let* ((mounts (ask-extra-mounts win wizard disk))
+                      (storage (storage-answers mode disk
+                                                #:esp-size esp #:swap-size swap
+                                                #:root-size root #:filesystem fs
+                                                #:table-type table
+                                                #:options root-options
+                                                #:mounts mounts)))
                  (if (not encrypt)
                      (wizard-next (wizard-set wizard 'storage storage))
                      (begin
@@ -555,6 +619,9 @@ fields once an `action' row is activated."
                                         (storage-answers
                                          mode disk #:esp-size esp #:swap-size swap
                                          #:root-size root #:filesystem fs
+                                         #:table-type table
+                                         #:options root-options
+                                         #:mounts mounts
                                          #:encryption
                                          (list (cons 'mode 'luks)
                                                (cons 'name "cryptroot")
@@ -588,25 +655,58 @@ fields once an `action' row is activated."
     "ar_SA.utf8" "hi_IN.utf8" "zh_CN.utf8" "zh_TW.utf8" "ja_JP.utf8"
     "ko_KR.utf8"))
 
+;; The three time policies the contract offers.  `off' and `once' install no
+;; service at all, which is why they are named rather than implied by a
+;; checkbox: the difference is visible in the installed system.
+(define %ntp-policies
+  '((off . "Off") (once . "Synchronize once") (daemon . "Run as daemon")))
+
+(define (split-commas text)
+  "Split TEXT on commas, dropping the empty pieces and the spaces around
+them, so that a list typed on one line becomes a list of servers."
+  (let loop ((parts (string-split text #\,)) (acc '()))
+    (if (null? parts)
+        (reverse acc)
+        (let* ((raw (car parts))
+               (trimmed (let inner ((chars (string->list raw)) (out '()))
+                          (cond ((null? chars) (list->string (reverse out)))
+                                ((char-whitespace? (car chars))
+                                 (inner (cdr chars) out))
+                                (else (inner (cdr chars)
+                                             (cons (car chars) out)))))))
+          (loop (cdr parts)
+                (if (string-null? trimmed) acc (cons trimmed acc)))))))
+
 (define (page-locale win wizard)
   (let* ((fields (list (make-field "Keyboard layout" 'menu "us" %keyboards)
                        (make-field "Timezone" 'menu "UTC" %timezones)
                        (make-field "Locale" 'menu "en_US.utf8" %locales)
-                       (make-field "NTP time sync" 'menu "yes" (list "yes" "no"))
+                       (make-field "NTP time sync" 'menu "Run as daemon"
+                                   (map cdr %ntp-policies))
+                       (make-field "NTP servers" 'text "0.pool.ntp.org" '())
                        (make-field "Continue" 'action #f '())))
-         (r (form win "Localisation" fields)))
+         (r (form win "Localisation" fields))
+         (policy (or (car (find (lambda (entry)
+                                  (string=? (cdr entry)
+                                            (field-value (list-ref r 3))))
+                                %ntp-policies))
+                     'daemon))
+         (servers (split-commas (field-value (list-ref r 4)))))
     (wizard-next
      (wizard-set
       (wizard-set (wizard-set (wizard-set wizard 'keyboard (field-value (list-ref r 0)))
                               'timezone (field-value (list-ref r 1)))
                   'locale (field-value (list-ref r 2)))
-      'ntp (equal? "yes" (field-value (list-ref r 3)))))))
+      'ntp (append (list (cons 'policy policy))
+                   (if (eq? policy 'daemon)
+                       (list (cons 'servers servers))
+                       '()))))))
 
 (define (page-source win wizard)
   (let loop ((services (list (list (cons 'url "https://mirror.sjtu.edu.cn/guix")
                                    (cons 'kind 'mirror))
                               (list (cons 'url "https://ci.guix.gnu.org")
-                                    (cons 'kind 'official)))))
+                                    (cons 'kind 'official)))) (certificates '()))
     (frame win wizard)
     (put win 2 2 "Substitute servers, tried in this order:")
     (let draw ((items services) (row 4) (n 1))
@@ -615,8 +715,9 @@ fields once an `action' row is activated."
         (draw (cdr items) (+ row 1) (+ n 1))))
     (let* ((row (+ 5 (length services)))
            (action (choose win row "What next?"
-                           (list "add a server" "remove a server" "continue")
-                           2)))
+                           (list "add a server" "remove a server"
+                                 "trust a certificate" "continue")
+                           3)))
       (cond
        ((= action 0)
         (frame win wizard)
@@ -625,14 +726,23 @@ fields once an `action' row is activated."
           ;; A server the operator adds goes first: they added it for a reason,
           ;; and the seeded official server already has everything anyway.
           (loop (cons (list (cons 'url url) (cons 'kind 'mirror))
-                      services))))
+                      services)
+                 certificates)))
        ((= action 1)
         (if (null? services)
             (loop services)
             (let* ((labels (map (lambda (s) (assq-ref s 'url)) services))
                    (i (choose win row "Remove which server?" labels 0)))
               (loop (append (take services i)
-                            (drop services (+ i 1)))))))
+                            (drop services (+ i 1)))
+                    certificates))))
+       ((= action 2)
+        ;; Read from the medium the operator is installing from, never over
+        ;; the connection the certificate is meant to authenticate.
+        (frame win wizard)
+        (put win 3 2 "Certificate to trust (a PEM file on this medium):")
+        (let ((path (read-line* win 5 2 "> " "" #t)))
+          (loop services (cons path certificates))))
        (else
         (frame win wizard)
         (put win 3 2 "HTTP proxy for the installation (empty for none):")
@@ -640,7 +750,11 @@ fields once an `action' row is activated."
           (wizard-next
            (wizard-set
             (wizard-set wizard 'source
-                        (list (cons 'substitute-services services)))
+                        (append (list (cons 'substitute-services services))
+                                (if (null? certificates)
+                                    '()
+                                    (list (cons 'tls-certificates
+                                                (reverse certificates))))))
             'proxy (if (string-null? proxy)
                        #f
                        ;; The readers expect the contract's association list;
@@ -909,12 +1023,26 @@ none keeps the headless profile."
               (error "the two passwords do not match")))
          (_ (unless (equal? root root-again)
               (error "the two root passwords do not match")))
+         ;; Root's access over SSH is a decision of its own: disabled is the
+         ;; default, and `key only' needs a key, or the machine is reachable
+         ;; by nothing at all.
+         (policy-index (choose win 13 "Root login over SSH"
+                               (list "disabled" "key only" "password") 0))
+         (policy (list-ref '(disabled key-only password) policy-index))
+         (root-keys (if (eq? policy 'key-only)
+                        (list (ask wizard win 20 "Root SSH public key"
+                                   "ssh-ed25519 AAAA..."))
+                        '()))
          (s (salt))
          (w (wizard-set wizard 'users
                         (list (list (cons 'name name)
                                     (cons 'group "users")
                                     (cons 'password (crypt password s)))))))
-    (wizard-next (wizard-set w 'root-password (crypt root s)))))
+    (wizard-next
+     (wizard-set
+      (wizard-set (wizard-set w 'root-password (crypt root s))
+                  'root-ssh policy)
+      'root-ssh-keys root-keys))))
 
 (define (wizard-goto wizard step)
   "Jump to STEP, keeping the answers collected so far."
@@ -1072,6 +1200,49 @@ file, so whatever changed — or broke — is what the next draw shows."
             (key-code (getch win)))
           (call-without-screen win (lambda () (system* "nano" path)))))))
 
+
+(define (%ask-file win wizard)
+  "Ask for one file to place in the target and return the wizard with it
+recorded.  The source may be a path on the medium or the content itself; the
+validator and the installer decide which, in that order."
+  (clear win)
+  (box win (acs-vline) (acs-hline))
+  (put win 0 2 " Additional file ")
+  (put win 3 2 "Source (a path on this medium, or the content):")
+  (let ((source (read-line* win 5 2 "> " "" #t)))
+    (put win 7 2 "Destination (absolute path on the target):")
+    (let ((destination (read-line* win 9 2 "> " "/etc/" #t)))
+      (put win 11 2 "Mode (three or four octal digits):")
+      (let ((mode (read-line* win 13 2 "> " "0644" #t)))
+        (let ((answers (wizard-answers wizard)))
+          (wizard-set
+           wizard 'files
+           (append (or (assq-ref answers 'files) '())
+                   (list (list (cons 'source source)
+                               (cons 'destination destination)
+                               (cons 'mode mode))))))))))
+
+(define (%ask-scripts win wizard)
+  "Ask for the two scripts the contract offers and return the wizard with
+whichever were named.  An empty line means none: a script nobody wrote is not
+a script that failed."
+  (clear win)
+  (box win (acs-vline) (acs-hline))
+  (put win 0 2 " Scripts ")
+  (put win 3 2 "Pre-install script (runs before anything is written; empty for none):")
+  (let ((pre (read-line* win 5 2 "> " "" #t)))
+    (put win 7 2 "Post-install script (runs inside the target; empty for none):")
+    (let ((post (read-line* win 9 2 "> " "" #t)))
+      (let ((answers (wizard-answers wizard))
+            (named (filter (lambda (pair) (non-empty-string? (cdr pair)))
+                           (list (cons 'pre-install pre)
+                                 (cons 'post-install post)))))
+        (if (null? named)
+            wizard
+            (wizard-set wizard 'scripts
+                        (append (or (assq-ref answers 'scripts) '())
+                                named)))))))
+
 (define (page-review win wizard)
   ;; A summary a human can check, with a way back into each page that feeds
   ;; it.  Before the target is prepared the summary comes from the answers;
@@ -1102,16 +1273,24 @@ file, so whatever changed — or broke — is what the next draw shows."
                      (list "install" "view declaration" "edit declaration"
                            "change localisation" "change storage"
                            "change boot loader" "change software"
-                           "change network" "change users")
+                           "change network" "change users"
+                           "add a file" "add a script")
                      (list "install" "change localisation" "change storage"
                            "change boot loader" "change software"
-                           "change network" "change users")))
+                           "change network" "change users"
+                           "add a file" "add a script")))
            ;; The hint line sits at y + 2 + (length menu); keep it inside
            ;; the box whatever the menu's length is.
            (choice (choose win (- 20 (length menu)) "What next?" menu 0))
            (jumps (list 'locale 'storage 'boot 'software 'network 'users))
            (jump-offset (if prepared? 3 1)))
       (cond
+       ;; The two additions sit after every jump, so they are matched before
+       ;; the index arithmetic that maps the rest onto `jumps'.
+       ((>= choice (- (length menu) 2))
+        (if (= choice (- (length menu) 2))
+            (%ask-file win wizard)
+            (%ask-scripts win wizard)))
        ((= choice 0)
         (if prepared?
             (wizard-next wizard)

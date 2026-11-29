@@ -213,18 +213,58 @@ carry is absent from the alist; a file that is not a declaration raises."
           (else
            (format port "      (device ~s)~%"
                    (file-system-device->string device))))
-    (format port "      (type ~s))~%" (file-system-type fs))))
+    (format port "      (type ~s)~%" (file-system-type fs))
+    ;; Mount options are part of the file system, not an afterthought: the
+    ;; /gnu preset and every re-used volume are expressed here.
+    (let ((flags (file-system-flags fs))
+          (options (file-system-options fs)))
+      (when (pair? flags)
+        (format port "      (flags '~s)~%" flags))
+      (when (and options (string? options) (not (string-null? options)))
+        (format port "      (options ~s)~%" options)))
+    (format port "    )~%")))
 
 (define (emit-services port answers)
   (let ((urls (selection-substitute-urls answers))
-        (environment (proxy-environment answers)))
+        (environment (append (proxy-environment answers)
+                             (certificate-environment answers))))
     (format port "  (services~%")
     (format port "   (append~%")
     (let* ((network (or (assq-ref answers 'network) '()))
            (static? (eq? (assq-ref network 'management) 'static))
            (desktop? (desktop-environment? answers))
            (keyboard (assq-ref answers 'keyboard)))
-      (format port "    (list (service openssh-service-type)~%")
+      (format port "    (list (service openssh-service-type~%")
+      (format port "     (openssh-configuration~%")
+      ;; A symbol here is a value, not a variable: `~s' would write it bare
+      ;; and the generated declaration would then look up an unbound name.
+      (let ((permit (root-ssh-permit answers)))
+        (format port "      (permit-root-login ~a)~%"
+                (if (symbol? permit)
+                    (format #f "'~s" permit)
+                    (format #f "~s" permit))))
+      ;; sshd's builder reads every key with `call-with-input-file', so a key
+      ;; is emitted as a store file, not as text: `(user file ...)' is the
+      ;; shape the service matches on.
+      (let ((entries (answer-authorized-keys answers)))
+        (format port "      (authorized-keys~%        (list~%")
+        (for-each
+         (lambda (entry index)
+           (format port "          (list ~s~%" (car entry))
+           (for-each
+            (lambda (key n)
+              (format port "                   (plain-file ~s ~s)~%"
+                      (format #f "gradus-key-~a-~a.pub" index n)
+                      key))
+            (cdr entry)
+            (iota (length (cdr entry))))
+           (format port "                   )~%"))
+         entries
+         (iota (length entries)))
+        (format port "          ))~%")
+        ;; closes openssh-configuration, then the service that holds it
+        (format port "      )~%")
+        (format port "     )~%"))
       ;; A desktop leaves networking to NetworkManager, which comes with
       ;; %desktop-services: neither dhcpcd nor static-networking joins it.
       (unless desktop?
@@ -235,8 +275,17 @@ carry is absent from the alist; a file that is not a declaration raises."
                     (assq-ref network 'gateway)
                     (or (assq-ref network 'name-servers) '()))
             (format port "          (service dhcpcd-service-type)~%")))
-      (when (assq-ref answers 'ntp)
-        (format port "          (service ntp-service-type)~%"))
+      ;; `off' and `once' install no service: the answers asked for no
+      ;; daemon, and writing one anyway would add a setting nobody chose.
+      (let ((ntp (assq-ref answers 'ntp)))
+        (unless (or (eq? ntp #f)
+                    (and (pair? ntp) (memq (assq-ref ntp 'policy) '(off once))))
+          (let ((servers (and (pair? ntp) (assq-ref ntp 'servers))))
+            (if (pair? servers)
+                (format port
+                        "          (service ntp-service-type~%           (ntp-configuration~%                   (servers (list~%~{                    (ntp-server (address ~s))~}))))~%"
+                        servers)
+                (format port "          (service ntp-service-type)~%")))))
       ;; The environments that are services, spelled the way render.scm
       ;; builds them (keep the two lists in step).
       (for-each
@@ -299,7 +348,7 @@ carry no `cryptomount' line and the machine could not boot."
              (gnu system mapped-devices)
              (gnu packages)~%")
        (format port "             (gnu services base) (gnu services ssh) (gnu services networking)~%")
-       (format port "             (gnu services desktop) (gnu services xorg))~%~%")
+       (format port "             (gnu services desktop) (gnu services xorg)~%             (guix gexp))~%~%")
        (format port "(operating-system~%")
        (format port "  (host-name ~s)~%" (operating-system-host-name os))
        (format port "  (timezone ~s)~%" (operating-system-timezone os))

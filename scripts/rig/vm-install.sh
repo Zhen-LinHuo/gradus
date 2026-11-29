@@ -28,10 +28,20 @@ sleep 2
 exec 9>"$ROOT/.build/mx.lock"
 flock -n 9 || { echo "another matrix run is active; skipping"; exit 0; }
 
+# GEN / FIXTURE / DISK2 let one cell carry a different answer set: the v2
+# fixture answers point at files in the share, and its answers name a second
+# disk, so the rig has to provide both.  The defaults are the v1 cell.
+GEN=${GEN:-$ROOT/scripts/rig/gen-answers.sh}
+FIXTURE=${FIXTURE:-}
+DISK2=${DISK2:-}
+
 # 1. the medium (make iso embeds the source tarball and prints the store path)
-sh "$ROOT/scripts/rig/gen-answers.sh" "$FS" "$FW" > "$B/answers.scm"
+sh "$GEN" "$FS" "$FW" > "$B/answers.scm"
 mkdir -p "$B/share"
 cp "$B/answers.scm" "$B/share/answers.scm"
+if [ -n "$FIXTURE" ]; then
+  sh "$FIXTURE" "$B/share"
+fi
 # Bake the cell's answers into the medium: no 9p dependency at install time.
 GRADUS_ANSWERS="$B/answers.scm" make -C "$ROOT" iso >/dev/null
 ISO=$(cat "$ROOT/.build/iso-path")
@@ -40,6 +50,12 @@ test -f "$ISO"
 # 2. install phase: CD first, blank disk, share with the answer file
 rm -f "$B/disk.qcow2" "$B/serial-install.log"
 qemu-img create -f qcow2 "$B/disk.qcow2" 20G >/dev/null
+DRIVE2=""
+if [ -n "$DISK2" ]; then
+  rm -f "$B/disk2.qcow2"
+  qemu-img create -f qcow2 "$B/disk2.qcow2" "$DISK2" >/dev/null
+  DRIVE2="-drive file=$B/disk2.qcow2,if=virtio,format=qcow2"
+fi
 OVMF_ARGS=""
 [ "$FW" = uefi ] && OVMF_ARGS="-bios ${OVMF:?set OVMF to the OVMF_CODE image}"
 qemu-system-x86_64 -enable-kvm -m 8192 -display none -daemonize \
@@ -47,7 +63,7 @@ qemu-system-x86_64 -enable-kvm -m 8192 -display none -daemonize \
   -monitor "unix:$B/mon-install.sock,server,nowait" \
   -boot order=d \
   -cdrom "$ISO" \
-  -drive "file=$B/disk.qcow2,if=virtio,format=qcow2" \
+  -drive "file=$B/disk.qcow2,if=virtio,format=qcow2" $DRIVE2 \
   -virtfs "local,id=repo,path=$B/share,mount_tag=repo,security_model=none" \
   -pidfile "$B/qemu.pid" $OVMF_ARGS
 trap 'kill "$(cat "$B/qemu.pid" 2>/dev/null)" 2>/dev/null || true' EXIT
@@ -67,7 +83,7 @@ echo "install OK ($FS/$FW)"
 rm -f "$B/serial-boot.log"
 qemu-system-x86_64 -enable-kvm -m 2048 -display none -daemonize \
   -serial "file:$B/serial-boot.log" \
-  -drive "file=$B/disk.qcow2,if=virtio,format=qcow2" \
+  -drive "file=$B/disk.qcow2,if=virtio,format=qcow2" $DRIVE2 \
   -pidfile "$B/qemu.pid" $OVMF_ARGS
 deadline=$(( $(date +%s) + 300 ))
 until grep -q "login:" "$B/serial-boot.log" 2>/dev/null; do
