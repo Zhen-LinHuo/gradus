@@ -151,4 +151,59 @@
          (string=? (getenv "GIT_SSL_CAINFO") path)
          (string=? (getenv "CURL_CA_BUNDLE") path))))
 
+;; --- a desktop's static address ----------------------------------------
+
+(define desktop-static
+  '((profile . "desktop")
+    (desktop (environments . (gnome)))
+    (network (management . static) (interface . "eno1")
+             (address . "192.0.2.10/24") (gateway . "192.0.2.1")
+             (name-servers . ("192.0.2.53" "1.1.1.1")))))
+
+(define keyfile-path
+  (string-append scratch "/etc/NetworkManager/system-connections"
+                 "/gradus-static.nmconnection"))
+
+(test-assert "a desktop's static address becomes a NetworkManager keyfile"
+  (begin
+    (install-network-keyfile! desktop-static scratch)
+    (and (file-exists? keyfile-path)
+         (let ((content (slurp keyfile-path)))
+           (and (string-contains content "method=manual")
+                (string-contains content "address1=192.0.2.10/24,192.0.2.1")
+                (string-contains content "dns=192.0.2.53;1.1.1.1;")
+                (string-contains content "interface-name=eno1"))))))
+
+(test-assert "the keyfile has the mode NetworkManager insists on"
+  (and (file-exists? keyfile-path)
+       (= #o600 (logand (stat:mode (stat keyfile-path)) #o777))))
+
+;; Each negative case gets its own root: the keyfile's path is fixed, so a
+;; root that already has one would make the test pass or fail for the wrong
+;; reason.
+(define (keyfile-under root)
+  (string-append root "/etc/NetworkManager/system-connections"
+                 "/gradus-static.nmconnection"))
+
+(define (no-keyfile root answers)
+  (install-network-keyfile! answers root)
+  (not (file-exists? (keyfile-under root))))
+
+(test-assert "a desktop on DHCP writes no keyfile"
+  (no-keyfile (string-append scratch "/dhcp")
+              '((profile . "desktop")
+                (desktop (environments . (gnome)))
+                (network (management . dhcp) (interface . "eno1")))))
+
+(test-assert "a headless machine on static addressing writes no keyfile"
+  (no-keyfile (string-append scratch "/headless")
+              '((profile . "headless")
+                (network (management . static) (interface . "eno1")
+                         (address . "192.0.2.10/24")
+                         (gateway . "192.0.2.1")))))
+
+(test-assert "no network section at all writes no keyfile"
+  (no-keyfile (string-append scratch "/none") '((profile . "headless"))))
+
+
 (exit (if (zero? (test-runner-fail-count runner)) 0 1))

@@ -37,7 +37,9 @@
             apply-proxy-environment
             restart-guix-daemon
             build-ca-bundle
-            trust-certificates!))
+            trust-certificates!
+            nm-keyfile
+            install-network-keyfile!))
 
 
 (define (resolve-source source)
@@ -427,6 +429,56 @@ environment keeps them until the installation ends."
       (setenv "GIT_SSL_CAINFO" bundle)
       (setenv "CURL_CA_BUNDLE" bundle))
     bundle))
+
+
+(define (nm-keyfile answers)
+  "The NetworkManager keyfile for a desktop whose answers ask for a static
+address, or #f when they do not.  A desktop leaves networking to
+NetworkManager, so the static-networking service never joins it, and without
+this file the address the operator typed would not exist after the first
+boot."
+  (let ((network (assq-ref answers 'network)))
+    (and (desktop-environment? answers)
+         network
+         (eq? (assq-ref network 'management) 'static)
+         (let ((interface (or (assq-ref network 'interface) "eth0"))
+               (address (assq-ref network 'address))
+               (gateway (assq-ref network 'gateway))
+               (servers (or (assq-ref network 'name-servers) '())))
+           (string-append
+            "[connection]" "\n"
+            "id=gradus-static" "\n"
+            "type=ethernet" "\n"
+            (format #f "interface-name=~a" interface) "\n"
+            "autoconnect=true" "\n"
+            "\n" "[ipv4]" "\n"
+            "method=manual" "\n"
+            (format #f "address1=~a,~a" address gateway) "\n"
+            (if (null? servers)
+                ""
+                (format #f "dns=~{~a;~}" servers))
+            (if (null? servers) "" "\n")
+            "may-fail=false" "\n"
+            "\n" "[ipv6]" "\n"
+            "method=disabled" "\n")))))
+
+(define (install-network-keyfile! answers root)
+  "Write the keyfile for a desktop's static address into ROOT, with the mode
+NetworkManager insists on -- root-owned and readable by no one else, or it is
+ignored.  Nothing is written when the answers do not ask for one."
+  (let ((content (nm-keyfile answers)))
+    (when content
+      (let ((path (string-append root
+                                 "/etc/NetworkManager/system-connections"
+                                 "/gradus-static.nmconnection")))
+        (log-line "static address: NetworkManager keyfile")
+        (unless (zero? (run-command/stream "mkdir" "-p" (dirname path)))
+          (error "cannot create the NetworkManager directory" path))
+        (call-with-output-file path
+          (lambda (port) (display content port)))
+        (unless (zero? (run-command/stream "chmod" "600" path))
+          (error "cannot set the mode of the NetworkManager keyfile" path))
+        path))))
 
 (define (prepare-answers/alist answers answers-file root)
   "Validate ANSWERS, prepare and mount the target beneath ROOT and write the
