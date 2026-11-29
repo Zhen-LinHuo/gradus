@@ -22,17 +22,6 @@ Two practical consequences reinforce the choice: the installation image already
 contains Guile and Guix, so there is no extra runtime closure to ship, and the
 project can be packaged as an ordinary Guix package.
 
-### Alternatives considered
-
-| Language | Attraction | Why not (for now) |
-|:--|:--|:--|
-| Rust | Static binary, strong TUI and testing ecosystem; a working third-party Guix installer already exists in Rust | The configuration model would be rebuilt in a second language or reduced to text templates, and nothing could be offered upstream |
-| Python | Fastest to write | Adds a runtime and a dependency surface to the image, and still rebuilds the model |
-| Go | Single binary, simple deployment | Same model problem as Rust, with a smaller Guix-adjacent community |
-
-A non-Scheme implementation is not impossible; it is a different product
-strategy. This repository has chosen the one described above.
-
 ## Boundary with Guix
 
 Use Guix's modules to **construct and inspect** declarations. Use the `guix`
@@ -136,9 +125,11 @@ repository's voice; the patch belongs to the tree that will carry it.
 ## Build and test
 
 ```sh
-# In this repository — `make check` pins its own environment:
-#   GUILE = guix shell --pure -q guix guile coreutils -- guile
+# In this repository — each target pins the environment it needs:
+#   make check   the GUILE line: guix, guile, coreutils
+#   make site    guix.scm: mkdocs, the Material theme, mike
 make check
+make site
 
 #### Against a Guix checkout, for upstream work
 ./pre-inst-env guix system --help
@@ -148,6 +139,8 @@ A caution that cost a real debugging session: `guix shell --pure` strips the
 host PATH, so a driver that shells out to `mount`, `losetup` or `partprobe`
 will fail with `execvp: No such file or directory`. Run the installer either
 without `--pure`, or with the needed host directories restored explicitly.
-The dependency set lives in the `GUILE` line of the Makefile rather than in a
-`guix.scm` manifest: the checks need only guile, the guix module set and
-coreutils, and one place that says so is enough.
+Two locks, one per kind of work, each where it is used: the checks take guile,
+the guix module set and coreutils from the `GUILE` line of the Makefile; the
+site takes mkdocs, the Material theme and mike from `guix.scm`. The second file
+exists for the documentation build only — nothing in the installer depends on
+it.

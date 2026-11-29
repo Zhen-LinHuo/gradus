@@ -6,7 +6,7 @@ GUILE = guix shell --pure -q guix guile coreutils -- guile
 check-parens:
 	@$(GUILE) -c '(use-modules (ice-9 rdelim)) (define (check f) (catch #t (lambda () (call-with-input-file f (lambda (p) (let lp () (unless (eof-object? (read p)) (lp))))) #t) (lambda args (format (current-error-port) "FAIL: ~a~%" f) #f))) (define failures 0) (for-each (lambda (f) (unless (check f) (set! failures (1+ failures)))) (cdr (command-line))) (exit (if (> failures 0) 1 0))' $(shell git ls-files "*.scm")
 
-.PHONY: check check-parens walkthrough iso vm-install vm-clean
+.PHONY: check check-parens walkthrough iso vm-install vm-clean site site-deploy
 
 check: check-parens
 	$(GUILE) -L . tests/script.scm
@@ -28,6 +28,21 @@ check: check-parens
 # nothing written.  Safe to run on any host.
 walkthrough:
 	python3 scripts/rig/pty-walk.py
+
+# The documentation site: both languages, inside the environment guix.scm
+# locks.  The CI workflow runs exactly these two targets — what is built on
+# a push to main is what `make site` builds here.
+SITE = guix shell -m guix.scm -- scripts/site-env.sh
+
+site:
+	$(SITE) mkdocs build --strict
+	$(SITE) mkdocs build --strict -f mkdocs.zh.yml
+
+# Publish.  The version comes from the architecture document, so there is one
+# place that says what the product is called.
+site-deploy:
+	$(SITE) mike deploy --push --update-aliases \
+	  $$(sed -n 's/.*Product version: \*\*\([0-9.]*\)\*\*.*/\1/p' docs/architecture.md) latest
 
 # The live medium.  Embeds the source tree from .build/gradus-src.tar.gz.
 iso: .build/gradus-src.tar.gz

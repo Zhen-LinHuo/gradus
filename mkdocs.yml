@@ -1,0 +1,66 @@
+# The documentation site.  Built with mkdocs + mkdocs-material + mike, all
+# from PyPI — no node anywhere in the build.
+#
+#   mkdocs build            preview locally
+#   mike deploy <version>   publish (CI does this on every push to main)
+#
+# The site is served from the gh-pages branch.  This file is the only place
+# the build is defined: it lived outside the repository once, and the site
+# drifted from the source for lack of it.
+site_name: Gradus
+site_description: A declarative installer for GNU Guix System
+site_url: https://zhen-linhuo.github.io/gradus/
+repo_url: https://github.com/Zhen-LinHuo/gradus
+edit_uri: ""
+
+theme:
+  name: material
+  language: en
+  features:
+    - navigation.sections
+    - navigation.top
+    - navigation.indexes
+    - search.highlight
+    - content.code.copy
+  palette:
+    - scheme: default
+      primary: custom
+      toggle:
+        icon: material/brightness-7
+        name: Switch to dark mode
+    - scheme: slate
+      primary: custom
+      toggle:
+        icon: material/brightness-4
+        name: Switch to light mode
+
+nav:
+  - Home: index.md
+  - Architecture: architecture.md
+  - Contract: contract.md
+  - Pages: pages.md
+  - Install flow: install-flow.md
+  - Implementation: implementation.md
+  - Testing: testing.md
+  - Upstream: upstream.md
+  - Web front-end: webui.md
+
+plugins:
+  - search
+
+markdown_extensions:
+  - admonition
+  - attr_list
+  - md_in_html
+  - tables
+  - toc:
+      permalink: true
+  - pymdownx.details
+  - pymdownx.highlight
+  - pymdownx.inlinehilite
+  - pymdownx.snippets
+  - pymdownx.superfences:
+      custom_fences:
+        - name: mermaid
+          class: mermaid
+          format: !!python/name:pymdownx.superfences.fence_code_format

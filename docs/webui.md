@@ -31,9 +31,9 @@ Tokens follow the enlisted vocabulary convention: each style is one
 style = swapping one stylesheet. Dark mode follows `prefers-color-scheme`
 with a manual override on `data-theme`.
 
-Initial candidate set (user shortlist): **apple**, **expo**,
-**dell-1996**, **opencode**. Other enlisted styles can be generated the same
-way at any time.
+The token files provided are **apple**, **expo**, **dell-1996** and
+**opencode**. Other enlisted styles can be generated the same way at any
+time.
 
 Offline rule: no webfonts. Each token file names a system/bundled stack;
 styles whose identity needs a licensed face (Sohne, Aeonik Pro) fall back
