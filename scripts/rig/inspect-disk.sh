@@ -24,8 +24,10 @@ ROOTPART=$(ls "${LOOP}"p* | tail -1)
 mount "$ROOTPART" "$MNT"
 
 echo "== declaration =="
+# noatime is a mount flag now, so it appears as `no-atime' rather than as a
+# file system option; everything else is searched as written.
 for needle in static-networking name-servers ntp-service-type prohibit-password \
-              authorized-keys compress=zstd noatime SSL_CERT_FILE; do
+              authorized-keys compress=zstd no-atime SSL_CERT_FILE; do
   if grep -q "$needle" "$MNT/etc/config.scm" 2>/dev/null; then
     echo "  yes  $needle"
   else
@@ -42,11 +44,23 @@ echo "== files and scripts =="
   || echo "  NO   /etc/gradus-post-marker"
 
 echo "== trust =="
-if grep -q "gradus-test-ca" "$MNT/etc/ssl/certs/ca-certificates.crt" 2>/dev/null \
-   || grep -rq "gradus-test-ca" "$MNT/etc/gradus/" 2>/dev/null; then
-  echo "  yes  the operator's certificate is in the target's trust"
+BUNDLE="$MNT/etc/gradus/ca-certificates.crt"
+if [ -f "$BUNDLE" ]; then
+  # The bundle is the system's certificates with the operator's appended, so
+  # more than one block is what distinguishes it from an untouched system
+  # bundle, and the subject line names the certificate that was added.
+  # A PEM is base64 of DER, so the subject is not searchable as text, and
+  # `x509' reads only the first certificate.  The whole bundle has to be
+  # decoded before the question can be answered.
+  BLOCKS=$(grep -c -- "-----BEGIN CERTIFICATE-----" "$BUNDLE" 2>/dev/null || echo 0)
+  SUBJECTS=$(openssl crl2pkcs7 -nocrl -certfile "$BUNDLE" 2>/dev/null \
+             | openssl pkcs7 -print_certs -noout 2>/dev/null)
+  case "$SUBJECTS" in
+    *gradus-test-ca*) echo "  yes  the operator's certificate is in the target's trust ($BLOCKS blocks)" ;;
+    *) echo "  NO   bundle has $BLOCKS blocks and no operator certificate" ;;
+  esac
 else
-  echo "  NO   the operator's certificate is missing from the target"
+  echo "  NO   $BUNDLE does not exist"
 fi
 
 echo "== provenance =="
