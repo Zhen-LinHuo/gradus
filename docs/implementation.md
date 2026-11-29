@@ -127,7 +127,7 @@ repository's voice; the patch belongs to the tree that will carry it.
 ```sh
 # In this repository — each target pins the environment it needs:
 #   make check   the GUILE line: guix, guile, coreutils
-#   make site    guix.scm (python, uv, make) + uv.lock (mkdocs, Material, mike)
+#   make site    guix.scm (python, uv, make) + uv.lock (mkdocs, Material, i18n plugin, mike)
 make check
 guix shell -m guix.scm -- make site
 
@@ -142,7 +142,8 @@ without `--pure`, or with the needed host directories restored explicitly.
 Three locks, one per kind of work, each where it is used: the checks take
 guile, the guix module set and coreutils from the `GUILE` line of the Makefile;
 the site's environment — python, uv, make — comes from `guix.scm`, and the
-packages the site itself uses — mkdocs, the Material theme, mike — come from
+packages the site itself uses — mkdocs, the Material theme, the i18n plugin,
+mike — come from
 `uv.lock`. Guix therefore controls the Python that uv manages those packages
 with, and nothing about the build is left to whatever PyPI serves today. The
 last two files exist for the documentation build only — nothing in the

@@ -37,7 +37,6 @@ SITE = env UV_PYTHON_DOWNLOADS=never uv run --locked
 
 site:
 	$(SITE) mkdocs build --strict
-	$(SITE) mkdocs build --strict -f mkdocs.zh.yml
 
 # Publish.  The version comes from the architecture document, so there is one
 # place that says what the product is called.

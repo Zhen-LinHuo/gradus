@@ -12,6 +12,10 @@ requires-python = ">=3.10"
 dependencies = [
     "mkdocs>=1.6,<2",
     "mkdocs-material>=9.5,<10",
+    # One build must produce both languages: `mike deploy` runs mkdocs itself
+    # against mkdocs.yml, so a second config would be silently dropped from
+    # the published site.  The i18n plugin is what makes that one build.
+    "mkdocs-static-i18n>=1.2,<2",
     "mike>=2.1,<3",
 ]
 
