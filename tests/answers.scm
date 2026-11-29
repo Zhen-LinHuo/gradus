@@ -534,6 +534,16 @@ document is wrong, not the software."
 
   (test-equal "the contract's example declares schema version 2"
     2 (assq-ref (or (contract-example) '()) 'schema-version))
+
+  (test-assert "a list of certificates validates"
+    (validate-answers
+     (v2 '((source (tls-certificates . ("ca.pem" "other.pem")))))))
+
+  (test-assert "a certificate that is not a file name is refused"
+    (rejected (v2 '((source (tls-certificates . 42))))))
+
+  (test-assert "an empty certificate list validates"
+    (validate-answers (v2 '((source (tls-certificates . ()))))))
 )
 
 (exit (if (zero? (test-runner-fail-count runner)) 0 1))

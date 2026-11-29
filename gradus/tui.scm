@@ -706,7 +706,7 @@ them, so that a list typed on one line becomes a list of servers."
   (let loop ((services (list (list (cons 'url "https://mirror.sjtu.edu.cn/guix")
                                    (cons 'kind 'mirror))
                               (list (cons 'url "https://ci.guix.gnu.org")
-                                    (cons 'kind 'official)))))
+                                    (cons 'kind 'official)))) (certificates '()))
     (frame win wizard)
     (put win 2 2 "Substitute servers, tried in this order:")
     (let draw ((items services) (row 4) (n 1))
@@ -715,8 +715,9 @@ them, so that a list typed on one line becomes a list of servers."
         (draw (cdr items) (+ row 1) (+ n 1))))
     (let* ((row (+ 5 (length services)))
            (action (choose win row "What next?"
-                           (list "add a server" "remove a server" "continue")
-                           2)))
+                           (list "add a server" "remove a server"
+                                 "trust a certificate" "continue")
+                           3)))
       (cond
        ((= action 0)
         (frame win wizard)
@@ -725,14 +726,23 @@ them, so that a list typed on one line becomes a list of servers."
           ;; A server the operator adds goes first: they added it for a reason,
           ;; and the seeded official server already has everything anyway.
           (loop (cons (list (cons 'url url) (cons 'kind 'mirror))
-                      services))))
+                      services)
+                 certificates)))
        ((= action 1)
         (if (null? services)
             (loop services)
             (let* ((labels (map (lambda (s) (assq-ref s 'url)) services))
                    (i (choose win row "Remove which server?" labels 0)))
               (loop (append (take services i)
-                            (drop services (+ i 1)))))))
+                            (drop services (+ i 1)))
+                    certificates))))
+       ((= action 2)
+        ;; Read from the medium the operator is installing from, never over
+        ;; the connection the certificate is meant to authenticate.
+        (frame win wizard)
+        (put win 3 2 "Certificate to trust (a PEM file on this medium):")
+        (let ((path (read-line* win 5 2 "> " "" #t)))
+          (loop services (cons path certificates))))
        (else
         (frame win wizard)
         (put win 3 2 "HTTP proxy for the installation (empty for none):")
@@ -740,7 +750,11 @@ them, so that a list typed on one line becomes a list of servers."
           (wizard-next
            (wizard-set
             (wizard-set wizard 'source
-                        (list (cons 'substitute-services services)))
+                        (append (list (cons 'substitute-services services))
+                                (if (null? certificates)
+                                    '()
+                                    (list (cons 'tls-certificates
+                                                (reverse certificates))))))
             'proxy (if (string-null? proxy)
                        #f
                        ;; The readers expect the contract's association list;
@@ -1186,6 +1200,49 @@ file, so whatever changed — or broke — is what the next draw shows."
             (key-code (getch win)))
           (call-without-screen win (lambda () (system* "nano" path)))))))
 
+
+(define (%ask-file win wizard)
+  "Ask for one file to place in the target and return the wizard with it
+recorded.  The source may be a path on the medium or the content itself; the
+validator and the installer decide which, in that order."
+  (clear win)
+  (box win (acs-vline) (acs-hline))
+  (put win 0 2 " Additional file ")
+  (put win 3 2 "Source (a path on this medium, or the content):")
+  (let ((source (read-line* win 5 2 "> " "" #t)))
+    (put win 7 2 "Destination (absolute path on the target):")
+    (let ((destination (read-line* win 9 2 "> " "/etc/" #t)))
+      (put win 11 2 "Mode (three or four octal digits):")
+      (let ((mode (read-line* win 13 2 "> " "0644" #t)))
+        (let ((answers (wizard-answers wizard)))
+          (wizard-set
+           wizard 'files
+           (append (or (assq-ref answers 'files) '())
+                   (list (list (cons 'source source)
+                               (cons 'destination destination)
+                               (cons 'mode mode))))))))))
+
+(define (%ask-scripts win wizard)
+  "Ask for the two scripts the contract offers and return the wizard with
+whichever were named.  An empty line means none: a script nobody wrote is not
+a script that failed."
+  (clear win)
+  (box win (acs-vline) (acs-hline))
+  (put win 0 2 " Scripts ")
+  (put win 3 2 "Pre-install script (runs before anything is written; empty for none):")
+  (let ((pre (read-line* win 5 2 "> " "" #t)))
+    (put win 7 2 "Post-install script (runs inside the target; empty for none):")
+    (let ((post (read-line* win 9 2 "> " "" #t)))
+      (let ((answers (wizard-answers wizard))
+            (named (filter (lambda (pair) (non-empty-string? (cdr pair)))
+                           (list (cons 'pre-install pre)
+                                 (cons 'post-install post)))))
+        (if (null? named)
+            wizard
+            (wizard-set wizard 'scripts
+                        (append (or (assq-ref answers 'scripts) '())
+                                named)))))))
+
 (define (page-review win wizard)
   ;; A summary a human can check, with a way back into each page that feeds
   ;; it.  Before the target is prepared the summary comes from the answers;
@@ -1216,16 +1273,24 @@ file, so whatever changed — or broke — is what the next draw shows."
                      (list "install" "view declaration" "edit declaration"
                            "change localisation" "change storage"
                            "change boot loader" "change software"
-                           "change network" "change users")
+                           "change network" "change users"
+                           "add a file" "add a script")
                      (list "install" "change localisation" "change storage"
                            "change boot loader" "change software"
-                           "change network" "change users")))
+                           "change network" "change users"
+                           "add a file" "add a script")))
            ;; The hint line sits at y + 2 + (length menu); keep it inside
            ;; the box whatever the menu's length is.
            (choice (choose win (- 20 (length menu)) "What next?" menu 0))
            (jumps (list 'locale 'storage 'boot 'software 'network 'users))
            (jump-offset (if prepared? 3 1)))
       (cond
+       ;; The two additions sit after every jump, so they are matched before
+       ;; the index arithmetic that maps the rest onto `jumps'.
+       ((>= choice (- (length menu) 2))
+        (if (= choice (- (length menu) 2))
+            (%ask-file win wizard)
+            (%ask-scripts win wizard)))
        ((= choice 0)
         (if prepared?
             (wizard-next wizard)

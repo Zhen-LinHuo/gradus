@@ -14,10 +14,11 @@
   #:use-module (srfi srfi-1)
   #:use-module (srfi srfi-13)
   #:use-module (srfi srfi-35)
-  #:export (read-answers
+  #:export (read-answers non-empty-string?
             validate-answers
             answers-error
-            answers-error?))
+            answers-error?
+            non-empty-string?))
 
 (define %known-keys
   '(schema-version profile locale timezone keyboard ntp host-name root-password
@@ -144,6 +145,11 @@ on its default sources — the silent degradation the contract forbids."
                     (car entry)
                     (string-join (map symbol->string %source-keys) ", ")))))
        source)
+      (let ((certificates (answer-ref source 'tls-certificates)))
+        (when certificates
+          (unless (and (list? certificates) (every non-empty-string? certificates))
+            (answers-error
+             "source.tls-certificates must be a list of file names"))))
       (let ((services (answer-ref source 'substitute-services)))
         (when services
           (unless (and (list? services) (or (null? services) (pair? (car services))))
