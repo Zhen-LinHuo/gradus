@@ -76,7 +76,13 @@ jobs:
           guix describe >/dev/null
 
       - name: Build
-        run: guix shell -m guix.scm -- make site
+        # Bounded on purpose: a hang must fail with its log rather than run
+        # for six hours, and `guix describe` records which channel revision
+        # the environment was resolved against — the thing a substitute miss
+        # usually comes down to.  With a warm cache this takes seconds.
+        run: |
+          guix describe || true
+          timeout 1800 guix shell -m guix.scm -- make site
 
   deploy:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
