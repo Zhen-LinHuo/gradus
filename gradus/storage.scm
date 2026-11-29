@@ -347,11 +347,16 @@ unless its erase flag says otherwise, and one consent never covers two."
                                   "set erase to #t for this disk, or adopt it "
                                   "as a data volume instead")
                    device))
-          (unless (zero? (apply run-command/stream
+          (unless (zero? (apply run-command/stream "parted"
                                 (parted-arguments device
                                                   (mount-layout partitions)
                                                   #:table table)))
             (error "parted failed" device))
+          ;; parted writes a table; the kernel does not know about the new
+          ;; partitions until it is told, and mkfs on a node that does not
+          ;; exist yet is the failure this pair avoids in prepare-simple.
+          (run-command/stream "partprobe" device)
+          (run-command/stream "udevadm" "settle")
           (let* ((created (map (lambda (labelled index)
                                  (partition-name device index))
                                group

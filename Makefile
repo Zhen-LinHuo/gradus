@@ -34,7 +34,7 @@ iso: .build/gradus-src.tar.gz
 	guix system image --image-type=iso9660 --image-size=9G conf/live.scm \
 	  | tee .build/iso-path
 
-.build/gradus-src.tar.gz:
+.build/gradus-src.tar.gz: $(shell git ls-files 2>/dev/null)
 	@mkdir -p .build
 	tar czf $@ --exclude=.git --exclude=.build .
 
