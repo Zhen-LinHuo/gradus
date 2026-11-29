@@ -57,7 +57,7 @@ jobs:
             /var/guix
             /root/.cache/guix/checkouts
             /root/.cache/uv
-          key: gradus-docs-${{ hashFiles('guix.scm', 'uv.lock', '.guix/channels.scm') }}
+          key: gradus-docs-${{ hashFiles('guix.scm', 'uv.lock') }}
           restore-keys: |
             gradus-docs-
 
@@ -75,14 +75,26 @@ jobs:
           done
           guix describe >/dev/null
 
+      - name: diagnose substitutes (runs before anything expensive)
+        # Two pins both fell back to building the bootstrap chain from seed,
+        # while narinfo for uv and python answers 200 from a developer host.
+        # That combination means the container is not *using* substitutes —
+        # trust, reachability or the CA path — and no channel pin will fix
+        # it.  These four lines say which, in seconds.
+        run: |
+          echo "SSL_CERT_FILE=$SSL_CERT_FILE"
+          [ -f "$SSL_CERT_FILE" ] && echo "CA file: present" || echo "CA file: MISSING"
+          curl -s -o /dev/null -w "bordeaux narinfo: %{http_code}\n" \
+            https://bordeaux.guix.gnu.org/wx64ivzf2vkfy0y6amj4y38rzxynxif6.narinfo || echo "bordeaux: unreachable"
+          echo "trusted keys: $(guix archive --list-public-keys 2>/dev/null | wc -l)"
+          echo "substitute urls: ${GUIX_SUBSTITUTE_URLS:-<unset, daemon default>}"
+
       - name: Build
         # Bounded on purpose: a hang must fail with its log rather than run
-        # for six hours, and `guix describe` records which channel revision
-        # the environment was resolved against — the thing a substitute miss
-        # usually comes down to.  With a warm cache this takes seconds.
+        # for six hours.  With a warm cache this takes seconds.
         run: |
           guix describe || true
-          timeout 1800 guix time-machine -C .guix/channels.scm -- shell -m guix.scm -- make site
+          timeout 1800 guix shell -m guix.scm -- make site
 
   deploy:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
@@ -120,7 +132,7 @@ jobs:
             /var/guix
             /root/.cache/guix/checkouts
             /root/.cache/uv
-          key: gradus-docs-${{ hashFiles('guix.scm', 'uv.lock', '.guix/channels.scm') }}
+          key: gradus-docs-${{ hashFiles('guix.scm', 'uv.lock') }}
           restore-keys: |
             gradus-docs-
 
@@ -140,4 +152,4 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          guix time-machine -C .guix/channels.scm -- shell -m guix.scm -- make site-deploy
+          guix shell -m guix.scm -- make site-deploy
