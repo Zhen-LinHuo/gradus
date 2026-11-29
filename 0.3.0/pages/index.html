@@ -1,0 +1,1564 @@
+
+<!doctype html>
+<html lang="en" class="no-js">
+  <head>
+    
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width,initial-scale=1">
+      
+        <meta name="description" content="A declarative installer for GNU Guix System">
+      
+      
+      
+        <link rel="canonical" href="https://zhen-linhuo.github.io/gradus/0.3.0/pages/">
+      
+      
+        <link rel="prev" href="../contract/">
+      
+      
+        <link rel="next" href="../install-flow/">
+      
+      
+        
+      
+      
+      <link rel="icon" href="../assets/images/favicon.png">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.2">
+    
+    
+      
+        <title>Pages - Gradus</title>
+      
+    
+    
+      <link rel="stylesheet" href="../assets/stylesheets/main.57a0d79d.min.css">
+      
+        
+        <link rel="stylesheet" href="../assets/stylesheets/palette.fb2fffe2.min.css">
+      
+      
+
+
+    
+    
+      
+    
+    
+      
+        
+        
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+        <link rel="stylesheet" href="https://fonts.googleapis.com/css?family=Roboto:300,300i,400,400i,700,700i%7CRoboto+Mono:400,400i,700,700i&display=fallback">
+        <style>:root{--md-text-font:"Roboto";--md-code-font:"Roboto Mono"}</style>
+      
+    
+    
+    <script>__md_scope=new URL("..",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    
+      
+
+    
+    
+  </head>
+  
+  
+    
+    
+      
+    
+    
+    
+    
+    <body dir="ltr" data-md-color-scheme="default" data-md-color-primary="custom" data-md-color-accent="indigo">
+  
+    
+    <input class="md-toggle" data-md-toggle="drawer" type="checkbox" id="__drawer" autocomplete="off">
+    <input class="md-toggle" data-md-toggle="search" type="checkbox" id="__search" autocomplete="off">
+    <label class="md-overlay" for="__drawer"></label>
+    <div data-md-component="skip">
+      
+        
+        <a href="#page-specification" class="md-skip">
+          Skip to content
+        </a>
+      
+    </div>
+    <div data-md-component="announce">
+      
+    </div>
+    
+    
+      
+
+  
+
+<header class="md-header md-header--shadow" data-md-component="header">
+  <nav class="md-header__inner md-grid" aria-label="Header">
+    <a href=".." title="Gradus" class="md-header__button md-logo" aria-label="Gradus" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
+
+    </a>
+    <label class="md-header__button md-icon" for="__drawer">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M3 6h18v2H3zm0 5h18v2H3zm0 5h18v2H3z"/></svg>
+    </label>
+    <div class="md-header__title" data-md-component="header-title">
+      <div class="md-header__ellipsis">
+        <div class="md-header__topic">
+          <span class="md-ellipsis">
+            Gradus
+          </span>
+        </div>
+        <div class="md-header__topic" data-md-component="header-topic">
+          <span class="md-ellipsis">
+            
+              Pages
+            
+          </span>
+        </div>
+      </div>
+    </div>
+    
+      
+        <form class="md-header__option" data-md-component="palette">
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="" data-md-color-scheme="default" data-md-color-primary="custom" data-md-color-accent="indigo"  aria-label="Switch to dark mode"  type="radio" name="__palette" id="__palette_0">
+    
+      <label class="md-header__button md-icon" title="Switch to dark mode" for="__palette_1" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a4 4 0 0 0-4 4 4 4 0 0 0 4 4 4 4 0 0 0 4-4 4 4 0 0 0-4-4m0 10a6 6 0 0 1-6-6 6 6 0 0 1 6-6 6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"/></svg>
+      </label>
+    
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="" data-md-color-scheme="slate" data-md-color-primary="custom" data-md-color-accent="indigo"  aria-label="Switch to light mode"  type="radio" name="__palette" id="__palette_1">
+    
+      <label class="md-header__button md-icon" title="Switch to light mode" for="__palette_0" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 18c-.89 0-1.74-.2-2.5-.55C11.56 16.5 13 14.42 13 12s-1.44-4.5-3.5-5.45C10.26 6.2 11.11 6 12 6a6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"/></svg>
+      </label>
+    
+  
+</form>
+      
+    
+    
+      <script>var palette=__md_get("__palette");if(palette&&palette.color){if("(prefers-color-scheme)"===palette.color.media){var media=matchMedia("(prefers-color-scheme: light)"),input=document.querySelector(media.matches?"[data-md-color-media='(prefers-color-scheme: light)']":"[data-md-color-media='(prefers-color-scheme: dark)']");palette.color.media=input.getAttribute("data-md-color-media"),palette.color.scheme=input.getAttribute("data-md-color-scheme"),palette.color.primary=input.getAttribute("data-md-color-primary"),palette.color.accent=input.getAttribute("data-md-color-accent")}for(var[key,value]of Object.entries(palette.color))document.body.setAttribute("data-md-color-"+key,value)}</script>
+    
+    
+    
+      
+      
+        <label class="md-header__button md-icon" for="__search">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        </label>
+        <div class="md-search" data-md-component="search" role="dialog">
+  <label class="md-search__overlay" for="__search"></label>
+  <div class="md-search__inner" role="search">
+    <form class="md-search__form" name="search">
+      <input type="text" class="md-search__input" name="query" aria-label="Search" placeholder="Search" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" data-md-component="search-query" required>
+      <label class="md-search__icon md-icon" for="__search">
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"/></svg>
+      </label>
+      <nav class="md-search__options" aria-label="Search">
+        
+        <button type="reset" class="md-search__icon md-icon" title="Clear" aria-label="Clear" tabindex="-1">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
+        </button>
+      </nav>
+      
+    </form>
+    <div class="md-search__output">
+      <div class="md-search__scrollwrap" tabindex="0" data-md-scrollfix>
+        <div class="md-search-result" data-md-component="search-result">
+          <div class="md-search-result__meta">
+            Initializing search
+          </div>
+          <ol class="md-search-result__list" role="presentation"></ol>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+      
+    
+    
+      <div class="md-header__source">
+        <a href="https://github.com/Zhen-LinHuo/gradus" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"/></svg>
+  </div>
+  <div class="md-source__repository">
+    GitHub
+  </div>
+</a>
+      </div>
+    
+  </nav>
+  
+</header>
+    
+    <div class="md-container" data-md-component="container">
+      
+      
+        
+          
+        
+      
+      <main class="md-main" data-md-component="main">
+        <div class="md-main__inner md-grid">
+          
+            
+              
+              <div class="md-sidebar md-sidebar--primary" data-md-component="sidebar" data-md-type="navigation" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+
+
+<nav class="md-nav md-nav--primary" aria-label="Navigation" data-md-level="0">
+  <label class="md-nav__title" for="__drawer">
+    <a href=".." title="Gradus" class="md-nav__button md-logo" aria-label="Gradus" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
+
+    </a>
+    Gradus
+  </label>
+  
+    <div class="md-nav__source">
+      <a href="https://github.com/Zhen-LinHuo/gradus" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"/></svg>
+  </div>
+  <div class="md-source__repository">
+    GitHub
+  </div>
+</a>
+    </div>
+  
+  <ul class="md-nav__list" data-md-scrollfix>
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href=".." class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Home
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../architecture/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Architecture
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../contract/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Contract
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+    
+  
+  
+  
+    <li class="md-nav__item md-nav__item--active">
+      
+      <input class="md-nav__toggle md-toggle" type="checkbox" id="__toc">
+      
+      
+        
+      
+      
+        <label class="md-nav__link md-nav__link--active" for="__toc">
+          
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Pages
+  
+
+    
+  </span>
+  
+  
+
+          <span class="md-nav__icon md-icon"></span>
+        </label>
+      
+      <a href="./" class="md-nav__link md-nav__link--active">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Pages
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+      
+        
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#page-sequence" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Page sequence
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#page-details" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Page details
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Page details">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#1-localisation" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1. Localisation
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#2-source" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2. Source
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#3-desktop" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        3. Desktop
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#4-storage" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        4. Storage
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="4. Storage">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#disks-and-consent" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Disks and consent
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#the-system-disk" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        The system disk
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#additional-disks-and-mount-points" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Additional disks and mount points
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#subvolumes" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Subvolumes
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#data-volumes" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Data volumes
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#refusals" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Refusals
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#5-boot" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        5. Boot
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#6-software" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        6. Software
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#7-network" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        7. Network
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#8-users" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        8. Users
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#9-review" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        9. Review
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#10-install" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        10. Install
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#what-is-deliberately-absent" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        What is deliberately absent
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#where-the-page-set-came-from" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Where the page set came from
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../install-flow/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Install flow
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../implementation/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Implementation
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../testing/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Testing
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../upstream/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Upstream
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../webui/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Web front-end
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+  </ul>
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+            
+              
+              <div class="md-sidebar md-sidebar--secondary" data-md-component="sidebar" data-md-type="toc" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#page-sequence" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Page sequence
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#page-details" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Page details
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Page details">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#1-localisation" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1. Localisation
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#2-source" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2. Source
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#3-desktop" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        3. Desktop
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#4-storage" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        4. Storage
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="4. Storage">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#disks-and-consent" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Disks and consent
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#the-system-disk" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        The system disk
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#additional-disks-and-mount-points" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Additional disks and mount points
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#subvolumes" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Subvolumes
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#data-volumes" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Data volumes
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#refusals" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Refusals
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#5-boot" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        5. Boot
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#6-software" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        6. Software
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#7-network" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        7. Network
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#8-users" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        8. Users
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#9-review" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        9. Review
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#10-install" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        10. Install
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#what-is-deliberately-absent" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        What is deliberately absent
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#where-the-page-set-came-from" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Where the page set came from
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+          
+          
+            <div class="md-content" data-md-component="content">
+              
+              <article class="md-content__inner md-typeset">
+                
+                  
+
+
+
+<h1 id="page-specification">Page specification<a class="headerlink" href="#page-specification" title="Permanent link">&para;</a></h1>
+<p>The interactive installer is a sequence of pages over the generic configuration
+surface of a Guix System. This document defines what each page collects, what it
+defaults to, and which rule keeps it generic.</p>
+<p>Rule 0: <strong>no page may mention a fleet, a role, a vendor or a site.</strong> Pages know
+about disks, interfaces, packages and bootloaders. If a page would need a proper
+noun that is not a standard system concept, it is a preset, not a page.</p>
+<p>Rule 1: <strong>every page is skippable.</strong> If the value is supplied by <code>--config</code> or
+by an answer file, the page is not shown. Interactive mode is the union of pages
+whose values are still unknown.</p>
+<p>Rule 2: <strong>the last page is always the configuration.</strong> There is no "apply" that
+the operator cannot inspect first.</p>
+<p>Rule 3: <strong>a value the declaration cannot express is refused on the page that
+would collect it</strong>, with the reason stated there. The page never collects a
+value it cannot honour.</p>
+<h2 id="page-sequence">Page sequence<a class="headerlink" href="#page-sequence" title="Permanent link">&para;</a></h2>
+<table>
+<thead>
+<tr>
+<th style="text-align: left;">#</th>
+<th style="text-align: left;">Page</th>
+<th style="text-align: left;">Collects</th>
+<th style="text-align: left;">Defaults</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;">1</td>
+<td style="text-align: left;">Localisation</td>
+<td style="text-align: left;">language, territory, keyboard layout and variant, timezone, NTP policy and servers</td>
+<td style="text-align: left;">live environment's locale, NTP as daemon</td>
+</tr>
+<tr>
+<td style="text-align: left;">2</td>
+<td style="text-align: left;">Source</td>
+<td style="text-align: left;">channels file, substitute services (name, URL, kind, key), proxy, TLS certificates to trust</td>
+<td style="text-align: left;">official channels, official substitutes, no proxy, system certificates only</td>
+</tr>
+<tr>
+<td style="text-align: left;">3</td>
+<td style="text-align: left;">Desktop</td>
+<td style="text-align: left;">desktop environments (multi-select)</td>
+<td style="text-align: left;">none — headless</td>
+</tr>
+<tr>
+<td style="text-align: left;">4</td>
+<td style="text-align: left;">Storage</td>
+<td style="text-align: left;">system disk, partition table type, scheme (simple/LVM), sizes, root file system and its mount options, encryption, swap, additional disks and their mounts, data volumes, erase consent per disk</td>
+<td style="text-align: left;">no disk selected; erase off; GPT; <code>/</code> on ext4</td>
+</tr>
+<tr>
+<td style="text-align: left;">5</td>
+<td style="text-align: left;">Boot</td>
+<td style="text-align: left;">bootloader (including <code>none</code>), target, kernel, extra kernel arguments, menu policy, serial console, NVRAM policy, generations kept</td>
+<td style="text-align: left;">GRUB EFI on the ESP, timeout 5, no serial console, NVRAM updated</td>
+</tr>
+<tr>
+<td style="text-align: left;">6</td>
+<td style="text-align: left;">Software</td>
+<td style="text-align: left;">base profile, package groups, extra packages, manifest file</td>
+<td style="text-align: left;">headless base</td>
+</tr>
+<tr>
+<td style="text-align: left;">7</td>
+<td style="text-align: left;">Network</td>
+<td style="text-align: left;">host name, management interface, DHCP or static addressing with gateway and DNS, wireless credentials, proxy and <code>no_proxy</code></td>
+<td style="text-align: left;">DHCP on the first wired interface</td>
+</tr>
+<tr>
+<td style="text-align: left;">8</td>
+<td style="text-align: left;">Users</td>
+<td style="text-align: left;">root policy including SSH login, user accounts, groups, SSH keys</td>
+<td style="text-align: left;">one administrative user, root login disabled</td>
+</tr>
+<tr>
+<td style="text-align: left;">9</td>
+<td style="text-align: left;">Review</td>
+<td style="text-align: left;">full <code>config.scm</code>, diff against the starting profile, additional files, pre- and post-install scripts, save to removable media</td>
+<td style="text-align: left;">no files, no scripts</td>
+</tr>
+<tr>
+<td style="text-align: left;">10</td>
+<td style="text-align: left;">Install</td>
+<td style="text-align: left;">confirmation, progress, transcript</td>
+<td style="text-align: left;">—</td>
+</tr>
+</tbody>
+</table>
+<p><code>--config</code> mode replaces pages 1–9 with a single validation step and goes
+straight to page 10.</p>
+<h2 id="page-details">Page details<a class="headerlink" href="#page-details" title="Permanent link">&para;</a></h2>
+<h3 id="1-localisation">1. Localisation<a class="headerlink" href="#1-localisation" title="Permanent link">&para;</a></h3>
+<p>Locale, territory, keyboard layout, keyboard variant and timezone. These affect
+the live environment <em>and</em> the target; they are written to the configuration,
+not only to the live session. Nothing here is inferred from the network: a
+wrong timezone is cheap to fix, but a silently guessed one is hard to notice.</p>
+<p>Layout and variant are separate fields because a layout name alone does not
+determine the key map — <code>us</code> and <code>us-intl</code> differ where it matters. The page
+offers a <strong>test field</strong>: the operator types into it and sees the characters the
+selected layout produces, so a wrong choice is caught before it is written to
+the target.</p>
+<p>The time page also collects the <strong>NTP policy</strong>, as one of three values:</p>
+<table>
+<thead>
+<tr>
+<th style="text-align: left;">Policy</th>
+<th style="text-align: left;">Live environment</th>
+<th style="text-align: left;">Target</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;"><code>off</code></td>
+<td style="text-align: left;">clock set at installation time</td>
+<td style="text-align: left;">no time service</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>once</code></td>
+<td style="text-align: left;">one synchronisation now</td>
+<td style="text-align: left;">no time service</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>daemon</code></td>
+<td style="text-align: left;">one synchronisation now</td>
+<td style="text-align: left;"><code>ntp-service-type</code> with the chosen servers</td>
+</tr>
+</tbody>
+</table>
+<p><code>daemon</code> is the default because a machine that drifts is a machine whose
+logs cannot be compared with anyone else's. The server list is editable and
+defaults to the standard pool; an operator on an isolated network sets <code>off</code>
+or names their own server rather than waiting for a timeout.</p>
+<h3 id="2-source">2. Source<a class="headerlink" href="#2-source" title="Permanent link">&para;</a></h3>
+<p>The page the official installer lacks. It collects:</p>
+<ul>
+<li>a channels file (path or URL), defaulting to the distribution's own;</li>
+<li>an ordered list of <strong>substitute services</strong>, each with a name, a URL, a kind
+  (<code>official</code>, <code>mirror</code> or <code>builder</code>) and, for a builder, a signing key;</li>
+<li>a proxy, with <code>http</code>, <code>https</code> and <code>no_proxy</code> values;</li>
+<li><strong>TLS certificates to trust</strong>, as PEM files or paths.</li>
+</ul>
+<p>The same values must reach two places, and the page must show both:</p>
+<ol>
+<li>the <strong>live</strong> environment, so the installation itself can use substitutes;</li>
+<li>the <strong>target's</strong> <code>guix-configuration</code>, so the installed system keeps using
+   them. When <code>authorize-key?</code> is true — the default — the target's
+   <code>/etc/guix/acl</code> cannot be edited after the fact; the key must be in the
+   declaration from the start.</li>
+</ol>
+<p>One input, two destinations, never two lists.</p>
+<p>The list is edited in place: add, remove, reorder. Order is visible because
+order is the policy — the fastest reachable source goes first. A "test this
+source" action fetches one narinfo through the configured proxy, so that a
+mistyped cache is discovered here and not twenty minutes into an installation.</p>
+<p>The <code>kind</code> distinction is shown, not hidden: a mirror needs no key, a builder
+does. Presenting both as "substitute server" would teach the operator to accept
+key prompts without reading them.</p>
+<p><strong>Certificates</strong> are the same shape of problem: a substitute server or a
+channel served over HTTPS with a private certificate authority fails at the
+first fetch unless that authority is trusted, and it fails the same way on the
+target after the installation. A certificate given here is trusted by the live
+environment for the duration of the installation and is installed into the
+target's certificate bundle, so the first <code>guix pull</code> on the new system
+succeeds. Certificates are never fetched over the connection they are meant to
+authenticate: they are read from a file, a URL, or the removable medium the
+operator is installing from.</p>
+<p>The channels file may pin each channel to a commit. The installer reads it,
+records the resolved commit in the provenance artefact, and never rewrites it —
+the pin is the operator's, and a silently advanced channel would make two
+installations from one answer file differ.</p>
+<h3 id="3-desktop">3. Desktop<a class="headerlink" href="#3-desktop" title="Permanent link">&para;</a></h3>
+<p>The environments, as the official Guix installer offers them: GNOME, Xfce,
+MATE and KDE Plasma arrive as system services; Icewm, Openbox, awesome, i3,
+ratpoison, Emacs EXWM and Sway as package sets. The selection is a
+multi-select — several environments may coexist, and the login manager
+offers the choice at sign-in. Choosing none keeps the headless profile, and
+the profile follows the selection: anything chosen makes it <code>desktop</code>,
+nothing keeps it <code>headless</code>. An answer file written by hand must keep the
+two in agreement.</p>
+<p>A desktop brings NetworkManager with <code>%desktop-services</code>, so the installer's
+own DHCP and static networking services stay off the host, and the Xorg
+keyboard comes from the localisation page. The desktop also adds the fonts
+covering the world's scripts, as the official installer does.</p>
+<h3 id="4-storage">4. Storage<a class="headerlink" href="#4-storage" title="Permanent link">&para;</a></h3>
+<p>Disk selection, partitioning, file systems, mount points, encryption, swap and
+data volumes. This is the page with the most decisions and the one where a
+mistake costs data, so it separates three things that are often conflated:
+<strong>which disks may be written</strong>, <strong>what is created on them</strong>, and <strong>what is
+adopted untouched</strong>.</p>
+<h4 id="disks-and-consent">Disks and consent<a class="headerlink" href="#disks-and-consent" title="Permanent link">&para;</a></h4>
+<p>Every disk the installation writes to carries its own consent. The system disk
+and each additional disk are named individually, and <code>erase</code> is per disk: a
+disk that already carries a file system is shown as such and is refused
+unless its own consent says otherwise. One consent never covers two disks.</p>
+<p>A disk is written only after an explicit confirmation that names it. The
+confirmation repeats the device name and its size, because <code>/dev/sdb</code> and
+<code>/dev/sdc</code> are indistinguishable in a hurry.</p>
+<h4 id="the-system-disk">The system disk<a class="headerlink" href="#the-system-disk" title="Permanent link">&para;</a></h4>
+<p>The system disk holds the boot partition, swap (if any) and <code>/</code>. It collects:</p>
+<ul>
+<li><strong>partition table type</strong>: <code>gpt</code> (default) or <code>msdos</code>. GPT is the default
+  because it survives a disk larger than 2 TiB and carries a backup header;
+  <code>msdos</code> exists for firmware that cannot read GPT.</li>
+<li><strong>scheme</strong>: <code>simple</code> or <code>lvm</code>.</li>
+<li><strong>sizes</strong>: ESP (or BIOS boot partition), swap, root — each either an exact
+  size in MiB or the remainder of the disk.</li>
+<li><strong>root file system</strong> and its <strong>mount options</strong>. Mount options are a string
+  passed to the file system, for example <code>noatime</code> or
+  <code>compress=zstd:3,noatime</code>. They are shown as a list of the options in force,
+  not as a free-text field the operator has to remember: the page offers the
+  common options as toggles and shows the resulting string.</li>
+<li><strong>encryption</strong>: LUKS, with a passphrase. Refused where the installer cannot
+  honour it — see below.</li>
+</ul>
+<h4 id="additional-disks-and-mount-points">Additional disks and mount points<a class="headerlink" href="#additional-disks-and-mount-points" title="Permanent link">&para;</a></h4>
+<p>A second disk is added by naming it, consenting to write it, and giving it a
+mount point. The page offers four <strong>presets</strong> and accepts any other absolute
+path:</p>
+<table>
+<thead>
+<tr>
+<th style="text-align: left;">Preset</th>
+<th style="text-align: left;">What it holds</th>
+<th style="text-align: left;">Why it is offered</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;"><code>/</code></td>
+<td style="text-align: left;">the system</td>
+<td style="text-align: left;">always present; selecting it moves the system to this disk</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>/home</code></td>
+<td style="text-align: left;">user data</td>
+<td style="text-align: left;">survives a reinstall of the system disk</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>/data</code></td>
+<td style="text-align: left;">bulk data</td>
+<td style="text-align: left;">keeps large or shared data off the system disk</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>/gnu</code></td>
+<td style="text-align: left;">the Guix store</td>
+<td style="text-align: left;">the store is written on every installation and upgrade</td>
+</tr>
+</tbody>
+</table>
+<p><code>/gnu</code> deserves its explanation, because it is not a conventional mount point.
+The Guix store — every package, every system generation, the kernel the
+machine boots — lives under <code>/gnu/store</code>, and it grows with each installation
+and upgrade. Mounting a separate disk at <code>/gnu</code> moves that churn off the
+system disk, which keeps the system disk small and predictable. The page
+states the consequence alongside the benefit: <strong>if that disk is lost the
+machine cannot be started again</strong>, because the kernel and the boot entry live
+in the store too. The declaration survives on the system disk; rebuilding the
+store restores the machine.</p>
+<p>Each mount point collects a <strong>file system</strong>, a <strong>size</strong> (exact, or the
+remainder), and <strong>mount options</strong> in the same toggle form as the root file
+system. The <code>/gnu</code> preset pre-fills <code>compress=zstd:3,noatime</code>, because a store
+is written and read far more than it is updated in place, and compression
+pays for itself there.</p>
+<p>A mount point may also name an <strong>existing file system</strong> by label or UUID,
+in which case it is adopted: mounted, never formatted. This is how a reinstall
+preserves data, and it is the same rule the data volumes below follow.</p>
+<h4 id="subvolumes">Subvolumes<a class="headerlink" href="#subvolumes" title="Permanent link">&para;</a></h4>
+<p>When the file system is btrfs, a mount point may declare <strong>subvolumes</strong>: a
+list of names created under it, each with its own mount point. The installer
+creates them at installation time and declares each one, so a snapshot policy
+or a separate <code>/home</code> inside one btrfs volume needs no second partition. The
+page offers the layout as a list and shows the resulting mount table.</p>
+<h4 id="data-volumes">Data volumes<a class="headerlink" href="#data-volumes" title="Permanent link">&para;</a></h4>
+<p>A data volume with <code>erase? = #f</code> is mounted, never prepared. This is how a
+reinstall preserves data. A data volume is addressed by label or UUID, not by
+device name, because the declaration outlives the enumeration order.</p>
+<h4 id="refusals">Refusals<a class="headerlink" href="#refusals" title="Permanent link">&para;</a></h4>
+<p>The page refuses, before anything is written, the combinations the installer
+cannot honour:</p>
+<ul>
+<li><strong>Encryption with <code>lvm</code> storage</strong>, and <strong>encryption with a swap partition</strong> —
+  the swap would sit in plaintext outside the container. The operator drops
+  the swap partition or installs unencrypted; the page says which.</li>
+<li><strong>A mount point that is not an absolute path</strong>, or one that would shadow a
+  parent of an existing mount point.</li>
+<li><strong>A file system the capability table does not know</strong> — the table in
+  <code>architecture.md</code> is the list, and an unknown name is an error, not a
+  default.</li>
+<li><strong>A disk in <code>storage.mounts</code> that carries a file system without its own
+  <code>erase</code></strong> — the consent names one disk, and a missing consent is a refusal
+  rather than an assumption.</li>
+</ul>
+<p>Everything the page produces is addressed by UUID, not by kernel device name,
+because the declaration outlives the enumeration order.</p>
+<h3 id="5-boot">5. Boot<a class="headerlink" href="#5-boot" title="Permanent link">&para;</a></h3>
+<p>Bootloader family, target and policy, the kernel package, extra kernel
+arguments, menu behaviour, the serial console, and how many previous
+generations to keep.</p>
+<p>Non-negotiable behaviours:</p>
+<ul>
+<li><strong><code>none</code> is a value.</strong> Choosing it installs no bootloader and leaves the
+  existing one untouched. The page states that the machine will not boot
+  unaided; it does not refuse the choice.</li>
+<li><strong>Extra kernel arguments are listed, not concatenated silently.</strong> A headless
+  machine needs <code>console=ttyS0</code>; a workaround may need one more parameter. The
+  full resulting line is shown on the review page.</li>
+<li><strong>Menu behaviour is explicit</strong>: wait time, stop-at-menu (the equivalent of an
+  indefinite wait), and default entry.</li>
+<li><strong>The kernel package is chosen here.</strong> <code>linux-libre</code> is the default; another
+  kernel from a selected channel changes the trust boundary, and the page says
+  so rather than presenting it as a driver choice.</li>
+</ul>
+<p><strong>Serial console</strong> is collected here because it is a bootloader decision as
+much as a kernel one: the console must be named for the bootloader's output
+<em>and</em> for the kernel's, or the machine prints on a port nobody is listening to.
+The page collects the unit and the speed, offers the common pair
+(<code>ttyS0</code> at 115200) as the default, and shows the two resulting settings —
+the bootloader terminals and the kernel argument — together.</p>
+<p><strong>NVRAM policy</strong> is a choice between two things Guix already expresses: the
+standard EFI bootloader, which writes a boot entry into the firmware, and the
+removable-media bootloader, which installs to the firmware's fallback path and
+leaves the NVRAM untouched. The page offers both and states the consequence:
+updating NVRAM can displace the entry the operator wanted; not updating it
+means the machine boots only through the fallback path.</p>
+<p><strong>GRUB password</strong> is refused on this page. Guix's <code>bootloader-configuration</code>
+has no field for it, so a password collected here could not be written to the
+declaration, and a declaration that silently drops a security setting is worse
+than one that never offered it. Setting a bootloader password is done after
+installation, in the declaration, by hand.</p>
+<p>The official installer asks none of this, which is why a headless machine
+cannot be given a serial console at install time.</p>
+<h3 id="6-software">6. Software<a class="headerlink" href="#6-software" title="Permanent link">&para;</a></h3>
+<p>A base profile plus package groups plus free-form package names plus an
+optional manifest. It is deliberately <strong>not</strong> a catalogue browser: Guix has tens
+of thousands of packages, and a picker that pretends to rank them is worse than
+a text field with completion.</p>
+<p>Selecting a base profile is choosing a starting configuration, not entering a
+code path. The resulting <code>operating-system</code> is shown on the review page, and a
+profile that cannot be expressed as a configuration is a bug in the profile.</p>
+<h3 id="7-network">7. Network<a class="headerlink" href="#7-network" title="Permanent link">&para;</a></h3>
+<p>Host name, management interface, addressing, wireless credentials and proxy.</p>
+<p><strong>Static addressing</strong> collects the address in CIDR form, the gateway, and the
+DNS servers, and shows the resulting interface configuration before it is
+written. DHCP remains the default on the first wired interface; static is
+offered because a machine whose address is known is a machine someone can
+reach, and because DNS given here is DNS the installed system keeps.</p>
+<p><strong>Wireless</strong> collects the SSID and the credentials. The credentials are a
+secret: they are written to the target configuration only if the operator asks
+for them to be kept there, and otherwise they are used for the live session
+and discarded.</p>
+<p>Proxy settings are collected here because everything after this page may need
+them: channels, substitutes, and a remote answer file. <code>http_proxy</code> and
+<code>https_proxy</code> may differ. The <code>no_proxy</code> list is a first-class field, not an
+advanced option — a local substitute cache normally must bypass the proxy that
+provides external access, and sending it through the proxy turns a fast cache
+into a timeout.</p>
+<h3 id="8-users">8. Users<a class="headerlink" href="#8-users" title="Permanent link">&para;</a></h3>
+<p>One administrative account is created. Root login is disabled by default, and
+the page offers the two other settings Guix expresses:</p>
+<table>
+<thead>
+<tr>
+<th style="text-align: left;">Root setting</th>
+<th style="text-align: left;"><code>permit-root-login</code></th>
+<th style="text-align: left;">Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;">disabled (default)</td>
+<td style="text-align: left;"><code>#f</code></td>
+<td style="text-align: left;">no root login over SSH at all</td>
+</tr>
+<tr>
+<td style="text-align: left;">key only</td>
+<td style="text-align: left;"><code>'prohibit-password</code></td>
+<td style="text-align: left;">root may log in with an authorised key, never with a password</td>
+</tr>
+<tr>
+<td style="text-align: left;">password</td>
+<td style="text-align: left;"><code>#t</code></td>
+<td style="text-align: left;">root may log in with a password</td>
+</tr>
+</tbody>
+</table>
+<p>The page states what each means for a machine that will be reached over a
+network, because "root over SSH" is either the intended access path or an
+incident, and the difference is one setting.</p>
+<p>Authorised SSH keys are collected as text, from a file, or from a URL, and the
+page shows where each key will be installed — the administrative account or
+root, according to the root setting above. An empty list is allowed and leaves
+password authentication as the only route, which the page states plainly.</p>
+<h3 id="9-review">9. Review<a class="headerlink" href="#9-review" title="Permanent link">&para;</a></h3>
+<p>The review page shows what will be installed: host name, target, layout,
+mount table, bootloader, substitutes, packages, accounts and the system
+identity. Before the target is prepared the summary comes from the answers,
+and every "change …" entry jumps into the page that owns the value and returns
+here.</p>
+<p>Two groups of settings are edited here rather than on their own page, because
+they are not decisions about the machine's shape but about what happens to it:</p>
+<ul>
+<li><strong>Additional files</strong> — files to place in the target, each with its source
+  (content or URL), destination, owner and mode. This is how a certificate, a
+  sysctl drop-in or an SSH key for an existing account reaches the system
+  without a page of its own.</li>
+<li><strong>Scripts</strong> — a pre-install script, run in the live environment before the
+  target is written, and a post-install script, run inside the target after
+  the declaration is installed and before it is unmounted. Both are shown in
+  full before they run, and neither is run by <code>--dry-run</code>.</li>
+</ul>
+<p>Choosing install asks for the erase consent — the default answer is no — and
+prepares the target. From that point the declaration file is the truth: the
+summary is read back from <code>config.scm</code>, so a text edit is what the page
+shows. "view declaration" scrolls the whole file; "edit declaration" hands
+it to an editor on the console. Changing a setting afterwards re-renders the
+file, which discards a hand edit — the page says so while one is present.
+A file that no longer reads as a system declaration is reported on the page
+and again at the install confirmation, and cannot be installed.</p>
+<p>The complete declaration may also be saved to removable media, together with
+the answers that produced it, and a diff against the profile it started from
+shows what the answers changed — the artefacts listed in <code>contract.md</code> §5,
+written to a medium the operator chooses.</p>
+<h3 id="10-install">10. Install<a class="headerlink" href="#10-install" title="Permanent link">&para;</a></h3>
+<p>A second, explicit confirmation — the default answer is no — names the disk
+one last time. From there the console belongs to the install log: the
+declaration is built and installed, with progress and a transcript. Because
+the build happens before the target is written, a declaration that does not
+build stops the install before it reaches the system. On failure the report
+is the state of the target as it actually is, not as it was intended to be.</p>
+<h2 id="what-is-deliberately-absent">What is deliberately absent<a class="headerlink" href="#what-is-deliberately-absent" title="Permanent link">&para;</a></h2>
+<ul>
+<li>A package catalogue browser.</li>
+<li>Service configuration pages beyond enable/disable and the fields a service
+  exposes as ordinary values. Services are configured in the declaration; a
+  general-purpose form generator over arbitrary Scheme records is a different
+  project and a worse one.</li>
+<li>A GRUB password field — Guix's bootloader configuration has no field for it
+  (page 5).</li>
+<li>A hardware-clock UTC/local toggle — Guix sets the hardware clock itself and
+  exposes no field for it.</li>
+<li>Any page whose content depends on a site, a fleet or a vendor.</li>
+</ul>
+<h2 id="where-the-page-set-came-from">Where the page set came from<a class="headerlink" href="#where-the-page-set-came-from" title="Permanent link">&para;</a></h2>
+<p>The stage boundaries and the individual settings are drawn from the installers
+that have survived a decade of hardware and operator habits — YaST and Agama
+on openSUSE, Anaconda on the AlmaLinux family — with the differences that
+follow from Guix's model recorded in <code>install-flow.md</code>. What this page set
+adds is the source page, the declaration as the review object, and the
+refusals above: settings that cannot be expressed are not collected.</p>
+
+
+
+
+
+
+
+
+
+
+
+
+                
+              </article>
+            </div>
+          
+          
+<script>var target=document.getElementById(location.hash.slice(1));target&&target.name&&(target.checked=target.name.startsWith("__tabbed_"))</script>
+        </div>
+        
+          <button type="button" class="md-top md-icon" data-md-component="top" hidden>
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M13 20h-2V8l-5.5 5.5-1.42-1.42L12 4.16l7.92 7.92-1.42 1.42L13 8z"/></svg>
+  Back to top
+</button>
+        
+      </main>
+      
+        <footer class="md-footer">
+  
+  <div class="md-footer-meta md-typeset">
+    <div class="md-footer-meta__inner md-grid">
+      <div class="md-copyright">
+  
+  
+    Made with
+    <a href="https://squidfunk.github.io/mkdocs-material/" target="_blank" rel="noopener">
+      Material for MkDocs
+    </a>
+  
+</div>
+      
+    </div>
+  </div>
+</footer>
+      
+    </div>
+    <div class="md-dialog" data-md-component="dialog">
+      <div class="md-dialog__inner md-typeset"></div>
+    </div>
+    
+    
+    
+      
+      
+      <script id="__config" type="application/json">{"annotate": null, "base": "..", "features": ["navigation.sections", "navigation.top", "navigation.indexes", "search.highlight", "content.code.copy"], "search": "../assets/javascripts/workers/search.a7633da7.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": null}</script>
+    
+    
+      <script src="../assets/javascripts/bundle.a5f9d56c.min.js"></script>
+      
+    
+  </body>
+</html>

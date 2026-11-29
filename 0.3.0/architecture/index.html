@@ -1,0 +1,1243 @@
+
+<!doctype html>
+<html lang="en" class="no-js">
+  <head>
+    
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width,initial-scale=1">
+      
+        <meta name="description" content="A declarative installer for GNU Guix System">
+      
+      
+      
+        <link rel="canonical" href="https://zhen-linhuo.github.io/gradus/0.3.0/architecture/">
+      
+      
+        <link rel="prev" href="..">
+      
+      
+        <link rel="next" href="../contract/">
+      
+      
+        
+      
+      
+      <link rel="icon" href="../assets/images/favicon.png">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.2">
+    
+    
+      
+        <title>Architecture - Gradus</title>
+      
+    
+    
+      <link rel="stylesheet" href="../assets/stylesheets/main.57a0d79d.min.css">
+      
+        
+        <link rel="stylesheet" href="../assets/stylesheets/palette.fb2fffe2.min.css">
+      
+      
+
+
+    
+    
+      
+    
+    
+      
+        
+        
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+        <link rel="stylesheet" href="https://fonts.googleapis.com/css?family=Roboto:300,300i,400,400i,700,700i%7CRoboto+Mono:400,400i,700,700i&display=fallback">
+        <style>:root{--md-text-font:"Roboto";--md-code-font:"Roboto Mono"}</style>
+      
+    
+    
+    <script>__md_scope=new URL("..",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    
+      
+
+    
+    
+  </head>
+  
+  
+    
+    
+      
+    
+    
+    
+    
+    <body dir="ltr" data-md-color-scheme="default" data-md-color-primary="custom" data-md-color-accent="indigo">
+  
+    
+    <input class="md-toggle" data-md-toggle="drawer" type="checkbox" id="__drawer" autocomplete="off">
+    <input class="md-toggle" data-md-toggle="search" type="checkbox" id="__search" autocomplete="off">
+    <label class="md-overlay" for="__drawer"></label>
+    <div data-md-component="skip">
+      
+        
+        <a href="#architecture" class="md-skip">
+          Skip to content
+        </a>
+      
+    </div>
+    <div data-md-component="announce">
+      
+    </div>
+    
+    
+      
+
+  
+
+<header class="md-header md-header--shadow" data-md-component="header">
+  <nav class="md-header__inner md-grid" aria-label="Header">
+    <a href=".." title="Gradus" class="md-header__button md-logo" aria-label="Gradus" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
+
+    </a>
+    <label class="md-header__button md-icon" for="__drawer">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M3 6h18v2H3zm0 5h18v2H3zm0 5h18v2H3z"/></svg>
+    </label>
+    <div class="md-header__title" data-md-component="header-title">
+      <div class="md-header__ellipsis">
+        <div class="md-header__topic">
+          <span class="md-ellipsis">
+            Gradus
+          </span>
+        </div>
+        <div class="md-header__topic" data-md-component="header-topic">
+          <span class="md-ellipsis">
+            
+              Architecture
+            
+          </span>
+        </div>
+      </div>
+    </div>
+    
+      
+        <form class="md-header__option" data-md-component="palette">
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="" data-md-color-scheme="default" data-md-color-primary="custom" data-md-color-accent="indigo"  aria-label="Switch to dark mode"  type="radio" name="__palette" id="__palette_0">
+    
+      <label class="md-header__button md-icon" title="Switch to dark mode" for="__palette_1" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a4 4 0 0 0-4 4 4 4 0 0 0 4 4 4 4 0 0 0 4-4 4 4 0 0 0-4-4m0 10a6 6 0 0 1-6-6 6 6 0 0 1 6-6 6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"/></svg>
+      </label>
+    
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="" data-md-color-scheme="slate" data-md-color-primary="custom" data-md-color-accent="indigo"  aria-label="Switch to light mode"  type="radio" name="__palette" id="__palette_1">
+    
+      <label class="md-header__button md-icon" title="Switch to light mode" for="__palette_0" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 18c-.89 0-1.74-.2-2.5-.55C11.56 16.5 13 14.42 13 12s-1.44-4.5-3.5-5.45C10.26 6.2 11.11 6 12 6a6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"/></svg>
+      </label>
+    
+  
+</form>
+      
+    
+    
+      <script>var palette=__md_get("__palette");if(palette&&palette.color){if("(prefers-color-scheme)"===palette.color.media){var media=matchMedia("(prefers-color-scheme: light)"),input=document.querySelector(media.matches?"[data-md-color-media='(prefers-color-scheme: light)']":"[data-md-color-media='(prefers-color-scheme: dark)']");palette.color.media=input.getAttribute("data-md-color-media"),palette.color.scheme=input.getAttribute("data-md-color-scheme"),palette.color.primary=input.getAttribute("data-md-color-primary"),palette.color.accent=input.getAttribute("data-md-color-accent")}for(var[key,value]of Object.entries(palette.color))document.body.setAttribute("data-md-color-"+key,value)}</script>
+    
+    
+    
+      
+      
+        <label class="md-header__button md-icon" for="__search">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        </label>
+        <div class="md-search" data-md-component="search" role="dialog">
+  <label class="md-search__overlay" for="__search"></label>
+  <div class="md-search__inner" role="search">
+    <form class="md-search__form" name="search">
+      <input type="text" class="md-search__input" name="query" aria-label="Search" placeholder="Search" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" data-md-component="search-query" required>
+      <label class="md-search__icon md-icon" for="__search">
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"/></svg>
+      </label>
+      <nav class="md-search__options" aria-label="Search">
+        
+        <button type="reset" class="md-search__icon md-icon" title="Clear" aria-label="Clear" tabindex="-1">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
+        </button>
+      </nav>
+      
+    </form>
+    <div class="md-search__output">
+      <div class="md-search__scrollwrap" tabindex="0" data-md-scrollfix>
+        <div class="md-search-result" data-md-component="search-result">
+          <div class="md-search-result__meta">
+            Initializing search
+          </div>
+          <ol class="md-search-result__list" role="presentation"></ol>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+      
+    
+    
+      <div class="md-header__source">
+        <a href="https://github.com/Zhen-LinHuo/gradus" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"/></svg>
+  </div>
+  <div class="md-source__repository">
+    GitHub
+  </div>
+</a>
+      </div>
+    
+  </nav>
+  
+</header>
+    
+    <div class="md-container" data-md-component="container">
+      
+      
+        
+          
+        
+      
+      <main class="md-main" data-md-component="main">
+        <div class="md-main__inner md-grid">
+          
+            
+              
+              <div class="md-sidebar md-sidebar--primary" data-md-component="sidebar" data-md-type="navigation" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+
+
+<nav class="md-nav md-nav--primary" aria-label="Navigation" data-md-level="0">
+  <label class="md-nav__title" for="__drawer">
+    <a href=".." title="Gradus" class="md-nav__button md-logo" aria-label="Gradus" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
+
+    </a>
+    Gradus
+  </label>
+  
+    <div class="md-nav__source">
+      <a href="https://github.com/Zhen-LinHuo/gradus" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"/></svg>
+  </div>
+  <div class="md-source__repository">
+    GitHub
+  </div>
+</a>
+    </div>
+  
+  <ul class="md-nav__list" data-md-scrollfix>
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href=".." class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Home
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+    
+  
+  
+  
+    <li class="md-nav__item md-nav__item--active">
+      
+      <input class="md-nav__toggle md-toggle" type="checkbox" id="__toc">
+      
+      
+        
+      
+      
+        <label class="md-nav__link md-nav__link--active" for="__toc">
+          
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Architecture
+  
+
+    
+  </span>
+  
+  
+
+          <span class="md-nav__icon md-icon"></span>
+        </label>
+      
+      <a href="./" class="md-nav__link md-nav__link--active">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Architecture
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+      
+        
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#design-pattern" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Design pattern
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#layers" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Layers
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#the-data-contracts-of-the-core" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        The data contracts of the core
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="The data contracts of the core">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#1-the-answer-schema-answersscm" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1. The answer schema (answers.scm)
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#2-the-wizard-page-model-wizardscm" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2. The wizard page model (wizard.scm)
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#3-selection-models-selectionscm" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        3. Selection models (selection.scm)
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#4-the-filesystem-capability-table-fsscm" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        4. The filesystem capability table (fs.scm)
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#5-typed-conditions" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        5. Typed conditions
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#where-the-specification-lives" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Where the specification lives
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#cross-cutting-invariants" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Cross-cutting invariants
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#frontend-requirements" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Frontend requirements
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#packaging" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Packaging
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#testing-layers" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Testing layers
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../contract/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Contract
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../pages/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Pages
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../install-flow/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Install flow
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../implementation/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Implementation
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../testing/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Testing
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../upstream/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Upstream
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../webui/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Web front-end
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+  </ul>
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+            
+              
+              <div class="md-sidebar md-sidebar--secondary" data-md-component="sidebar" data-md-type="toc" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#design-pattern" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Design pattern
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#layers" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Layers
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#the-data-contracts-of-the-core" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        The data contracts of the core
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="The data contracts of the core">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#1-the-answer-schema-answersscm" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1. The answer schema (answers.scm)
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#2-the-wizard-page-model-wizardscm" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2. The wizard page model (wizard.scm)
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#3-selection-models-selectionscm" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        3. Selection models (selection.scm)
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#4-the-filesystem-capability-table-fsscm" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        4. The filesystem capability table (fs.scm)
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#5-typed-conditions" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        5. Typed conditions
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#where-the-specification-lives" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Where the specification lives
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#cross-cutting-invariants" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Cross-cutting invariants
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#frontend-requirements" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Frontend requirements
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#packaging" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Packaging
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#testing-layers" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Testing layers
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+          
+          
+            <div class="md-content" data-md-component="content">
+              
+              <article class="md-content__inner md-typeset">
+                
+                  
+
+
+
+<h1 id="architecture">Architecture<a class="headerlink" href="#architecture" title="Permanent link">&para;</a></h1>
+<p>Gradus is one installer with many frontends. The core — the answer schema, the
+wizard state machine, the storage operations and the install pipeline — knows
+nothing about terminals, browsers or screens. A frontend renders the core's data
+and feeds it input. The console TUI (<code>gradus/script.scm --tui</code>) is the first
+frontend; a web frontend is planned and must reuse the same core without
+changes to it.</p>
+<p>Contract version: <strong>1</strong>. Product version: <strong>0.3.0</strong>.</p>
+<h2 id="design-pattern">Design pattern<a class="headerlink" href="#design-pattern" title="Permanent link">&para;</a></h2>
+<p>The pattern is <strong>model–view–controller over a finite state machine</strong>.</p>
+<ul>
+<li><strong>Model</strong> — the core's data: the answer schema, the selection models, the
+  filesystem capability table, and the pure functions that turn them into a
+  declaration. Plain records, no UI imports, one truth for every frontend.</li>
+<li><strong>View</strong> — the frontends. They render the model and report input; they never
+  compute it. The ncurses TUI, the planned web front end and the
+  <code>--config</code>/<code>--answers</code> CLI are three views of the same model.</li>
+<li><strong>Controller</strong> — the state machines. <code>wizard.scm</code> decides which page follows
+  which and how far back reaches; <code>review.scm</code> decides when a declaration is
+  fit to install. They take the view's input, move the model, and hand the view
+  a new state to draw.</li>
+</ul>
+<p>The FSM half is why "back" is not a stack but a question the state machine
+answers with guards. The MVC half is why three frontends can share one truth —
+and the rule below is what keeps that true.</p>
+<h2 id="layers">Layers<a class="headerlink" href="#layers" title="Permanent link">&para;</a></h2>
+<pre class="mermaid"><code>flowchart TB
+    subgraph core["core — pure data and pure functions, no UI imports"]
+        ANS["answers.scm&lt;br/&gt;answer schema and validation&lt;br/&gt;(raises typed conditions)"]
+        WIZ["wizard.scm&lt;br/&gt;page and field state machine&lt;br/&gt;(fields are plain data)"]
+        SEL["selection models&lt;br/&gt;(channels, substitutes, proxy,&lt;br/&gt;package patterns, kernel arguments)"]
+        FS["filesystem capability table&lt;br/&gt;(one row per supported file system)"]
+        OPS["storage.scm · install.scm&lt;br/&gt;render.scm · serialize.scm&lt;br/&gt;review.scm"]
+    end
+    subgraph fe["frontends — thin clients"]
+        TUI["tui.scm&lt;br/&gt;(ncurses)"]
+        WEB["web front end"]
+        CLI["--config / --answers&lt;br/&gt;(no interaction)"]
+    end
+    TUI --&gt; WIZ
+    WEB --&gt; WIZ
+    WIZ --&gt; ANS
+    WIZ --&gt; SEL
+    WIZ --&gt; OPS
+    OPS --&gt; FS</code></pre>
+<p>The rule that keeps the layers honest: <strong>core modules must not import a
+frontend, and a frontend must not reach past the wizard state machine into
+storage or install code.</strong> Anything a frontend needs from the core must be
+expressible as part of the data contracts below.</p>
+<h2 id="the-data-contracts-of-the-core">The data contracts of the core<a class="headerlink" href="#the-data-contracts-of-the-core" title="Permanent link">&para;</a></h2>
+<h3 id="1-the-answer-schema-answersscm">1. The answer schema (<code>answers.scm</code>)<a class="headerlink" href="#1-the-answer-schema-answersscm" title="Permanent link">&para;</a></h3>
+<p>The single source of truth for what an installation decision is. Keys, types,
+required fields and cross-field rules live here. Both frontends and the CLI
+validate against it; the validator is the same code.</p>
+<h3 id="2-the-wizard-page-model-wizardscm">2. The wizard page model (<code>wizard.scm</code>)<a class="headerlink" href="#2-the-wizard-page-model-wizardscm" title="Permanent link">&para;</a></h3>
+<p>A page is a list of fields; a field is plain data:</p>
+<div class="highlight"><pre><span></span><code>(label, kind, value, options)
+</code></pre></div>
+<p><code>kind</code> is one of <code>menu</code>, <code>text</code>, <code>password</code>, <code>check</code>, <code>action</code>. Defaults,
+option lists and per-field validation are data, not code paths in a frontend.
+The TUI draws this structure with ncurses; a web frontend renders the same
+structure as HTML. When a page needs a new widget, the field kind is added
+here first, and every frontend implements it.</p>
+<h3 id="3-selection-models-selectionscm">3. Selection models (<code>selection.scm</code>)<a class="headerlink" href="#3-selection-models-selectionscm" title="Permanent link">&para;</a></h3>
+<p>Everything the operator <em>selects</em> rather than <em>types</em> is a core data model,
+never a frontend feature:</p>
+<table>
+<thead>
+<tr>
+<th style="text-align: left;">model</th>
+<th style="text-align: left;">shape</th>
+<th style="text-align: left;">notes</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;">channels</td>
+<td style="text-align: left;">ordered list of <code>(name, url, commit)</code></td>
+<td style="text-align: left;">order is authority order; the official channel is always available and never hidden</td>
+</tr>
+<tr>
+<td style="text-align: left;">substitutes</td>
+<td style="text-align: left;">ordered list of <code>(url, kind, key)</code></td>
+<td style="text-align: left;">order is preference order — the first reachable server wins; adding a server places it first</td>
+</tr>
+<tr>
+<td style="text-align: left;">proxy</td>
+<td style="text-align: left;"><code>(http, https, no_proxy)</code></td>
+<td style="text-align: left;">applied to the live daemon for the install and persisted to the target</td>
+</tr>
+<tr>
+<td style="text-align: left;">package groups</td>
+<td style="text-align: left;">curated Guix manifests, see below</td>
+<td style="text-align: left;">the fast path for a sensible base system</td>
+</tr>
+<tr>
+<td style="text-align: left;">kernel arguments</td>
+<td style="text-align: left;">preset + free list</td>
+<td style="text-align: left;">offered as keep-default / none / edit</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Package groups</strong> follow the idea the openSUSE installer calls <em>patterns</em>: a named
+group of packages that yields a working set of functionality — "internet
+gateway", "file server", "console tools" — instead of asking the operator to
+know package names. Each package group is a Guix manifest file under a
+category subdirectory of <code>manifests/package-groups</code> — TW's own organisation,
+one directory per category — identified by its file name, so the package
+manager consumes it directly
+(<code>guix package -m &lt;file&gt;</code>) and this installer only reads it: there is no
+selection format of the installer's own. The files carry the openSUSE
+Tumbleweed pattern of the same name, with packages that have no same-named
+Guix package removed and none substituted; <code>manifests/README</code> records that
+derivation and every pattern dropped whole.</p>
+<p>The installed set is <code>%base-packages</code> + the chosen profile + the selected
+package groups + explicitly named packages, expanded by <code>render.scm</code> into one
+manifest. The package groups are curated in this repository and versioned with it;
+delivering them from a channel instead is a possible later extension, and a
+package group arriving as a metapackage in a channel is the variant that would make
+the selection visible in the installed closure itself. Per-user software
+after installation is the domain of <code>guix home</code> and out of scope here.</p>
+<p>All five models are consumed by <code>install.scm</code> uniformly: changing the
+substitute list or the proxy restarts the live <code>guix-daemon</code> with the new
+settings as a fixed step of the install pipeline, not a special case.</p>
+<h3 id="4-the-filesystem-capability-table-fsscm">4. The filesystem capability table (<code>fs.scm</code>)<a class="headerlink" href="#4-the-filesystem-capability-table-fsscm" title="Permanent link">&para;</a></h3>
+<p>A supported file system is one row of data, not a set of branches scattered
+across modules. The general handling is uniform: prepare creates the file
+system with its label, identification reads the label and UUID back, the
+mount step addresses the volume by that identification, <code>render.scm</code> and
+<code>serialize.scm</code> declare it, and the boot row states what the bootloader
+needs to know.</p>
+<table>
+<thead>
+<tr>
+<th style="text-align: left;">question</th>
+<th style="text-align: left;">answered by</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;">which package provides the tools</td>
+<td style="text-align: left;"><code>tool-package</code></td>
+</tr>
+<tr>
+<td style="text-align: left;">how to create it and set its label</td>
+<td style="text-align: left;"><code>mkfs</code> tool and label flag</td>
+</tr>
+<tr>
+<td style="text-align: left;">how to read back its label and UUID</td>
+<td style="text-align: left;"><code>identify</code> command</td>
+</tr>
+<tr>
+<td style="text-align: left;">how the mounted source is addressed</td>
+<td style="text-align: left;"><code>mount-source</code>: label, UUID or device</td>
+</tr>
+<tr>
+<td style="text-align: left;">how it is settled after the last write</td>
+<td style="text-align: left;"><code>settle</code> command, or none</td>
+</tr>
+<tr>
+<td style="text-align: left;">what the Guix declaration looks like</td>
+<td style="text-align: left;"><code>declaration</code></td>
+</tr>
+<tr>
+<td style="text-align: left;">what the bootloader needs to know</td>
+<td style="text-align: left;"><code>boot-notes</code></td>
+</tr>
+</tbody>
+</table>
+<p>Adding a file system is adding a row and running the acceptance matrix in
+<code>docs/testing.md</code>; no module gains a new special case.</p>
+<p><strong>Settling the target.</strong> The installation does not end when the last file is
+written: the target is unmounted and then settled with the tool its own row
+names. An ext file system left mounted comes down with its journal unapplied,
+stale free counts in the superblock and <code>orphan_present</code> still set — flags
+GRUB does not understand, so the machine falls into rescue mode claiming
+<code>normal.mod</code> is missing while the file sits in place. Every row therefore
+unmounts; ext2/3/4 additionally run <code>e2fsck -fy</code>, which applies the journal
+and corrects the superblock. Rows settle with their own checker when they
+need one: <code>btrfs check</code> is a recovery tool rather than a routine one, and
+e2fsck cannot read btrfs or xfs at all. The settle step reads the table — a
+checker that does not understand the file system is an error to report, not a
+check that passes.</p>
+<p><strong>Known exception — identification on btrfs.</strong> libblkid could not read a
+btrfs file system created by current btrfs-progs, whose default on-disk
+format (block-group-tree) predates libblkid's parser. The btrfs row therefore
+identifies with <code>btrfs filesystem show</code>, which reads the superblock natively.
+Every other row identifies with <code>blkid -o export</code>. Prepare, mount and
+declaration code consume the row's <code>identify</code> command and never invoke blkid
+directly.</p>
+<h3 id="5-typed-conditions">5. Typed conditions<a class="headerlink" href="#5-typed-conditions" title="Permanent link">&para;</a></h3>
+<p>The core raises structured conditions, never prints. A condition carries a
+category and a message:</p>
+<table>
+<thead>
+<tr>
+<th style="text-align: left;">category</th>
+<th style="text-align: left;">meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;"><code>decision</code></td>
+<td style="text-align: left;">the operator's input is incomplete or contradictory</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>environment</code></td>
+<td style="text-align: left;">the machine or the network refuses — a busy or missing disk, a missing tool, an unreachable server</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>defect</code></td>
+<td style="text-align: left;">the installer itself failed</td>
+</tr>
+</tbody>
+</table>
+<p>Frontends render conditions in their own idiom — the TUI below the form that
+caused them, a web frontend as structured JSON. Categories are not exit
+codes: the mapping onto <code>docs/contract.md</code> §7 follows the contract, not the
+category. <code>decision</code> exits 2; an <code>environment</code> refusal before anything is
+written to the target exits 3, one encountered during installation exits 4;
+a <code>defect</code> exits 4. The CLI entry point applies the mapping, so every
+frontend inherits it.</p>
+<h2 id="where-the-specification-lives">Where the specification lives<a class="headerlink" href="#where-the-specification-lives" title="Permanent link">&para;</a></h2>
+<p><code>docs/contract.md</code> defines what the software accepts and produces;
+<code>docs/pages.md</code> defines the wizard surface. Code is written from those two
+documents. The parts of the specification the software does not implement yet
+are listed in the roadmap in <code>README.md</code>; this document describes structure,
+not progress.</p>
+<h2 id="cross-cutting-invariants">Cross-cutting invariants<a class="headerlink" href="#cross-cutting-invariants" title="Permanent link">&para;</a></h2>
+<p><strong>Secrets.</strong> Passphrases and passwords never appear in a command line, a log
+line or the provenance record. The only transport is <code>with-secret-file</code>: a
+0600 file on <code>/dev/shm</code>, passed to the tool by path and removed when the
+operation ends.</p>
+<p><strong>Logs.</strong> The core writes <code>/var/log/gradus-install.log</code> with stage markers
+(<code>[1/4]</code> … <code>[4/4]</code>). Frontends display log output; they never write it.</p>
+<p><strong>Language.</strong> User-visible strings are tables in the core. The console TUI
+serves English only — the Linux console cannot render CJK with its fixed
+512-glyph font — and the web frontend serves the same tables including
+Chinese. Translating is filling one table, not touching two codebases.</p>
+<p><strong>Mount options.</strong> The answers carry one field, in <code>mount(8)</code> spelling, and
+the renderer splits it: tokens Guix names as mount flags — <code>noatime</code> becomes
+<code>no-atime</code> — are written to the declaration's <code>flags</code>, and the rest, such as
+<code>compress=zstd</code>, to its <code>options</code>. Written the other way round the kernel
+refuses the mount at boot, long after the installation looked complete.</p>
+<h2 id="frontend-requirements">Frontend requirements<a class="headerlink" href="#frontend-requirements" title="Permanent link">&para;</a></h2>
+<p>A Gradus frontend is a thin client that:</p>
+<ol>
+<li>renders the wizard page model (fields, options, defaults) and the
+   selection models (lists, orderings, checkboxes);</li>
+<li>captures input and applies the back semantics uniformly — inside an edited
+   field, back cancels the edit; on a page, back moves one page earlier; the
+   state machine decides how far back "back" goes;</li>
+<li>renders typed conditions verbatim, including the category;</li>
+<li>never formats or second-guesses core data. If the frontend needs a string
+   the core does not provide, the core grows it.</li>
+</ol>
+<h2 id="packaging">Packaging<a class="headerlink" href="#packaging" title="Permanent link">&para;</a></h2>
+<p>The product is developed as a source checkout and ships as a Guix package:
+<code>guix.scm</code> defines it, so the installer can be built with <code>guix build -f
+guix.scm</code>, referenced by other Guix packages, and — as a channel — consumed
+directly by image build pipelines that want to embed the installer in a
+medium. A live medium is one such artefact: a downstream image recipe that
+boots into the wizard with the required tools present. The core carries no
+knowledge of any medium.</p>
+<h2 id="testing-layers">Testing layers<a class="headerlink" href="#testing-layers" title="Permanent link">&para;</a></h2>
+<table>
+<thead>
+<tr>
+<th style="text-align: left;">layer</th>
+<th style="text-align: left;">what it proves</th>
+<th style="text-align: left;">where</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;">unit</td>
+<td style="text-align: left;">validators, layout arithmetic, serialization, page model transitions</td>
+<td style="text-align: left;"><code>make check</code></td>
+</tr>
+<tr>
+<td style="text-align: left;">walkthrough</td>
+<td style="text-align: left;">a frontend accepts a scripted input sequence across all pages</td>
+<td style="text-align: left;">scripted pty / driver</td>
+</tr>
+<tr>
+<td style="text-align: left;">install matrix</td>
+<td style="text-align: left;">one VM install per file-system row × firmware</td>
+<td style="text-align: left;"><code>docs/testing.md</code> T2/T9/T10</td>
+</tr>
+</tbody>
+</table>
+<p>A change that passes the unit layer but not the install matrix is not done;
+the filesystem findings that produced the capability table were all
+matrix-layer discoveries.</p>
+
+
+
+
+
+
+
+
+
+
+
+
+                
+              </article>
+            </div>
+          
+          
+<script>var target=document.getElementById(location.hash.slice(1));target&&target.name&&(target.checked=target.name.startsWith("__tabbed_"))</script>
+        </div>
+        
+          <button type="button" class="md-top md-icon" data-md-component="top" hidden>
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M13 20h-2V8l-5.5 5.5-1.42-1.42L12 4.16l7.92 7.92-1.42 1.42L13 8z"/></svg>
+  Back to top
+</button>
+        
+      </main>
+      
+        <footer class="md-footer">
+  
+  <div class="md-footer-meta md-typeset">
+    <div class="md-footer-meta__inner md-grid">
+      <div class="md-copyright">
+  
+  
+    Made with
+    <a href="https://squidfunk.github.io/mkdocs-material/" target="_blank" rel="noopener">
+      Material for MkDocs
+    </a>
+  
+</div>
+      
+    </div>
+  </div>
+</footer>
+      
+    </div>
+    <div class="md-dialog" data-md-component="dialog">
+      <div class="md-dialog__inner md-typeset"></div>
+    </div>
+    
+    
+    
+      
+      
+      <script id="__config" type="application/json">{"annotate": null, "base": "..", "features": ["navigation.sections", "navigation.top", "navigation.indexes", "search.highlight", "content.code.copy"], "search": "../assets/javascripts/workers/search.a7633da7.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": null}</script>
+    
+    
+      <script src="../assets/javascripts/bundle.a5f9d56c.min.js"></script>
+      
+    
+  </body>
+</html>
