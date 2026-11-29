@@ -72,7 +72,8 @@ always type another number, including 0."
   (min 8192 (max 1024 ram-mib)))
 
 (define* (storage-answers mode disk #:key (esp-size 1024) (swap-size 0)
-                          (root-size 0) filesystem encryption)
+                          (root-size 0) filesystem encryption
+                          table-type options mounts)
   "The storage answer for MODE and DISK.  It is an alist, and it is built here
 so that a front-end cannot get the shape wrong."
   (append (list (cons 'mode mode) (cons 'disk disk)
@@ -80,6 +81,17 @@ so that a front-end cannot get the shape wrong."
                 (cons 'swap-size swap-size)
                 (cons 'root-size root-size)
                 (cons 'filesystem (or filesystem (fs-default))))
+          ;; The three schema 2 additions: the table the firmware has to read,
+          ;; the options the root file system is mounted with, and the disks
+          ;; beyond this one.  Each is omitted when the front end did not ask,
+          ;; so the defaults stay the validator's.
+          (if table-type (list (cons 'table-type table-type)) '())
+          (if (and options (> (string-length options) 0))
+              (list (cons 'options options))
+              '())
+          (if (and mounts (pair? mounts))
+              (list (cons 'mounts mounts))
+              '())
           (if encryption (list (cons 'encryption encryption)) '())
           (if (eq? mode 'lvm)
               '((volume-group . "vg0")

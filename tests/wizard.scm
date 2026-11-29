@@ -126,4 +126,35 @@
     (lambda args #t)))
 
 
+(test-equal "the storage answer carries a partition table and mount options"
+  '(msdos "noatime")
+  (let ((answer (storage-answers 'simple "/dev/vda"
+                                 #:table-type 'msdos
+                                 #:options "noatime")))
+    (list (assq-ref answer 'table-type) (assq-ref answer 'options))))
+
+(test-equal "an empty mount option is left out rather than stored empty"
+  '()
+  (let ((answer (storage-answers 'simple "/dev/vda" #:options "")))
+    (filter (lambda (pair) (eq? (car pair) 'options)) answer)))
+
+(test-equal "the disks beyond the system one travel with the storage answer"
+  1
+  (let* ((entry (list (cons 'device "/dev/sdb") (cons 'erase #t)
+                      (cons 'partitions
+                            (list (list (cons 'mount-point "/gnu")
+                                        (cons 'size 0)
+                                        (cons 'filesystem "btrfs"))))))
+         (storage (storage-answers 'simple "/dev/vda" #:mounts (list entry))))
+    (length (assq-ref storage 'mounts))))
+
+(test-assert "a storage answer without the new keys still validates"
+  (validate-answers
+   (with-defaults
+    (append (filter (lambda (pair) (not (eq? (car pair) 'storage)))
+                    base-answers)
+            (list (cons 'storage
+                        (storage-answers 'simple "/dev/vda")))))))
+
+
 (exit (if (zero? (test-runner-fail-count runner)) 0 1))

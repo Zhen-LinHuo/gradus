@@ -486,6 +486,58 @@ fields once an `action' row is activated."
            (format #f "Unallocated: ~a MiB of ~a MiB" free total))
       free)))
 
+
+(define (ask-extra-mounts win wizard system-disk)
+  "Ask for disks beyond SYSTEM-DISK, one form at a time, until the operator
+picks `none'.  Each becomes a mount point on its own disk, with its own erase
+consent: one consent never covers two disks.  `/' is not offered here because
+it belongs to the system disk, and the validator says so."
+  (let ((all (filter (lambda (entry) (not (equal? (%disk-name entry) system-disk)))
+                     (%disks))))
+    (let loop ((taken '()))
+      (let* ((free (filter (lambda (entry)
+                             (not (member (%disk-name entry) taken)))
+                           all))
+             (labels (map (lambda (entry)
+                            (format #f "~a  (~a MiB)"
+                                    (%disk-name entry) (%disk-mib entry)))
+                          free))
+             (fields (list (make-field "Extra disk" 'menu "none"
+                                       (cons "none" labels))
+                           (make-field "Write this disk" 'menu "no"
+                                       (list "no" "yes"))
+                           (make-field "Mount point" 'menu "/gnu"
+                                       (list "/home" "/data" "/gnu" "other"))
+                           (make-field "Size (MiB, 0 = rest)" 'menu 0
+                                       (list 0 1024 8192 32768))
+                           (make-field "Filesystem" 'menu "btrfs" (fs-names))
+                           (make-field "Continue" 'action #f '())))
+             (r (form win "Additional disk" fields))
+             (choice (field-value (list-ref r 0))))
+        (if (or (null? free) (equal? choice "none"))
+            '()
+            (let* ((index (or (list-index (lambda (label)
+                                            (equal? label choice))
+                                          labels)
+                              0))
+                   (entry (list-ref free index))
+                   (consent? (equal? "yes" (field-value (list-ref r 1))))
+                   (mount-point (let ((value (field-value (list-ref r 2))))
+                                  (if (equal? value "other")
+                                      (ask wizard win 18 "Mount point" "/data")
+                                      value)))
+                   (size (size-of win "Size" (field-value (list-ref r 3))))
+                   (filesystem (field-value (list-ref r 4))))
+              (if (not consent?)
+                  '()
+                  (cons (list (cons 'device (%disk-name entry))
+                              (cons 'erase #t)
+                              (cons 'partitions
+                                    (list (list (cons 'mount-point mount-point)
+                                                (cons 'size size)
+                                                (cons 'filesystem filesystem)))))
+                        (loop (cons (%disk-name entry) taken))))))))))
+
 (define (page-storage win wizard)
   (let* ((disks (%disks))
          (labels (map (lambda (d)
@@ -507,6 +559,9 @@ fields once an `action' row is activated."
                        (make-field "Root size (MiB, 0 = rest of disk)" 'menu 0
                                    (list 0 8192 16384 32768 "custom (type a value)"))
                        (make-field "Encrypt root" 'menu "no" (list "no" "yes (LUKS1)"))
+                       (make-field "Partition table" 'menu "gpt"
+                                   (list "gpt" "msdos"))
+                       (make-field "Root mount options" 'text "" '())
                        (make-field "Continue" 'action #f '())))
          (r (form win "Storage" fields)))
     (let* ((label (field-value (list-ref r 0)))
@@ -519,7 +574,10 @@ fields once an `action' row is activated."
            (esp (size-of win "ESP size" (field-value (list-ref r 3))))
            (swap (size-of win "Swap size" (field-value (list-ref r 4))))
            (root (size-of win "Root size" (field-value (list-ref r 5))))
-           (encrypt (equal? "yes (LUKS1)" (field-value (list-ref r 6)))))
+           (encrypt (equal? "yes (LUKS1)" (field-value (list-ref r 6))))
+           (table (if (equal? "msdos" (field-value (list-ref r 7)))
+                      'msdos 'gpt))
+           (root-options (field-value (list-ref r 8))))
       (clear win)
       (box win (acs-vline) (acs-hline))
       (put win 0 2 " Planned layout ")
@@ -533,9 +591,15 @@ fields once an `action' row is activated."
         (cond ((= k 27) (page-storage win wizard))
               ((= k 3) (quit!))
               (else
-               (let ((storage (storage-answers mode disk
-                                               #:esp-size esp #:swap-size swap
-                                               #:root-size root #:filesystem fs)))
+               ;; The disks beyond this one are asked for after the plan is
+               ;; accepted, so changing a size does not ask about them again.
+               (let* ((mounts (ask-extra-mounts win wizard disk))
+                      (storage (storage-answers mode disk
+                                                #:esp-size esp #:swap-size swap
+                                                #:root-size root #:filesystem fs
+                                                #:table-type table
+                                                #:options root-options
+                                                #:mounts mounts)))
                  (if (not encrypt)
                      (wizard-next (wizard-set wizard 'storage storage))
                      (begin
@@ -555,6 +619,9 @@ fields once an `action' row is activated."
                                         (storage-answers
                                          mode disk #:esp-size esp #:swap-size swap
                                          #:root-size root #:filesystem fs
+                                         #:table-type table
+                                         #:options root-options
+                                         #:mounts mounts
                                          #:encryption
                                          (list (cons 'mode 'luks)
                                                (cons 'name "cryptroot")
