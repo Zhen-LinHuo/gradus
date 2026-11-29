@@ -152,7 +152,9 @@ substitutes, proxy and kernel arguments, the filesystem capability table with
 its settling dispatch, the package-group manifests and their expansion into
 the package set, the desktop environments as the official installer offers
 them, the review workflow with its inspect, edit and confirm gates, the
-storage operations for the supported file systems, and the console TUI.
+storage operations for the supported file systems, the install pipeline —
+mount plan, declaration, certificate trust, target files and pre/post-install
+scripts — and the console TUI.
 Not yet consumed: channels, and the `profile` key's own package set.
 
 - [x] v0.1 — `--config` mode: mount a prepared target, install a given

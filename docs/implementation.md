@@ -50,13 +50,21 @@ a build error rather than a silent difference in behaviour.
 ```
 gradus/
   answers.scm      answer-file records, defaults, validation
-  wizard.scm       page and field state machine (fields are plain data)
+  config.scm       loading and planning from an operating-system declaration
+  fs.scm           filesystem capability table (one row per file system)
+  main.scm         executable entry point
+  package-groups.scm
+                  reading the package-group manifests
+  provenance.scm   artefacts left on the target
   render.scm       answers -＞ operating-system
+  review.scm       review workflow: inspect, edit, confirm
+  selection.scm    selection models (substitutes, proxy, kernel arguments)
   serialize.scm    answers and device map -＞ self-contained config.scm text
   storage.scm      partitioning, formatting, mounting, preservation rules
   install.scm      mount plan, guix system init, daemon lifecycle, logging
   utils.scm        subprocess handling, exit codes, secret files
   tui.scm          ncurses frontend (renders the wizard page model)
+  wizard.scm       page and field state machine (fields are plain data)
   script.scm       command-line entry point (--config / --answers / --tui)
 tests/             SRFI-64 tests, one file per module
 ```
@@ -128,8 +136,9 @@ repository's voice; the patch belongs to the tree that will carry it.
 ## Build and test
 
 ```sh
-# In this repository
-guix shell -D -f guix.scm -- make check
+# In this repository — `make check` pins its own environment:
+#   GUILE = guix shell --pure -q guix guile coreutils -- guile
+make check
 
 #### Against a Guix checkout, for upstream work
 ./pre-inst-env guix system --help
@@ -139,6 +148,6 @@ A caution that cost a real debugging session: `guix shell --pure` strips the
 host PATH, so a driver that shells out to `mount`, `losetup` or `partprobe`
 will fail with `execvp: No such file or directory`. Run the installer either
 without `--pure`, or with the needed host directories restored explicitly.
-
-`guix.scm` is added with the first code commit. Until then this document is the
-specification the code must satisfy.
+The dependency set lives in the `GUILE` line of the Makefile rather than in a
+`guix.scm` manifest: the checks need only guile, the guix module set and
+coreutils, and one place that says so is enough.
