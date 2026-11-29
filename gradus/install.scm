@@ -310,6 +310,22 @@ the owner and mode it asked for."
            (error "cannot set the mode of" destination)))))
    (or (assq-ref answers 'files) '())))
 
+(define (target-shell root)
+  "The shell to run a script with inside ROOT.
+
+A Guix system has no /bin/sh of its own: every executable lives in the store.
+The target carries the same closure the live system runs, so the host's own
+shell path is the target's as well.  A target that carries neither is refused
+rather than run with a shell from somewhere else."
+  (let* ((host (catch #t
+                 (lambda () (canonicalize-path "/bin/sh"))
+                 (lambda args #f)))
+         (inside (and host (string-append root host))))
+    (cond ((and host inside (file-exists? inside)) host)
+          ((file-exists? (string-append root "/bin/sh")) "/bin/sh")
+          (else (error "no shell inside the target; refusing to run the post-install script"
+                       root)))))
+
 (define (run-post-install! answers root)
   "Run the post-install script inside ROOT.  The script is copied in, run
 from inside the target so that it sees the system it belongs to, and removed
@@ -325,7 +341,8 @@ afterwards: an installer leaves a declaration behind, not its own debris."
             (unless (zero? (run-command/stream "cp" path inside))
               (error "cannot copy the post-install script into the target"
                      path))
-            (let ((status (run-command/stream "chroot" root "/bin/sh"
+            (let ((status (run-command/stream "chroot" root
+                                              (target-shell root)
                                               "/tmp/gradus-post-install.sh")))
               (system* "rm" "-f" inside)
               (unless (zero? status)
