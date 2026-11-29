@@ -43,6 +43,20 @@ site:
 site-deploy:
 	$(SITE) mike deploy --push --update-aliases \
 	  $$(sed -n 's/.*Product version: \*\*\([0-9.]*\)\*\*.*/\1/p' docs/architecture.md) latest
+	# mike mirrors the default version at the repository root but not the
+	# language directories inside it, while every English page's language
+	# switcher links to /zh/.  Without the link below, that switcher 404s.
+	git fetch origin gh-pages
+	mkdir -p .build
+	rm -rf .build/pages-worktree
+	git worktree add --force .build/pages-worktree origin/gh-pages
+	cd .build/pages-worktree && ln -sfn latest/zh zh && \
+	  git add zh && \
+	  { git diff --cached --quiet || \
+	    git -c user.name=gradus-docs -c user.email=gradus-docs@localhost \
+	      commit -m "link the language directory at the root"; } && \
+	  git push origin HEAD:gh-pages
+	git worktree remove --force .build/pages-worktree
 
 # The live medium.  Embeds the source tree from .build/gradus-src.tar.gz.
 iso: .build/gradus-src.tar.gz
