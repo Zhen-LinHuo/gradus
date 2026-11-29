@@ -3,8 +3,12 @@
 # copy fell behind the source the moment a change was not followed by one —
 # which is how the site came to show a section the repository had deleted.
 #
-# Build tools come from PyPI only: mkdocs, mkdocs-material, mkdocs-static-i18n
-# and mike.  Nothing here needs node.
+# The convention this workflow follows, in two layers:
+#   guix  locks the environment — python, uv, make — from guix.scm;
+#   uv    locks the packages the build uses — mkdocs, Material, mike —
+#         from uv.lock.
+# CI therefore builds with the same two files a developer builds with, and
+# `make site` is the only thing that knows how to put them together.
 name: docs
 
 on:
@@ -20,46 +24,166 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
+    container:
+      # Public image, pulled anonymously.  It provides the guix binary and a
+      # base userland; everything else is resolved from guix.scm.
+      image: ghcr.io/zhen-linhuo/reproducible-executors/executor-guixsd:v0.2.2
+      options: --privileged
     steps:
+      - name: put the system profile on PATH (must precede checkout)
+        run: echo "/run/current-system/profile/bin" >> "$GITHUB_PATH"
+
+      - name: TLS trust and workspace ownership (must precede checkout)
+        run: |
+          {
+            echo "SSL_CERT_FILE=/run/current-system/profile/etc/ssl/certs/ca-certificates.crt"
+            echo "SSL_CERT_DIR=/run/current-system/profile/etc/ssl/certs"
+            echo "CURL_CA_BUNDLE=/run/current-system/profile/etc/ssl/certs/ca-certificates.crt"
+            echo "GIT_SSL_CAINFO=/run/current-system/profile/etc/ssl/certs/ca-certificates.crt"
+            echo "GIT_CONFIG_COUNT=1"
+            echo "GIT_CONFIG_KEY_0=safe.directory"
+            echo "GIT_CONFIG_VALUE_0=*"
+          } >> "$GITHUB_ENV"
+
       - uses: actions/checkout@v4
 
-      - uses: actions/setup-python@v5
+      - name: restore the Guix store and the uv cache across runs
+        # The container is disposable: /gnu/store starts empty every time.
+        # Both caches are keyed on the two files that lock the build.
+        uses: actions/cache@v4
         with:
-          python-version: "3.12"
-          cache: pip
+          path: |
+            /gnu/store
+            /var/guix
+            /root/.cache/guix/checkouts
+            /root/.cache/uv
+          key: gradus-docs-${{ hashFiles('guix.scm', 'uv.lock') }}
+          restore-keys: |
+            gradus-docs-
 
-      - name: Install the build tools
-        run: pip install "mkdocs==1.6.1" "mkdocs-material==9.8.2" mkdocs-static-i18n mike
+      - name: authorise the official substitute keys
+        # Without them every narinfo is refused for want of a signature and
+        # guix quietly rebuilds the world from seed — which is what thirty
+        # minutes of "building bootstrap-bash" looked like.  The daemon reads
+        # the ACL when it starts, so this has to run first.
+        run: |
+          before=$(wc -l < /etc/guix/acl 2>/dev/null || echo 0)
+          for key in /run/current-system/profile/share/guix/*.pub /gnu/store/*-guix-*/share/guix/*.pub; do
+            [ -f "$key" ] || continue
+            guix archive --authorize < "$key" && echo "authorised: $(basename "$key")"
+          done
+          echo "acl lines: $before -> $(wc -l < /etc/guix/acl 2>/dev/null || echo 0)"
+
+      - name: start guix-daemon
+        # No shepherd in the container, so the socket never appears on its
+        # own.  Readiness is socket plus pid, nothing else.
+        run: |
+          /run/current-system/profile/bin/guix-daemon \
+            --build-users-group=guixbuild \
+            --substitute-urls="https://bordeaux.guix.gnu.org https://ci.guix.gnu.org" \
+            </dev/null >/var/log/guix-daemon.log 2>&1 &
+          for i in $(seq 1 60); do
+            [ -S /var/guix/daemon-socket/socket ] && break
+            sleep 1
+          done
+          guix describe >/dev/null
+
+      - name: diagnose substitutes (runs before anything expensive)
+        # Two pins both fell back to building the bootstrap chain from seed,
+        # while narinfo for uv and python answers 200 from a developer host.
+        # That combination means the container is not *using* substitutes —
+        # trust, reachability or the CA path — and no channel pin will fix
+        # it.  These four lines say which, in seconds.
+        run: |
+          echo "SSL_CERT_FILE=$SSL_CERT_FILE"
+          [ -f "$SSL_CERT_FILE" ] && echo "CA file: present" || echo "CA file: MISSING"
+          curl -s -o /dev/null -w "bordeaux narinfo: %{http_code}\n" \
+            https://bordeaux.guix.gnu.org/wx64ivzf2vkfy0y6amj4y38rzxynxif6.narinfo || echo "bordeaux: unreachable"
+          echo "acl: $(wc -l < /etc/guix/acl 2>/dev/null || echo MISSING) lines"
+          echo "substitute urls: ${GUIX_SUBSTITUTE_URLS:-<unset, daemon default>}"
+          # Fail here rather than thirty minutes into a source build: if these
+          # three cannot be downloaded, nothing downstream can be fast.
+          if guix build --dry-run uv python make 2>&1 | grep -qE "will be built|would be built"; then
+            echo "::error::no substitutes for uv/python/make — resolve the lines above before building"
+            guix build --dry-run uv python make 2>&1 | tail -15
+            exit 1
+          fi
+          echo "substitutes: available"
 
       - name: Build
-        run: mkdocs build --strict
+        # Bounded on purpose: a hang must fail with its log rather than run
+        # for six hours.  With a warm cache this takes seconds.
+        run: |
+          guix describe || true
+          timeout 1800 guix shell -m guix.scm -- make site
 
   deploy:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     needs: build
     runs-on: ubuntu-latest
+    container:
+      image: ghcr.io/zhen-linhuo/reproducible-executors/executor-guixsd:v0.2.2
+      options: --privileged
     steps:
+      - name: put the system profile on PATH (must precede checkout)
+        run: echo "/run/current-system/profile/bin" >> "$GITHUB_PATH"
+
+      - name: TLS trust and workspace ownership (must precede checkout)
+        run: |
+          {
+            echo "SSL_CERT_FILE=/run/current-system/profile/etc/ssl/certs/ca-certificates.crt"
+            echo "SSL_CERT_DIR=/run/current-system/profile/etc/ssl/certs"
+            echo "CURL_CA_BUNDLE=/run/current-system/profile/etc/ssl/certs/ca-certificates.crt"
+            echo "GIT_SSL_CAINFO=/run/current-system/profile/etc/ssl/certs/ca-certificates.crt"
+            echo "GIT_CONFIG_COUNT=1"
+            echo "GIT_CONFIG_KEY_0=safe.directory"
+            echo "GIT_CONFIG_VALUE_0=*"
+          } >> "$GITHUB_ENV"
+
       - uses: actions/checkout@v4
         with:
           # mike publishes into the gh-pages branch; it needs its history
           fetch-depth: 0
 
-      - uses: actions/setup-python@v5
+      - name: restore the Guix store and the uv cache across runs
+        uses: actions/cache@v4
         with:
-          python-version: "3.12"
-          cache: pip
+          path: |
+            /gnu/store
+            /var/guix
+            /root/.cache/guix/checkouts
+            /root/.cache/uv
+          key: gradus-docs-${{ hashFiles('guix.scm', 'uv.lock') }}
+          restore-keys: |
+            gradus-docs-
 
-      - name: Install the build tools
-        run: pip install "mkdocs==1.6.1" "mkdocs-material==9.8.2" mkdocs-static-i18n mike
-
-      - name: Read the product version
-        id: version
+      - name: authorise the official substitute keys
+        # Without them every narinfo is refused for want of a signature and
+        # guix quietly rebuilds the world from seed — which is what thirty
+        # minutes of "building bootstrap-bash" looked like.  The daemon reads
+        # the ACL when it starts, so this has to run first.
         run: |
-          value=$(sed -n 's/.*Product version: \*\*\([0-9.]*\)\*\*.*/\1/p' docs/architecture.md)
-          echo "value=$value" >> "$GITHUB_OUTPUT"
+          before=$(wc -l < /etc/guix/acl 2>/dev/null || echo 0)
+          for key in /run/current-system/profile/share/guix/*.pub /gnu/store/*-guix-*/share/guix/*.pub; do
+            [ -f "$key" ] || continue
+            guix archive --authorize < "$key" && echo "authorised: $(basename "$key")"
+          done
+          echo "acl lines: $before -> $(wc -l < /etc/guix/acl 2>/dev/null || echo 0)"
+
+      - name: start guix-daemon
+        run: |
+          /run/current-system/profile/bin/guix-daemon \
+            --build-users-group=guixbuild \
+            --substitute-urls="https://bordeaux.guix.gnu.org https://ci.guix.gnu.org" \
+            </dev/null >/var/log/guix-daemon.log 2>&1 &
+          for i in $(seq 1 60); do
+            [ -S /var/guix/daemon-socket/socket ] && break
+            sleep 1
+          done
+          guix describe >/dev/null
 
       - name: Deploy
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          mike deploy --push --update-aliases "${{ steps.version.outputs.value }}" latest
+          guix shell -m guix.scm -- make site-deploy

@@ -1,0 +1,20 @@
+# The Python layer of the documentation build.
+#
+# Guix pins the environment this runs in (guix.scm: python, uv, make);
+# uv pins the packages the build uses, in uv.lock.  Nothing here reaches
+# for pip, and no version is left to chance — `uv sync --locked` fails
+# rather than resolving something new.
+[project]
+name = "gradus-docs"
+version = "0.3.0"
+description = "Documentation build for Gradus"
+requires-python = ">=3.10"
+dependencies = [
+    "mkdocs>=1.6,<2",
+    "mkdocs-material>=9.5,<10",
+    "mike>=2.1,<3",
+]
+
+[tool.uv]
+# No interpreter downloads: the one Guix put on PATH is the one uv uses.
+python-downloads = "never"

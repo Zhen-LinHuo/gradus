@@ -97,17 +97,19 @@ Guix。命令行的 `guix` 必须是运行它的同一个环境的一部分：�
 ```sh
 # 在本仓库中——每个目标各自锁定它需要的环境：
 #   make check   GUILE 行：guix、guile、coreutils
-#   make site    guix.scm：mkdocs、Material 主题、mike
+#   make site    guix.scm（python、uv、make）+ uv.lock（mkdocs、Material、mike）
 make check
-make site
+guix shell -m guix.scm -- make site
 
 #### 针对 Guix 检出，用于上游工作
 ./pre-inst-env guix system --help
 ```
 
-两把锁，各管一类工作，各放在使用它的地方：测试从 Makefile 的 `GUILE` 行取 guile、
-guix 模块集与 coreutils；站点从 `guix.scm` 取 mkdocs、Material 主题与 mike。
-第二个文件只为文档构建而存在——安装器的任何部分都不依赖它。
+三把锁，各管一类工作，各放在使用它的地方：测试从 Makefile 的 `GUILE` 行取 guile、
+guix 模块集与 coreutils；站点的运行环境——python、uv、make——来自 `guix.scm`，
+而站点自身使用的包——mkdocs、Material 主题、mike——来自 `uv.lock`。
+于是 Guix 控制着 uv 用来管理这些包的 Python，构建的任何部分都不必依赖
+PyPI 当天提供什么。最后两个文件只为文档构建而存在——安装器的任何部分都不依赖它们。
 
 一个值得记录的教训：`guix shell --pure` 会剥离宿主 PATH，因此调用
 `mount`、`losetup` 或 `partprobe` 的驱动会以 `execvp: No such file or directory` 失败。
