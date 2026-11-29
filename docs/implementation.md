@@ -129,7 +129,7 @@ repository's voice; the patch belongs to the tree that will carry it.
 #   make check   the GUILE line: guix, guile, coreutils
 #   make site    guix.scm (python, uv, make) + uv.lock (mkdocs, Material, mike)
 make check
-make site
+guix shell -m guix.scm -- make site
 
 #### Against a Guix checkout, for upstream work
 ./pre-inst-env guix system --help

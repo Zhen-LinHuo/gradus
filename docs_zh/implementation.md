@@ -99,7 +99,7 @@ Guix。命令行的 `guix` 必须是运行它的同一个环境的一部分：�
 #   make check   GUILE 行：guix、guile、coreutils
 #   make site    guix.scm（python、uv、make）+ uv.lock（mkdocs、Material、mike）
 make check
-make site
+guix shell -m guix.scm -- make site
 
 #### 针对 Guix 检出，用于上游工作
 ./pre-inst-env guix system --help

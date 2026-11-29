@@ -29,10 +29,11 @@ check: check-parens
 walkthrough:
 	python3 scripts/rig/pty-walk.py
 
-# The documentation site: both languages, inside the environment guix.scm
-# locks.  The CI workflow runs exactly these two targets — what is built on
-# a push to main is what `make site` builds here.
-SITE = guix shell -m guix.scm -- env UV_PYTHON_DOWNLOADS=never uv run --locked
+# The documentation site: both languages.  The environment is provided by
+# whoever runs this — `guix shell -m guix.scm -- make site` — and this file
+# does the automation.  The CI workflow runs exactly these two targets, so
+# what is built on a push to main is what `make site` builds here.
+SITE = env UV_PYTHON_DOWNLOADS=never uv run --locked
 
 site:
 	$(SITE) mkdocs build --strict
