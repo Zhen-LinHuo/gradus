@@ -40,9 +40,20 @@ argument must be made absolute before it is loaded."
       (string-append (getcwd) "/" path)))
 
 
-(define (readable-error obj)
-  "The message of a raised condition, or OBJ itself when it carries none."
-  (if (message-condition? obj) (condition-message obj) obj))
+(define (throw-message key args)
+  "What a throw has to say.  A condition speaks for itself; a Guile error
+carries a format and its irritants behind a leading #f, and taking that #f
+as the message hid every failure behind a bare `failed: #f'.  Anything else
+is printed as it stands: a wrong message is worse than no message, but no
+message at all is worse than both."
+  (cond ((and (pair? args) (message-condition? (car args)))
+         (condition-message (car args)))
+        ((and (>= (length args) 2) (string? (cadr args)))
+         (or (catch #t
+               (lambda () (apply format #f (cadr args) (cddr args)))
+               (lambda _ #f))
+             (format #f "~a" key)))
+        (else (format #f "~a ~s" key args))))
 
 (define (usage)
   "Print the command synopsis."
@@ -131,8 +142,7 @@ options and missing values are usage errors."
               (lambda () (install-answers answers-file root) 0)
               (lambda (key . args)
                 (log-line "answers installation failed: ~a"
-                          (readable-error (if (null? args) key
-                                              (car args))))
+                          (throw-message key args))
                 (exit +exit-validation+))))))
     )
    ((assoc-ref opts 'config)
