@@ -12,7 +12,8 @@
 
 安装器把*安装决策*变成一台装好的 Guix System，以及描述它的 `operating-system` 声明。
 
-它不是配置管理器。安装之后，机器由 `guix system reconfigure` 与安装器留下的配置文件管理。
+它不是配置管理器。安装之后，机器由 `guix system reconfigure` 与安装器留下的
+配置文件管理。
 
 ## 2. 调用方式
 
@@ -34,102 +35,142 @@
 | `--answers FILE` | 从 `FILE` 读取安装决策；据此渲染配置 |
 | `--target DEV` | 接收引导器（以及在 `--erase` 下，系统）的设备 |
 | `--erase` | 允许写入 `DEV`。没有它时，带有文件系统的设备会被拒绝 |
-| `--proxy URL` | 安装过程中使用此 HTTP/HTTPS 代理。影响替代获取与镜像源访问，不影响声明中的配置 |
-| `--dry-run` | 校验并打印计划，不写任何东西 |
-| `--root DIR` | 目标挂载点（默认 `/mnt`） |
-| `--tui` | 打开向导界面 |
-| `--log FILE` | 把日志写到 `FILE` 而不是默认位置 |
-| `--version`、`--help` | 打印版本或使用说明 |
+| `--proxy URL` | 安装过程中使用此 HTTP/HTTPS 代理，覆盖答案文件 |
+| `--no-proxy LIST` | 逗号分隔的绕过代理的主机，覆盖答案文件 |
+| `--root DIR` | 目标文件系统挂载到其下的挂载点（默认 `/mnt`） |
+| `--dry-run` | 校验并打印；不写任何东西 |
+| `--yes` | 对确认提示一律回答"是"（破坏性模式下仍需 `--erase`） |
+| `--log FILE` | 除默认位置外，把记录写入 `FILE` |
+| `--version` | 打印产品与契约版本，退出码 0 |
 
-`--target` 与 `--erase` 属于命令行（命令行接口），而答案文件（schema）描述的是系统，
-不描述如何调用。
+`--config` 与 `--answers` 互斥。两种非交互模式下 `--target` 都是必需的。
 
-## 3. 成功与失败
+## 3. 配置模式
 
-### 3.1 成功
+在 `--config` 模式下，安装器**不修改**声明。它会：
 
-安装完成时，目标机上存在：
+1. 校验该声明（等价于 `guix system build --dry-run`）；
+2. 在尝试任何挂载之前，检查其中每个 `file-system` 设备能否在目标机上解析 ——
+   按标签或 UUID；
+3. 检查引导器目标是否合理（存在 UEFI 系统分区，或有可用的 BIOS 启动区域）；
+4. 把声明中的文件系统挂载到目标根之下；
+5. 用该声明运行 `guix system init`；
+6. 按声明所述安装引导器。
 
-- `etc/config.scm` —— `operating-system` 声明；
-- `etc/gradus/provenance.scm` —— 安装时刻的溯源记录；
-- `etc/gradus/answers.scm` —— 操作者实际使用的答案文件副本；
-- 被安装的系统本身。
+因此声明中的设备名是调用方的责任。此模式刻意不执行任何分区：配置无法表达分区尺寸，
+从中推断布局只能是猜测。
 
-若声明含通道，则目标机的 `/etc/guix/channels.scm` 中包含相同的通道。
+## 4. 答案文件格式
 
-### 3.2 失败与退出码
+答案文件是用 Scheme 的 `read` 读取的 S 表达式。它描述的是*安装*，而不是整个系统：
+它携带事实和少量策略，其余一切由渲染器从所选配置填充。
 
-| 退出码 | 含义 |
-|:--|:--|
-| 0 | 成功 |
-| 1 | 用法错误（未知选项、缺失参数） |
-| 2 | 答案文件无效（未知键、缺失必填、校验失败、值无法被声明表达） |
-| 3 | 安装前检查失败（缺设备、设备被占用、无法格式化、文件系统无法挂载） |
-| 4 | 安装期间失败（`guix system init` 失败、引导器安装失败、后置脚本失败） |
-
-**每次失败都附带一条人类可读的消息**，说明是什么失败了以及为什么。
-
-## 4. 无人值守契约
-
-无人值守安装的输入是一个 Scheme 数据文件。下面是 schema version 2 的一个例子：
+下文的 `schema-version` 为 **2**。该版本新增的每个键都是可选的并取所示默认值，
+因此版本 1 的文件仍然有效，而版本 2 的文件会被旧安装器以未知键错误拒绝，
+而不是被静默地部分应用。
 
 ```scheme
-;; answers.scm — schema version 2
+;; answers.scm —— schema 版本 2
 ((schema-version . 2)
- (profile . "custom")              ; headless | desktop | custom
- (locale . "en_US.utf8")
- (timezone . "UTC")
- (host-name . "target")
- (proxy . "http://proxy:3128")
+ (profile . "desktop")
+ (locale . "en_GB.utf8")
+ (timezone . "Europe/London")
+ (keyboard . "gb")
+ (host-name . "workstation")
+ (root-password . "$y$j9T$…")        ; 哈希；也接受明文，读取时哈希
+ (root-ssh . key-only)               ; disabled（默认）| key-only | password
+ (root-ssh-keys "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIGRQ5qo7QqONl9NTwcIQD6Pm0xZMTtmgdPdtWVVarZBT alice@workstation") ; key-only 允许 root 用它登录
+
+ (ntp
+  (policy . daemon)                  ; off | once | daemon（默认 daemon）
+  (servers . ("0.pool.ntp.org")))     ; policy 为 daemon 时使用
+
+ (proxy
+  (http . "http://proxy.example.net:3128")
+  (https . "http://proxy.example.net:3128")
+  (no-proxy . ("localhost" "cache.example.net")))
+
  (source
-  (channels "/etc/guix/channels.scm")
+  (channels . "channels.scm")
   (substitute-services
-    ((url . "https://mirror.example.com/guix") (kind . mirror)
-     (key . "base64-encoded public key"))
-    ((url . "https://ci.guix.gnu.org") (kind . official)))
-  (tls-certificates . ("ca.pem")))
+   ((name . "official")
+    (url . "https://ci.guix.gnu.org")
+    (kind . official))
+   ((name . "lan-cache")
+    (url . "http://cache.example.net")
+    (kind . builder)
+    (key . "cache.example.net.pub")))
+  (tls-certificates . ("ca.pem")))    ; PEM 文件或路径；被 live 环境信任，
+                                      ; 并安装进目标机
 
- (storage (mode . simple) (disk . "/dev/sda")
-          (table-type . gpt)                 ; gpt | msdos
-          (filesystem . "ext4")              ; any name in the capability table
-          (options . "noatime")              ; mount options for /
-          (esp-size . 1024) (swap-size . 0) (root-size . 0)
-          (encryption (mode . luks) (name . "cryptroot")
-                      (passphrase . "…"))
-          (mounts
-           ((device . "/dev/sdb") (erase . #t) (table-type . gpt)
-            (partitions
-             ((mount-point . "/gnu") (size . 0) (filesystem . "btrfs")
-              (options . "compress=zstd,noatime")
-              (subvolumes ((name . "home") (mount-point . "/home")))))))
-          (data-volumes . ()))
+ (storage
+  (mode . simple)                   ; simple | lvm | existing
+  (disk . "/dev/nvme0n1")
+  (erase . #f)
+  (table-type . gpt)                ; gpt（默认）| msdos
+  (esp-size . 1024)                 ; MiB；ESP（EFI）或 BIOS 启动分区
+  (swap-size . 0)                   ; MiB；0 表示无交换分区
+  (root-size . 0)                   ; MiB；0 表示磁盘剩余部分
+  (filesystem . "ext4")             ; 能力表中的任意名称
+  (options . "noatime")             ; / 的挂载选项
+  (encryption (mode . luks)         ; LUKS1 —— GRUB 必须在启动时读取根
+              (name . "cryptroot")
+              (passphrase . "…"))   ; 绝不写入声明
+  (mounts                           ; 附加磁盘及其挂载点，
+   ((device . "/dev/sdb")          ; 每块盘只在自己的 erase 标志下写入
+    (erase . #t)
+    (table-type . gpt)
+    (partitions
+     ((mount-point . "/gnu")        ; / /home /data /gnu 或任意绝对路径
+      (size . 0)                    ; MiB；0 表示磁盘剩余部分
+      (filesystem . "btrfs")
+      (options . "compress=zstd:3,noatime")
+      (subvolumes                   ; 仅 btrfs；创建并声明
+       ((name . "home") (mount-point . "/home")))))))
+  (data-volumes . ()))              ; 除非该卷 erase? 为 #t，否则绝不格式化
 
- (boot (bootloader . grub-efi) (timeout . 5) (terminal-outputs console serial)
-       (serial-unit . 0) (serial-speed . 115200)
-       (extra-kernel-arguments "console=ttyS0,115200"))
+ (boot
+  (bootloader . grub-efi)           ; grub-efi | grub-bios | extlinux | u-boot | none
+  (target . "/dev/nvme0n1")
+  (kernel . linux-libre)
+  (extra-kernel-arguments . ("console=ttyS0,115200"))
+  (timeout . 5)                     ; -1 无限期等待
+  (stop-at-menu . #f)
+  (default-entry . 0)
+  (update-nvram . #t)
+  (serial-unit . 0)                 ; ttyS0；GRUB 开口前两者都需要
+  (serial-speed . 115200)
+  (keep-generations . 5))
 
- (network (management . static) (interface . "eno1")
-          (address . "192.168.1.10/24") (gateway . "192.168.1.1")
-          (name-servers . ("192.168.1.1")))
+ (network
+  (management . static)             ; dhcp | static
+  (interface . "eno1")
+  (address . "192.0.2.10/24")
+  (gateway . "192.0.2.1")
+  (name-servers . ("192.0.2.53" "1.1.1.1")))
 
- (ntp (policy . daemon) (servers . ("pool.ntp.org"))) ; off | once | daemon
+ (users
+  ((name . "alice")
+   (groups . ("wheel" "audio" "video"))
+   (ssh-keys . ("ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIGRQ5qo7QqONl9NTwcIQD6Pm0xZMTtmgdPdtWVVarZBT alice@workstation"))))
 
- (users ((name . "alice") (group . "users") (password . "$6$…")
-         (ssh-keys . ("ssh-ed25519 AAAA… alice@host"))))
- (root-password . "$6$…")        ; #f means the account is locked
- (root-ssh . disabled)           ; disabled | key-only | password
- (root-ssh-keys . ("ssh-ed25519 AAAA… ops@bastion"))
+ (desktop
+  (environments . (gnome sway)))     ; 系统服务与包集合
 
- (desktop (environments . (gnome xfce))) ; environments the official installer offers
+ (software
+  (package-groups . ())
+  (extra-packages . ())
+  (manifest . #f))
 
- (software (base-profile . "headless")
-           (package-groups . ("core-devel" "server-file"))
-           (extra-packages . ("htop" "tmux" "rsync")))
+ (files                             ; 安装后写入目标机
+  ((source . "ca.pem")              ; 内容，或路径，或 URL
+   (destination . "/etc/ssl/certs/site.crt")
+   (owner . "root:root")
+   (mode . "0644")))
 
- (files ((source . "ca.pem") (destination . "/etc/ssl/certs/site.crt")
-         (owner . "root:root") (mode . "0644")))
-
- (scripts (pre-install . "pre.sh") (post-install . "post.sh")))
+ (scripts
+  (pre-install . "pre.sh")          ; 在 live 环境中、写入之前运行
+  (post-install . "post.sh")))      ; 在目标机内、声明之后运行
 ```
 
 规则：
@@ -138,86 +179,116 @@
   与操作者审阅过的内容产生差异的方式。
 - **每一次拒绝都发生在写盘之前。** 声明无法表达的值，在读取答案时即被拒绝，
   并把原因附在携带它的键上。
-- `software.package-groups` 命名安装器自带的包组。每个包组都是一个 Guix manifest 文件，
-  机器也可以单独用 `guix package -m <file>` 消费它；未知名称是错误，
+- `software.package-groups` 命名安装器自带的包组。每个包组都是一个 Guix manifest
+  文件，机器也可以单独用 `guix package -m <file>` 消费它；未知名称是错误，
   该组的包会加入 `software.extra-packages` 中列出的具名包。
 - `desktop.environments` 命名官方 Guix 安装器提供的环境：`gnome`、`xfce`、`mate`
   与 `plasma` 作为系统服务到来，`icewm`、`openbox`、`awesome`、`i3`、`ratpoison`、
   `exwm` 与 `sway` 作为包集合到来。未知名称是错误，`desktop` 内部的未知键同样是错误。
-  `profile` 必须与该选择一致：环境要求 `desktop` 或 `custom`，而没有环境的 `desktop` 是错误。
+  配置必须与该选择一致：环境要求 `desktop` 或 `custom`，而没有环境的 `desktop` 是错误。
 - 除 `schema-version`、`profile`、`storage` 与 `users` 外，每个键都是可选的；
   省略的键取文档化的默认值。
 - `erase` 默认为 `#f`。数据卷绝不被隐式格式化；每个卷携带自己的 `erase?` 标志，
   `storage.mounts` 中的每块盘携带自己的 `erase` —— 一份同意绝不覆盖两块盘。
 - `bootloader` 可以是 `none`。此时不安装任何引导器，既有的引导器保持不动；
-  渲染器省略该字段，审阅摘要显示"不安装引导器"。
-- `root-password` 是 `#f` 表示 root 账户被锁定。rootSSH 访问不因此改变：
-  密钥仍被安装（见 `root-ssh-keys`），策略由 `root-ssh` 单独决定。
-- `desktop` 与 `profile` 的组合有约束：`custom` 需要非空的 `software`；
-  环境要求 `desktop` 或 `custom`。
-- `storage.mode` 可以是 `simple`、`lvm` 或 `existing`。`existing` 用于复用已有的
-  LVM 或 mdadm 布局 —— 操作者已装好的数据盘、LVM 卷组 —— 由安装器识别。
-  那些数据卷被**收养，从不创建**；每个数据卷携带自己的 `erase?` 标志。
-- `storage.mounts` 是 schema version 2 中的键：它描述要创建在命名磁盘上的挂载点。
-  每个条目携带自己的 `erase` 同意、自己的分区表类型，以及其分区的列表；
-  每个分区携带挂载点、尺寸、文件系统、可选的挂载选项，以及（对 btrfs 而言）子卷。
-- 文件系统可以是 `grub-efi` 或 `grub-bios`。对 EFI 机器，引导器是 `grub-efi`，
-  且必须有一个 ESP。对 BIOS 机器，引导器是 `grub-bios`。
+  渲染器省略该字段，审阅阶段直陈这台机器不会自行启动。
+- 替代服务的 `kind` 决定是否需要密钥。`mirror` 提供由原构建者签名的官方 store
+  路径，不需要新密钥；`builder` 为自己的产物签名，必须携带一个。
+- 安装器不写的值就不读回：答案文件是操作者的，安装器绝不改写它以求一致。
+- 渲染器是确定性的：同一版本下，同一份答案文件与同一配置产生同一份声明。
+- 加密在安装器无法兑现之处、在任何写盘之前被拒绝：`lvm` 存储下，以及与交换分区
+  同时出现时（交换会位于容器之外，成为明文）。口令用于格式化容器，绝不写入声明；
+  声明携带容器的 LUKS UUID，那是 GRUB 唯一能解锁的形式。没有该 UUID 的声明不会被写入。
+- `storage.mounts` 条目命名的是挂载点，不是分区。非绝对路径的挂载点，
+  或会遮蔽另一个已声明挂载点之父级的挂载点，都是错误。
+- `scripts` 被执行，而不是被安装器解释：`pre-install` 在目标被写入之前于 live 环境中
+  运行，`post-install` 在声明安装之后、目标卸载之前于目标机内运行。
+  `--dry-run` 两者都不运行。非零退出会停止安装，并以脚本自身的失败报告，
+  而不是以安装器错误报告。
 
-## 5. 安装过程中写入什么
+### 4.1 源与信任
 
-| 阶段 | 写入 | 说明 |
-|:--|:--|:--|
-| 准备 | 分区、格式化、挂载 | 需要 `--erase`；由 `storage.mode` 决定 |
-| 声明 | `etc/config.scm` | 由答案渲染 |
-| 溯源 | `etc/gradus/provenance.scm` | 通道、镜像源、代理、文件系统标签、时间戳 |
-| 答案副本 | `etc/gradus/answers.scm` | 操作者实际使用的文件，原样复制 |
-| 目标文件 | `files` 列出的路径 | 在声明之后写入，按 owner 与 mode |
-| 后置脚本 | 目标机内的 `/bin/sh` | 在声明之后、卸载之前执行 |
-| 引导器 | 按引导器而定 | `grub-efi` 写入 ESP；`grub-bios` 写入 MBR 或 BIOS 启动分区 |
+安装器绝不添加自己的源。答案文件中的源列表按书写顺序使用，既用于 live 环境，
+也用于目标机的 `guix-configuration`。
 
-**安装器不写：** 桌面配置、用户的 shell 环境、网络管理器的连接配置 —— 这些属于声明。
+签名检查绝不放宽。镜像加速；它不担保。为 live 环境授权的密钥就是写入目标机的
+同一组密钥，因此只在安装期间存在的密钥不会在首次启动时悄然消失。
 
-## 6. 溯源
+`tls-certificates` 条目在安装期间被信任并保留在目标机上，使新系统上的第一次获取
+也能成功。证书从文件或路径读取 —— 绝不通过它们本要认证的连接去获取。
 
-`etc/gradus/provenance.scm` 是一份 Scheme alist：
+其机制是一个由拼接构建的 PEM 包：本机已经信任的证书在前，答案文件指名的在后。
+构建它不需要任何工具 —— 不需要 `openssl rehash`（`nss-certs` 自己只在构建期使用它），
+而为了省一次文件复制就给安装介质添加一个运行时依赖，并不划算。
+不是证书的源在包被写入之前就被拒绝，也因此在用它做任何获取之前就被拒绝。
 
-```scheme
-((install-time . "2026-01-01T00:00:00Z")
- (channels . ((name . "nonguix") (url . "https://…") (commit . "…")))
- (substitute-services . ((url . "https://…") (kind . mirror)))
- (proxy . #f)
- (file-system-labels . (("GRADUS-ROOT" . "12345678-…") …))
- (schema-version . 2)
- (version . "0.3.0"))
-```
+该包落在目标机的 `/etc/gradus/ca-certificates.crt` —— 一个安装器本就拥有的目录，
+绝不放在 `/etc/ssl`（那是系统配置拥有的）。`SSL_CERT_FILE`、`GIT_SSL_CAINFO`
+与 `CURL_CA_BUNDLE` 都指向它：在 live 环境中是安装期间，之后是目标机的
+`guix-configuration`。`GIT_SSL_CAINFO` 是 git 读取且没有它就拒绝工作的变量，
+而这三个也正是 Guix 自己的服务所设置的。整条链端到端成立，只能在安装介质上证明，
+而不是在开发机上 —— 测试 T13 对它进行测量。
 
-溯源记录不包含口令、口令哈希或私钥。
+频道文件可以把每个频道固定到某个提交。安装器把解析出的提交记录在溯源产物中，
+绝不改写该文件。
 
-## 7. 安全保证
+## 5. 产物
 
-- 未使用的设备不被触碰。
-- 只有在 `--erase` 存在时才写入带有文件系统的设备。
-- 无 `--erase` 时，`--config` 会拒绝带有文件系统的设备。
-- 加密容器使用 LUKS2。
-- 口令不被记录。脚本按路径调用。
-- 答案中的代理 URL 凭据视为秘密。
+成功安装后，在目标机上：
 
-## 8. 界面语言
+| 路径 | 内容 |
+|:--|:--|
+| `/etc/config.scm` | 实际被安装的那份 `operating-system` 声明 |
+| `/etc/gradus/answers.scm` | 所用的答案，或说明使用了 `--config` 模式 |
+| `/etc/gradus/provenance.scm` | 安装器版本、契约版本、Guix 修订、UTC 时间戳 |
+| `/var/log/gradus-install.log` | 完整记录 |
 
-控制台 TUI 提供英文。Web 前端提供英文与中文。选择在本地化页面完成，
-由 `locale` 键承载。两种语言的页面结构相同。
+`/etc/config.scm` 与被审阅的那份文件逐字节相同：不重新格式化，不事后重新生成。
+溯源存在的意义，是让"这台机器上有什么"与"要求了什么"可以在不猜测的情况下比较。
 
-## 9. 版本与兼容性
+声明与答案也可以从审阅页面保存到可移动介质。保存是一份被审阅的配置离开安装器、
+进入仓库的方式。
 
-- 契约版本描述答案 schema 与命令行接口。
-- 产品版本描述实现的成熟度。
-- **新增一个可选答案键（包括 schema version 2 增加的每一个键）不算破坏性变更。**
-  契约版本不会因此移动。
-- 更改现有键的语义、删除键、或更改 CLI 的行为需要一次版本提升，
-  并伴随一次迁移说明。
+## 6. 保证
 
-## 10. 上游边界
+1. **未经同意不写入任何东西。** 带有文件系统的设备除非被 `--erase` 点名否则被拒绝，
+   且确认会重复设备名与它的尺寸。
+2. **既有的文件系统不被打扰。** `erase? = #f` 的数据卷被挂载，绝不被准备。
+   重装保存数据靠的就是这一条。
+3. **声明就是产物。** 被安装的与被存放在目标机上的，是同一个文件，逐字节相同。
+4. **拒绝先于写入。** 每一项可能失败的检查都在第一个字节抵达磁盘之前运行。
+5. **失败按目标的实际情况报告**，而不是按它本应有的情况。
 
-本契约与安装器在 `(gnu system)` 与 `(guix …)` 之上描述系统，而不是替代它们。
-安装器的产物是一个 Guix System 声明。声明所消费的服务属于上游。
+## 7. 退出状态
+
+| 代码 | 含义 |
+|:--|:--|
+| 0 | 成功 |
+| 1 | 用法错误 |
+| 2 | 配置或答案文件中的校验错误 |
+| 3 | 目标不适用（已挂载、缺失、过小、live 介质、权限不足） |
+| 4 | 安装失败 |
+| 5 | 被操作者中断 |
+
+`scripts` 中声明的脚本失败属于安装失败：退出码 4，并在报告中带上脚本自身的状态与输出。
+
+退出码 3 或 4 之后，安装器会准确报告哪一步失败、以及目标机上目前是什么状态。
+它不会尝试自动修复。
+
+## 8. 不保证
+
+- v1 不支持从部分写入的磁盘续装。失败的安装从头重试；操作者会被告知目标处于什么状态。
+- 不迁移、不升级已安装的系统。
+- 不做安装后配置。那是 `guix system reconfigure` 的职责。
+- 不回滚在运行中的 live 系统上执行过的激活。安装器只安装；它不改动一个正在运行的系统。
+
+## 9. 兼容性与版本
+
+- **契约版本**只在既有调用方会被破坏时改变：选项被删、答案文件键被删、产物路径改变、
+  保证被改变。产品主版本跟随契约主版本。新增一个可选答案键 —— 包括 schema 版本 2
+  新增的每一个键 —— 不算破坏：版本 1 的文件仍然有效。
+- **产品版本**遵循 SemVer。新增页面、新增可选答案键或新增目标架构都是一次次版本递增。
+- 答案文件声明自己的 `schema-version`；安装器拒绝它未实现的 schema，
+  而不是忽略未知字段。
+- 支持的 Guix System：产品发布时的当前稳定版本，记录在
+  `/etc/gradus/provenance.scm` 中。
