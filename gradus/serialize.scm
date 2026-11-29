@@ -233,10 +233,35 @@ carry is absent from the alist; a file that is not a declaration raises."
            (keyboard (assq-ref answers 'keyboard)))
       (format port "    (list (service openssh-service-type~%")
       (format port "     (openssh-configuration~%")
-      (format port "      (permit-root-login ~s)~%"
-              (root-ssh-permit answers))
-      (format port "      (authorized-keys '~s)))~%"
-              (answer-authorized-keys answers))
+      ;; A symbol here is a value, not a variable: `~s' would write it bare
+      ;; and the generated declaration would then look up an unbound name.
+      (let ((permit (root-ssh-permit answers)))
+        (format port "      (permit-root-login ~a)~%"
+                (if (symbol? permit)
+                    (format #f "'~s" permit)
+                    (format #f "~s" permit))))
+      ;; sshd's builder reads every key with `call-with-input-file', so a key
+      ;; is emitted as a store file, not as text: `(user file ...)' is the
+      ;; shape the service matches on.
+      (let ((entries (answer-authorized-keys answers)))
+        (format port "      (authorized-keys~%        (list~%")
+        (for-each
+         (lambda (entry index)
+           (format port "          (list ~s~%" (car entry))
+           (for-each
+            (lambda (key n)
+              (format port "                   (plain-file ~s ~s)~%"
+                      (format #f "gradus-key-~a-~a.pub" index n)
+                      key))
+            (cdr entry)
+            (iota (length (cdr entry))))
+           (format port "                   )~%"))
+         entries
+         (iota (length entries)))
+        (format port "          ))~%")
+        ;; closes openssh-configuration, then the service that holds it
+        (format port "      )~%")
+        (format port "     )~%"))
       ;; A desktop leaves networking to NetworkManager, which comes with
       ;; %desktop-services: neither dhcpcd nor static-networking joins it.
       (unless desktop?
@@ -320,7 +345,7 @@ carry no `cryptomount' line and the machine could not boot."
              (gnu system mapped-devices)
              (gnu packages)~%")
        (format port "             (gnu services base) (gnu services ssh) (gnu services networking)~%")
-       (format port "             (gnu services desktop) (gnu services xorg))~%~%")
+       (format port "             (gnu services desktop) (gnu services xorg)~%             (guix gexp))~%~%")
        (format port "(operating-system~%")
        (format port "  (host-name ~s)~%" (operating-system-host-name os))
        (format port "  (timezone ~s)~%" (operating-system-timezone os))

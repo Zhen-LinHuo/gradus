@@ -391,7 +391,7 @@ PARTITIONS.  DEVICE may be #f to build an entry that names no disk."
   (test-assert "root-ssh key-only with a key validates"
     (validate-answers
      (v2 '((root-ssh . key-only)
-           (root-ssh-keys "ssh-ed25519 AAAA...")))))
+           (root-ssh-keys "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIGRQ5qo7QqONl9NTwcIQD6Pm0xZMTtmgdPdtWVVarZBT alice@workstation")))))
 
   (test-assert "root-ssh password without a key validates"
     (validate-answers (v2 '((root-ssh . password)))))
@@ -544,6 +544,30 @@ document is wrong, not the software."
 
   (test-assert "an empty certificate list validates"
     (validate-answers (v2 '((source (tls-certificates . ()))))))
+
+  ;; A key Guix cannot parse fails inside the authorized-keys derivation,
+  ;; long after the answer file was accepted, naming nothing the operator
+  ;; typed.  ed25519 blobs are a fixed 51 bytes, so their length settles it.
+  (test-assert "a well formed root key is accepted"
+    (validate-answers
+     (v2 (list (cons (quote root-ssh) (quote key-only))
+               (cons (quote root-ssh-keys)
+                     (list (string-append
+                            "ssh-ed25519 "
+                            "AAAAC3NzaC1lZDI1NTE5AAAAIGRQ5qo7QqONl9NTwcIQD6Pm0xZMTtmgdPdtWVVarZBT"
+                            " tester@vm")))))))
+
+  (test-assert "a root key of the wrong length is refused"
+    (rejected
+     (v2 (list (cons (quote root-ssh) (quote key-only))
+               (cons (quote root-ssh-keys)
+                     (list "ssh-ed25519 AAAANotAKeyAtAllButStillAlphanumeric tester@vm"))))))
+
+  (test-assert "a root key of an unknown type is refused"
+    (rejected
+     (v2 (list (cons (quote root-ssh) (quote key-only))
+               (cons (quote root-ssh-keys)
+                     (list "ssh-quantum AAAA tester@vm"))))))
 )
 
 (exit (if (zero? (test-runner-fail-count runner)) 0 1))

@@ -89,7 +89,7 @@ silently partly applied.
  (host-name . "workstation")
  (root-password . "$y$j9T$…")        ; hashed; plaintext is accepted and hashed on read
  (root-ssh . key-only)               ; disabled (default) | key-only | password
- (root-ssh-keys "ssh-ed25519 AAAA...") ; what key-only lets root log in with
+ (root-ssh-keys "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIGRQ5qo7QqONl9NTwcIQD6Pm0xZMTtmgdPdtWVVarZBT alice@workstation") ; what key-only lets root log in with
 
  (ntp
   (policy . daemon)                  ; off | once | daemon  (default: daemon)
@@ -162,7 +162,7 @@ silently partly applied.
  (users
   ((name . "alice")
    (groups . ("wheel" "audio" "video"))
-   (ssh-keys . ("ssh-ed25519 AAAA..."))))
+   (ssh-keys . ("ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIGRQ5qo7QqONl9NTwcIQD6Pm0xZMTtmgdPdtWVVarZBT alice@workstation"))))
 
  (desktop
   (environments . (gnome sway)))     ; system services and package sets

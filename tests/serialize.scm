@@ -225,8 +225,8 @@
 
 (test-assert "root SSH key-only is written as prohibit-password"
   (string-contains (generated '((root-ssh . key-only)
-                                (root-ssh-keys "ssh-ed25519 AAAA...")))
-                   "(permit-root-login prohibit-password)"))
+                                (root-ssh-keys "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIGRQ5qo7QqONl9NTwcIQD6Pm0xZMTtmgdPdtWVVarZBT alice@workstation")))
+                   "(permit-root-login 'prohibit-password)"))
 
 (test-assert "root SSH disabled is written as #f"
   (string-contains (generated '((root-ssh . disabled)))
@@ -234,8 +234,8 @@
 
 (test-assert "root's key reaches root's authorized_keys"
   (let ((text (generated '((root-ssh . key-only)
-                            (root-ssh-keys "ssh-ed25519 ROOTKEY")))))
-    (and (string-contains text "ROOTKEY")
+                            (root-ssh-keys "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIGRQ5qo7QqONl9NTwcIQD6Pm0xZMTtmgdPdtWVVarZBT alice@workstation")))))
+    (and (string-contains text "IGRQ5qo7QqONl9NTwcIQD6Pm0xZMTtmgdPdtWVVarZBT")
          (string-contains text "\"root\""))))
 
 (test-assert "root mount options reach the root file system"

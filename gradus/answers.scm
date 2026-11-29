@@ -410,6 +410,36 @@ rather than dropped."
           (unless (and (list? servers) (every non-empty-string? servers))
             (answers-error "network name-servers must be a list of host names")))))))
 
+(define %ssh-key-types
+  '("ssh-ed25519" "ssh-rsa" "ssh-dss"
+    "ecdsa-sha2-nistp256" "ecdsa-sha2-nistp384" "ecdsa-sha2-nistp521"
+    "sk-ssh-ed25519@openssh.com" "sk-ecdsa-sha2-nistp256@openssh.com"))
+
+(define (ssh-public-key? value)
+  "True when VALUE has the shape of an OpenSSH public key: a known key type,
+a base64 blob, and at most a comment.
+
+An ed25519 blob is a fixed 51-byte structure (the type name and a 32-byte
+key), so it is always 68 characters of base64; a blob of any other length
+cannot be one, and Guix's authorized-keys builder would fail the install
+long after this file was accepted.  No base64 decoder is needed for that, and
+Guile ships none.  Other key types vary in length and are checked for shape
+only, which is enough to reject a line that is not a key at all."
+  (and (string? value)
+       (let* ((fields (string-tokenize value))
+              (type (and (pair? fields) (car fields)))
+              (blob (and (>= (length fields) 2) (cadr fields))))
+         (and type blob
+              (member type %ssh-key-types)
+              (string-every (lambda (c)
+                              (or (char-numeric? c)
+                                  (char-alphabetic? c)
+                                  (memv c '(#\/ #\+ #\=))))
+                            blob)
+              (if (member type '("ssh-ed25519" "sk-ssh-ed25519@openssh.com"))
+                  (= (string-length blob) 68)
+                  #t)))))
+
 (define (check-root-access answers)
   "Root may be unreachable over SSH, reachable by key, or reachable by
 password.  The key policy needs a key, or the machine is locked out of the
@@ -423,7 +453,16 @@ only access path the operator asked for."
                (string-join (map symbol->string %root-ssh-policies) ", "))))
     (when keys
       (unless (and (list? keys) (every non-empty-string? keys))
-        (answers-error "root-ssh-keys must be a list of public keys")))
+        (answers-error "root-ssh-keys must be a list of public keys"))
+      ;; A key Guix cannot parse fails much later, inside the
+      ;; authorized-keys derivation, with an error that names nothing the
+      ;; operator typed.  The shape is cheap to check here.
+      (for-each
+       (lambda (key)
+         (unless (ssh-public-key? key)
+           (answers-error
+            (format #f "not an OpenSSH public key: ~a" key))))
+       keys))
     (when (and (eq? policy 'key-only) (or (null? keys) (not keys)))
       (answers-error
        "root-ssh key-only needs at least one key in root-ssh-keys"))))

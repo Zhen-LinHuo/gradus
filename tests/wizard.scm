@@ -111,7 +111,7 @@
     (append base-answers
             (quote ((ntp (policy . daemon) (servers . ("0.pool.ntp.org")))
                     (root-ssh . key-only)
-                    (root-ssh-keys "ssh-ed25519 AAAA...")))))))
+                    (root-ssh-keys "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIGRQ5qo7QqONl9NTwcIQD6Pm0xZMTtmgdPdtWVVarZBT alice@workstation")))))))
 
 (test-assert "an NTP policy that installs no service validates"
   (validate-answers

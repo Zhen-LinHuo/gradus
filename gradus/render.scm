@@ -24,6 +24,7 @@
   #:use-module (gnu services desktop)
   #:use-module (gnu services ssh)
   #:use-module (gnu services xorg)
+  #:use-module (guix gexp)
   #:use-module (gnu services networking)
   #:use-module (ice-9 string-fun)
   #:use-module (srfi srfi-13)
@@ -413,8 +414,13 @@ declaration says what was decided rather than what was inherited."
     (else #f)))
 
 (define (answer-authorized-keys answers)
-  "The `authorized-keys' alist for sshd: the keys of every user in the
-answers, plus root's own list when root may log in with one."
+  "The `authorized-keys' of sshd: the keys of every user in the answers, plus
+root's own list when root may log in with one.
+
+Each key becomes a store file rather than a string.  sshd's builder reads
+every entry with `call-with-input-file', so a key handed over as text is a
+path it cannot open, and the install fails inside a derivation that names
+neither the field nor the file."
   (let ((user-keys
          (filter-map
           (lambda (u)
@@ -426,13 +432,24 @@ answers, plus root's own list when root may log in with one."
         (cons (cons "root" root-keys) user-keys)
         user-keys)))
 
+(define (authorized-key-files entries)
+  "ENTRIES as sshd's service wants them: `(user file ...)', every key a store
+file.  The service's builder reads each entry with `call-with-input-file', so
+a key handed over as text is a path it cannot open."
+  (map (lambda (entry)
+         (cons (car entry)
+               (map (lambda (key) (plain-file "authorized-key.pub" key))
+                    (cdr entry))))
+       entries))
+
 (define (answer-openssh answers)
   "The sshd of the target.  Root's access is a decision of the answers, not
 a default inherited from the service's own."
   (service openssh-service-type
            (openssh-configuration
             (permit-root-login (root-ssh-permit answers))
-            (authorized-keys (answer-authorized-keys answers)))))
+            (authorized-keys
+             (authorized-key-files (answer-authorized-keys answers))))))
 
 (define (answer-network answers)
   "The network service of a headless target: a static address when the
