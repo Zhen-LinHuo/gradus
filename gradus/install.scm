@@ -310,19 +310,41 @@ the owner and mode it asked for."
            (error "cannot set the mode of" destination)))))
    (or (assq-ref answers 'files) '())))
 
+(define (store-shell root)
+  "A shell found in ROOT's own store, or #f.  The store is searched by name
+rather than by path because the two closures need not agree on which bash
+they carry, and an install that has already written a declaration should not
+fail for want of knowing the host's path."
+  (let* ((store (string-append root "/gnu/store"))
+         (dir (and (file-exists? store) (opendir store))))
+    (if (not dir)
+        #f
+      (let loop ((name (readdir dir)) (found #f))
+        (cond (found (closedir dir) found)
+              ((eof-object? name) (closedir dir) #f)
+              (else
+               (loop (readdir dir)
+                     (or found
+                         (and (string-contains name "bash")
+                              (let ((sh (string-append store "/" name "/bin/sh")))
+                                (and (file-exists? sh)
+                                     (string-append "/gnu/store/" name "/bin/sh"))))))))))))
+
 (define (target-shell root)
   "The shell to run a script with inside ROOT.
 
 A Guix system has no /bin/sh of its own: every executable lives in the store.
-The target carries the same closure the live system runs, so the host's own
-shell path is the target's as well.  A target that carries neither is refused
-rather than run with a shell from somewhere else."
+The host's own resolved path is the common answer -- both sides usually carry
+the same closure -- but not the only one, so the target's store is searched
+when it is not there.  A target with no shell at all is refused rather than
+run with a shell found somewhere else."
   (let* ((host (catch #t
                  (lambda () (canonicalize-path "/bin/sh"))
                  (lambda args #f)))
          (inside (and host (string-append root host))))
     (cond ((and host inside (file-exists? inside)) host)
           ((file-exists? (string-append root "/bin/sh")) "/bin/sh")
+          ((store-shell root))
           (else (error "no shell inside the target; refusing to run the post-install script"
                        root)))))
 
