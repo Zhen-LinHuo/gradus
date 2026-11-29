@@ -1,0 +1,1304 @@
+
+<!doctype html>
+<html lang="zh" class="no-js">
+  <head>
+    
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width,initial-scale=1">
+      
+        <meta name="description" content="A declarative installer for GNU Guix System">
+      
+      
+      
+        <link rel="canonical" href="https://zhen-linhuo.github.io/gradus/0.3.0/zh/testing/">
+      
+      
+        <link rel="prev" href="../implementation/">
+      
+      
+        <link rel="next" href="../upstream/">
+      
+      
+        
+          <link rel="alternate" href="../../testing/" hreflang="en">
+        
+          <link rel="alternate" href="./" hreflang="zh">
+        
+      
+      
+      <link rel="icon" href="../../assets/images/favicon.png">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.2">
+    
+    
+      
+        <title>验收测试 - Gradus</title>
+      
+    
+    
+      <link rel="stylesheet" href="../../assets/stylesheets/main.57a0d79d.min.css">
+      
+        
+        <link rel="stylesheet" href="../../assets/stylesheets/palette.fb2fffe2.min.css">
+      
+      
+
+
+    
+    
+      
+    
+    
+      
+        
+        
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+        <link rel="stylesheet" href="https://fonts.googleapis.com/css?family=Roboto:300,300i,400,400i,700,700i%7CRoboto+Mono:400,400i,700,700i&display=fallback">
+        <style>:root{--md-text-font:"Roboto";--md-code-font:"Roboto Mono"}</style>
+      
+    
+    
+    <script>__md_scope=new URL("../..",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    
+      
+
+    
+    
+  </head>
+  
+  
+    
+    
+      
+    
+    
+    
+    
+    <body dir="ltr" data-md-color-scheme="default" data-md-color-primary="custom" data-md-color-accent="indigo">
+  
+    
+    <input class="md-toggle" data-md-toggle="drawer" type="checkbox" id="__drawer" autocomplete="off">
+    <input class="md-toggle" data-md-toggle="search" type="checkbox" id="__search" autocomplete="off">
+    <label class="md-overlay" for="__drawer"></label>
+    <div data-md-component="skip">
+      
+        
+        <a href="#_1" class="md-skip">
+          跳转至
+        </a>
+      
+    </div>
+    <div data-md-component="announce">
+      
+    </div>
+    
+    
+      
+
+  
+
+<header class="md-header md-header--shadow" data-md-component="header">
+  <nav class="md-header__inner md-grid" aria-label="页眉">
+    <a href="../" title="Gradus" class="md-header__button md-logo" aria-label="Gradus" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
+
+    </a>
+    <label class="md-header__button md-icon" for="__drawer">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M3 6h18v2H3zm0 5h18v2H3zm0 5h18v2H3z"/></svg>
+    </label>
+    <div class="md-header__title" data-md-component="header-title">
+      <div class="md-header__ellipsis">
+        <div class="md-header__topic">
+          <span class="md-ellipsis">
+            Gradus
+          </span>
+        </div>
+        <div class="md-header__topic" data-md-component="header-topic">
+          <span class="md-ellipsis">
+            
+              验收测试
+            
+          </span>
+        </div>
+      </div>
+    </div>
+    
+      
+        <form class="md-header__option" data-md-component="palette">
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="" data-md-color-scheme="default" data-md-color-primary="custom" data-md-color-accent="indigo"  aria-label="Switch to dark mode"  type="radio" name="__palette" id="__palette_0">
+    
+      <label class="md-header__button md-icon" title="Switch to dark mode" for="__palette_1" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a4 4 0 0 0-4 4 4 4 0 0 0 4 4 4 4 0 0 0 4-4 4 4 0 0 0-4-4m0 10a6 6 0 0 1-6-6 6 6 0 0 1 6-6 6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"/></svg>
+      </label>
+    
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="" data-md-color-scheme="slate" data-md-color-primary="custom" data-md-color-accent="indigo"  aria-label="Switch to light mode"  type="radio" name="__palette" id="__palette_1">
+    
+      <label class="md-header__button md-icon" title="Switch to light mode" for="__palette_0" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 18c-.89 0-1.74-.2-2.5-.55C11.56 16.5 13 14.42 13 12s-1.44-4.5-3.5-5.45C10.26 6.2 11.11 6 12 6a6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"/></svg>
+      </label>
+    
+  
+</form>
+      
+    
+    
+      <script>var palette=__md_get("__palette");if(palette&&palette.color){if("(prefers-color-scheme)"===palette.color.media){var media=matchMedia("(prefers-color-scheme: light)"),input=document.querySelector(media.matches?"[data-md-color-media='(prefers-color-scheme: light)']":"[data-md-color-media='(prefers-color-scheme: dark)']");palette.color.media=input.getAttribute("data-md-color-media"),palette.color.scheme=input.getAttribute("data-md-color-scheme"),palette.color.primary=input.getAttribute("data-md-color-primary"),palette.color.accent=input.getAttribute("data-md-color-accent")}for(var[key,value]of Object.entries(palette.color))document.body.setAttribute("data-md-color-"+key,value)}</script>
+    
+    
+      <div class="md-header__option">
+  <div class="md-select">
+    
+    <button class="md-header__button md-icon" aria-label="选择当前语言">
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="m12.87 15.07-2.54-2.51.03-.03A17.5 17.5 0 0 0 14.07 6H17V4h-7V2H8v2H1v2h11.17C11.5 7.92 10.44 9.75 9 11.35 8.07 10.32 7.3 9.19 6.69 8h-2c.73 1.63 1.73 3.17 2.98 4.56l-5.09 5.02L4 19l5-5 3.11 3.11zM18.5 10h-2L12 22h2l1.12-3h4.75L21 22h2zm-2.62 7 1.62-4.33L19.12 17z"/></svg>
+    </button>
+    <div class="md-select__inner">
+      <ul class="md-select__list">
+        
+          <li class="md-select__item">
+            <a href="../../testing/" hreflang="en" class="md-select__link">
+              English
+            </a>
+          </li>
+        
+          <li class="md-select__item">
+            <a href="./" hreflang="zh" class="md-select__link">
+              中文
+            </a>
+          </li>
+        
+      </ul>
+    </div>
+  </div>
+</div>
+    
+    
+      
+      
+        <label class="md-header__button md-icon" for="__search">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        </label>
+        <div class="md-search" data-md-component="search" role="dialog">
+  <label class="md-search__overlay" for="__search"></label>
+  <div class="md-search__inner" role="search">
+    <form class="md-search__form" name="search">
+      <input type="text" class="md-search__input" name="query" aria-label="搜索" placeholder="搜索" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" data-md-component="search-query" required>
+      <label class="md-search__icon md-icon" for="__search">
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"/></svg>
+      </label>
+      <nav class="md-search__options" aria-label="查找">
+        
+        <button type="reset" class="md-search__icon md-icon" title="清空当前内容" aria-label="清空当前内容" tabindex="-1">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
+        </button>
+      </nav>
+      
+    </form>
+    <div class="md-search__output">
+      <div class="md-search__scrollwrap" tabindex="0" data-md-scrollfix>
+        <div class="md-search-result" data-md-component="search-result">
+          <div class="md-search-result__meta">
+            正在初始化搜索引擎
+          </div>
+          <ol class="md-search-result__list" role="presentation"></ol>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+      
+    
+    
+      <div class="md-header__source">
+        <a href="https://github.com/Zhen-LinHuo/gradus" title="前往仓库" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"/></svg>
+  </div>
+  <div class="md-source__repository">
+    GitHub
+  </div>
+</a>
+      </div>
+    
+  </nav>
+  
+</header>
+    
+    <div class="md-container" data-md-component="container">
+      
+      
+        
+          
+        
+      
+      <main class="md-main" data-md-component="main">
+        <div class="md-main__inner md-grid">
+          
+            
+              
+              <div class="md-sidebar md-sidebar--primary" data-md-component="sidebar" data-md-type="navigation" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+
+
+<nav class="md-nav md-nav--primary" aria-label="导航栏" data-md-level="0">
+  <label class="md-nav__title" for="__drawer">
+    <a href="../" title="Gradus" class="md-nav__button md-logo" aria-label="Gradus" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
+
+    </a>
+    Gradus
+  </label>
+  
+    <div class="md-nav__source">
+      <a href="https://github.com/Zhen-LinHuo/gradus" title="前往仓库" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"/></svg>
+  </div>
+  <div class="md-source__repository">
+    GitHub
+  </div>
+</a>
+    </div>
+  
+  <ul class="md-nav__list" data-md-scrollfix>
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    首页
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../architecture/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    架构
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../contract/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    安装器契约
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../pages/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    页面规格
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../install-flow/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    安装流程
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../implementation/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    实现
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+    
+  
+  
+  
+    <li class="md-nav__item md-nav__item--active">
+      
+      <input class="md-nav__toggle md-toggle" type="checkbox" id="__toc">
+      
+      
+        
+      
+      
+        <label class="md-nav__link md-nav__link--active" for="__toc">
+          
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    验收测试
+  
+
+    
+  </span>
+  
+  
+
+          <span class="md-nav__icon md-icon"></span>
+        </label>
+      
+      <a href="./" class="md-nav__link md-nav__link--active">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    验收测试
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+      
+        
+
+<nav class="md-nav md-nav--secondary" aria-label="目录">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      目录
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#t1" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        T1 — 陌生人测试
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#t2" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        T2 — 无人值守测试
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#t3" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        T3 — 戒断测试
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#t4" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        T4 — 保留测试
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#t5" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        T5 — 拒绝测试
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#t6" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        T6 — 代理测试
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#t7" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        T7 — 自建缓存测试
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#t8" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        T8 — 无引导器测试
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#t9" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        T9 — 加密根启动
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#t10" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        T10 — 控制台前端端到端安装
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#t11" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        T11 — 挂载点与挂载选项落到声明里
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#t12" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        T12 — 网络、时间与访问设置到达系统
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#t13" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        T13 — 私有证书颁发机构被信任两次
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#t14" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        T14 — 文件与脚本在其被声明的位置运行
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#_2" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        覆盖矩阵
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#_3" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        证据
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#_4" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        环境
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../upstream/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    产品与上游
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../webui/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Web 前端
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+  </ul>
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+            
+              
+              <div class="md-sidebar md-sidebar--secondary" data-md-component="sidebar" data-md-type="toc" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+<nav class="md-nav md-nav--secondary" aria-label="目录">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      目录
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#t1" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        T1 — 陌生人测试
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#t2" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        T2 — 无人值守测试
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#t3" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        T3 — 戒断测试
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#t4" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        T4 — 保留测试
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#t5" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        T5 — 拒绝测试
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#t6" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        T6 — 代理测试
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#t7" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        T7 — 自建缓存测试
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#t8" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        T8 — 无引导器测试
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#t9" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        T9 — 加密根启动
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#t10" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        T10 — 控制台前端端到端安装
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#t11" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        T11 — 挂载点与挂载选项落到声明里
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#t12" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        T12 — 网络、时间与访问设置到达系统
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#t13" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        T13 — 私有证书颁发机构被信任两次
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#t14" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        T14 — 文件与脚本在其被声明的位置运行
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#_2" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        覆盖矩阵
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#_3" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        证据
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#_4" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        环境
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+          
+          
+            <div class="md-content" data-md-component="content">
+              
+              <article class="md-content__inner md-typeset">
+                
+                  
+
+
+
+<h1 id="_1">验收测试<a class="headerlink" href="#_1" title="Permanent link">&para;</a></h1>
+<p>除非下列每个测试都在发布候选上通过，否则就不算发布。测试按应当运行的顺序排列：
+便宜的测试先抓住那些令人尴尬的失败。</p>
+<h2 id="t1">T1 — 陌生人测试<a class="headerlink" href="#t1" title="Permanent link">&para;</a></h2>
+<p><strong>问题：</strong> 一个从未听说过本项目的人，能用它装出一套正常的桌面系统吗？</p>
+<p>T1 依赖交互页面，在交付这些页面的里程碑到来之前无法完整执行。因此它被分阶段：</p>
+<ul>
+<li><strong>T1-u（自 v0.1 起）：</strong> 一位只读过本仓库 README 与 <code>docs/contract.md</code> 的操作者，
+  用 <code>--config</code> 从自己写的配置无人值守地安装系统，并在契约所说的位置找到已安装的声明。
+  输出中任何位置都不出现私有标识符。</li>
+<li><strong>T1-i（自页面里程碑起）：</strong> 按下文所述，对交互式安装器的完整陌生人走查。</li>
+</ul>
+<p>流程（T1-i）：一个没有读过源码的人启动镜像，用有线网络与一个用户安装桌面配置，然后登录。</p>
+<p>通过标准：</p>
+<ul>
+<li>安装过程不进入 shell；</li>
+<li>登录会话启动且网络可用；</li>
+<li>没有任何页面、消息或产物提到站点、舰队、厂商，或标准系统词汇之外的专有名词。</li>
+</ul>
+<p>本测试同时也是一次 grep：安装器面向用户的字符串与文档不得包含私有标识符。</p>
+<h2 id="t2">T2 — 无人值守测试<a class="headerlink" href="#t2" title="Permanent link">&para;</a></h2>
+<p><strong>问题：</strong> 答案文件产生的系统是否恰好是它所声明的？</p>
+<p>流程：<code>gradus --answers answers.scm --target DEV --erase</code>，不连接终端。</p>
+<p>通过标准：</p>
+<ul>
+<li>退出状态 0，无提示、无挂起；</li>
+<li><code>/etc/config.scm</code> 与 <code>--dry-run</code> 打印的文件逐字节相同；</li>
+<li><code>/etc/gradus/provenance.scm</code> 记录安装器版本、契约版本与 Guix 修订；</li>
+<li>用相同输入再跑一次产生相同的声明。</li>
+</ul>
+<h2 id="t3">T3 — 戒断测试<a class="headerlink" href="#t3" title="Permanent link">&para;</a></h2>
+<p><strong>问题：</strong> 安装器是否只依赖 Guix 与标准工具？</p>
+<p>流程：从最小 live 环境运行安装（不带 Guix 之外的额外包），安装一个 headless 配置。</p>
+<p>通过标准：</p>
+<ul>
+<li>除 <code>guix</code> 之外不需要任何包管理器；</li>
+<li>除 Guix 提供的工具之外不需要任何磁盘工具；</li>
+<li>安装在没有外网的情况下完成（替代已在本地准备）。</li>
+</ul>
+<h2 id="t4">T4 — 保留测试<a class="headerlink" href="#t4" title="Permanent link">&para;</a></h2>
+<p><strong>问题：</strong> 装完之后，操作者原有的数据还在吗？</p>
+<p>流程：准备一块带有现有数据的数据盘，安装一个引用它的声明（<code>data-volumes</code>），
+验证数据盘的内容在安装前后逐字节相同。</p>
+<p>通过标准：</p>
+<ul>
+<li>数据盘未被格式化；</li>
+<li>数据盘上的文件在安装后可读；</li>
+<li>声明引用了正确的文件系统标签与 UUID。</li>
+</ul>
+<h2 id="t5">T5 — 拒绝测试<a class="headerlink" href="#t5" title="Permanent link">&para;</a></h2>
+<p><strong>问题：</strong> 安装器是否拒绝它无法正确执行的值？</p>
+<p>流程：提交一份含已知无效值的答案文件，检查失败模式。</p>
+<p>通过标准：</p>
+<ul>
+<li>每个无效值都被拒绝，且消息说明了为什么；</li>
+<li>没有任何情况下写盘；</li>
+<li>退出码为 2（答案无效）。</li>
+</ul>
+<p>至少覆盖：</p>
+<ul>
+<li>未知的 <code>storage.mode</code>；</li>
+<li>未知的文件系统类型；</li>
+<li>未安装 <code>desktop.environments</code> 而使用了它（或反向）；</li>
+<li>缺少 <code>users</code>；</li>
+<li>缺少 <code>storage</code>；</li>
+<li>非绝对路径的 <code>root</code>；</li>
+<li>无 <code>--erase</code> 时的目标设备带有文件系统；</li>
+<li><code>profile</code> 与 <code>software</code> 的组合无效；</li>
+<li><code>mounts</code> 中的挂载点不是绝对路径、或重复、或与系统盘冲突、或嵌套；</li>
+<li>未知的 NTP 策略、静态地址缺少网关、DHCP 下给出地址；</li>
+<li><code>key-only</code> 策略下没有 root 密钥，或密钥不是 OpenSSH 公钥的形状。</li>
+</ul>
+<h2 id="t6">T6 — 代理测试<a class="headerlink" href="#t6" title="Permanent link">&para;</a></h2>
+<p><strong>问题：</strong> 代理设置是否真的生效？</p>
+<p>流程：配置一个不可达的默认网关与一个可达的代理，用 HTTP 替代源安装。</p>
+<p>通过标准：</p>
+<ul>
+<li>替代通过代理获取；</li>
+<li>声明中的 <code>proxy</code> 与实际使用的一致；</li>
+<li>无代理时的回退是干净的。</li>
+</ul>
+<h2 id="t7">T7 — 自建缓存测试<a class="headerlink" href="#t7" title="Permanent link">&para;</a></h2>
+<p><strong>问题：</strong> 本地构建者是否被信任并被使用？</p>
+<p>流程：在同一网络上运行一个 <code>guix publish</code> 实例，把它作为 <code>builder</code> 源提供，安装。</p>
+<p>通过标准：</p>
+<ul>
+<li>构建者的密钥被接受；</li>
+<li>替代从该构建者获取；</li>
+<li>无签名的产物被拒绝。</li>
+</ul>
+<h2 id="t8">T8 — 无引导器测试<a class="headerlink" href="#t8" title="Permanent link">&para;</a></h2>
+<p><strong>问题：</strong> 引导器为 <code>none</code> 时会发生什么？</p>
+<p>流程：用 <code>(bootloader . none)</code> 安装，目标机已有可启动的引导器。</p>
+<p>通过标准：</p>
+<ul>
+<li>不安装引导器；</li>
+<li>既有的引导器保持不动；</li>
+<li>声明不含引导器字段；</li>
+<li>目标机仍然可启动。</li>
+</ul>
+<h2 id="t9">T9 — 加密根启动<a class="headerlink" href="#t9" title="Permanent link">&para;</a></h2>
+<p><strong>声明：</strong> 一个加密的根能在没有安装介质的情况下启动，且口令只在配置的控制台上询问。</p>
+<p>加密根有两种单元测试看不到的失败模式：GRUB 只有在映射设备的来源是 LUKS <strong>UUID</strong>
+（设备路径会被丢弃并给出警告）时才会获得口令；引导器只有在终端被配置时才会在串口上说话。
+两种错误都会产生一台安装完美却启动不了的机器。</p>
+<p>流程：用 <code>(encryption (mode . luks))</code> 与 <code>swap-size 0</code> 无人值守安装
+（单独的交换分区会以明文位于容器之外），然后在不接安装介质的情况下启动该盘。</p>
+<p>通过标准：</p>
+<ul>
+<li>GRUB 在配置好的控制台上询问口令；</li>
+<li>内核启动，根从 <code>/dev/mapper/&lt;name&gt;</code> 挂载；</li>
+<li>答案中创建的账户可以登录；</li>
+<li><code>/etc/gradus/provenance.scm</code> 写明 <code>mode answers</code> 与构建它的 Guix。</li>
+</ul>
+<p>同一次运行在 BIOS、LUKS1 与串口控制台下的预期输出：</p>
+<div class="highlight"><pre><span></span><code>Enter passphrase for hd0,gpt2 (a0a35a9e-…):
+NAME          FSTYPE      LABEL TYPE
+└─vda2        crypto_LUKS       part
+  └─cryptroot                   crypt
+findmnt -no SOURCE /   →  /dev/mapper/cryptroot
+</code></pre></div>
+<p>两条来之不易的台架经验：一口气写到控制台上的口令会被吞掉（逐字符输入），
+而对磁盘运行 <code>cryptsetup open --test-passphrase</code> 是区分"口令错误"与"输入没有到达 GRUB"的最快方法。</p>
+<h2 id="t10">T10 — 控制台前端端到端安装<a class="headerlink" href="#t10" title="Permanent link">&para;</a></h2>
+<p><strong>声明：</strong> 一位从不打开 shell 的操作者可以用控制台前端安装系统，
+且装好的系统能启动并接受登录。</p>
+<p><strong>流程。</strong> live 介质在虚拟机中启动，向导位于虚拟控制台；下面的走查用
+<code>virsh send-key</code> 驱动（每次一个键码 —— 单次调用中连续相同的键会被访客合并，
+从而静默地破坏名称）。除账户外处处接受默认值。</p>
+<p>通过标准：</p>
+<ul>
+<li>向导以英文渲染，控制台未出现乱码；</li>
+<li>每一页都渲染出字段与提示，没有超出屏幕边界；</li>
+<li>接受默认值即可到达安装页；</li>
+<li>声明被渲染，安装进行，机器启动到 <code>login:</code>；</li>
+<li>装好的系统中 <code>root</code> 可用（口令来自答案文件）。</li>
+</ul>
+<h2 id="t11">T11 — 挂载点与挂载选项落到声明里<a class="headerlink" href="#t11" title="Permanent link">&para;</a></h2>
+<p><strong>声明：</strong> 答案中给出的额外挂载点与其挂载选项出现在声明里，
+并被<strong>运行中的系统</strong>真正应用。</p>
+<p>流程：用 schema version 2 的答案安装 —— 第二块盘上的挂载点（<code>/gnu</code>，
+btrfs，<code>options "compress=zstd,noatime"</code>，含一个子卷）、根文件系统上的
+<code>options "noatime"</code>、<code>table-type gpt</code> —— 然后启动装好的系统并运行 <code>findmnt</code>。</p>
+<p>通过标准：</p>
+<ul>
+<li>声明为每个挂载点各含一个 <code>file-system</code> 记录，其类型与选项与答案一致；</li>
+<li><code>noatime</code> 出现在 <code>flags</code> 中而非 <code>options</code> 中（它是 VFS 标志，写进 <code>options</code>
+  会被内核拒绝）；</li>
+<li><code>findmnt</code> 在运行中的系统上报告根与 <code>/gnu</code> 的 <code>noatime</code>，以及 <code>/gnu</code> 的 <code>compress=zstd</code>；</li>
+<li>分区表类型反映在磁盘布局上（GPT 标识）。</li>
+</ul>
+<h2 id="t12">T12 — 网络、时间与访问设置到达系统<a class="headerlink" href="#t12" title="Permanent link">&para;</a></h2>
+<p><strong>声明：</strong> 静态寻址、DNS、NTP 策略与 root SSH 策略落到目标系统上，
+而不仅是落到声明文本里。</p>
+<p>流程：用答案安装 —— <code>management static</code> 加 <code>address</code>/<code>gateway</code>/<code>name-servers</code>、
+<code>ntp policy daemon</code>、<code>root-ssh key-only</code> 加一个真实公钥 —— 然后检查装好的系统。</p>
+<p>通过标准：</p>
+<ul>
+<li>声明含 <code>static-networking-service</code>，其地址、网关与 DNS 与答案一致；</li>
+<li>声明含 <code>ntp-service</code>，其服务器列表与答案一致；</li>
+<li><code>sshd</code> 的配置含 <code>PermitRootLogin without-password</code>；</li>
+<li><code>authorized_keys</code> 含答案中给出的密钥；</li>
+<li>首次启动后 <code>sshd</code> 在该配置下运行。</li>
+</ul>
+<h2 id="t13">T13 — 私有证书颁发机构被信任两次<a class="headerlink" href="#t13" title="Permanent link">&para;</a></h2>
+<p><strong>声明：</strong> 安装器信任的答案中给出的 CA，在<strong>安装期间</strong>与<strong>装好之后</strong>都有效。</p>
+<p>流程：把一个自签名 CA 作为 <code>tls-certificates</code> 提供，在安装期间通过 HTTPS
+（或 <code>guix pull</code>）访问一个由它签名的端点，然后首次启动装好的系统并访问同一个端点。</p>
+<p>通过标准：</p>
+<ul>
+<li>live 环境在安装期间信任该 CA（抓取成功）；</li>
+<li>目标的信任包中含该 CA（<code>/etc/gradus/ca-certificates.crt</code> 或等价物）；</li>
+<li>首次启动后对该端点的请求成功；</li>
+<li>未提供的 CA 不被信任。</li>
+</ul>
+<h2 id="t14">T14 — 文件与脚本在其被声明的位置运行<a class="headerlink" href="#t14" title="Permanent link">&para;</a></h2>
+<p><strong>声明：</strong> <code>files</code> 条目落到其目标路径（含 owner 与 mode），
+<code>pre-install</code> 在写入之前于 live 环境运行，<code>post-install</code> 在声明之后于目标内运行。</p>
+<p>流程：用 <code>files</code>（目标 <code>/etc/…</code>、<code>owner "root:root"</code>、<code>mode "0644"</code>）
+与 <code>scripts</code>（pre 写标记到 live 文件系统，post 写标记到目标）安装。</p>
+<p>通过标准：</p>
+<ul>
+<li>pre 标记出现在 live 环境中（安装期间可见）；</li>
+<li>post 标记出现在目标文件系统中；</li>
+<li>文件按其 owner 与 mode 落位；</li>
+<li><code>--dry-run</code> 既不运行脚本也不放置文件；</li>
+<li>以非零退出的 post 脚本使安装以退出码 4 失败并指名该脚本。</li>
+</ul>
+<h2 id="_2">覆盖矩阵<a class="headerlink" href="#_2" title="Permanent link">&para;</a></h2>
+<p>每个发布候选在每一行上至少安装一次。</p>
+<table>
+<thead>
+<tr>
+<th style="text-align: left;">轴</th>
+<th style="text-align: left;">取值</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;">固件</td>
+<td style="text-align: left;">BIOS、UEFI</td>
+</tr>
+<tr>
+<td style="text-align: left;">引导器</td>
+<td style="text-align: left;">已安装、<code>none</code></td>
+</tr>
+<tr>
+<td style="text-align: left;">存储</td>
+<td style="text-align: left;">单盘、LVM、LUKS、独立 <code>/home</code>、第二块盘挂载在 <code>/gnu</code> 并带选项、收养的卷在 <code>/data</code></td>
+</tr>
+<tr>
+<td style="text-align: left;">控制台</td>
+<td style="text-align: left;">图形、串口（<code>console=ttyS0</code>）</td>
+</tr>
+<tr>
+<td style="text-align: left;">网络</td>
+<td style="text-align: left;">DHCP 有线、静态有线、无线</td>
+</tr>
+<tr>
+<td style="text-align: left;">出口</td>
+<td style="text-align: left;">直连、HTTP 代理、带 <code>no_proxy</code> 例外的代理</td>
+</tr>
+<tr>
+<td style="text-align: left;">替代</td>
+<td style="text-align: left;">仅官方、局域网镜像、局域网构建者（<code>guix publish</code>）</td>
+</tr>
+<tr>
+<td style="text-align: left;">内存</td>
+<td style="text-align: left;">2 GiB（下限）、8 GiB</td>
+</tr>
+<tr>
+<td style="text-align: left;">架构</td>
+<td style="text-align: left;">x86_64（v0.1+）、aarch64、RISC-V（后续）</td>
+</tr>
+</tbody>
+</table>
+<p>固件与存储是能让安装器崩溃的两根轴；即使对文档发布，它们也从不被跳过。</p>
+<h2 id="_3">证据<a class="headerlink" href="#_3" title="Permanent link">&para;</a></h2>
+<p>只有当下列全部附在发布说明上时，一次安装才算被测试过：</p>
+<ul>
+<li>安装器日志（<code>/var/log/gradus-install.log</code>）；</li>
+<li>已安装的 <code>/etc/config.scm</code>；</li>
+<li>来自已安装系统的 <code>guix system describe</code> 输出；</li>
+<li>对 T4，保留卷安装前后的校验和。</li>
+</ul>
+<p>截图受欢迎但不是证据：它们无法被 diff。</p>
+<h2 id="_4">环境<a class="headerlink" href="#_4" title="Permanent link">&para;</a></h2>
+<p>虚拟机流程的运行手册见 <code>docs/implementation.md</code>。
+矩阵在装有 KVM 的主机上运行。</p>
+
+
+
+
+
+
+
+
+
+
+
+
+                
+              </article>
+            </div>
+          
+          
+<script>var target=document.getElementById(location.hash.slice(1));target&&target.name&&(target.checked=target.name.startsWith("__tabbed_"))</script>
+        </div>
+        
+          <button type="button" class="md-top md-icon" data-md-component="top" hidden>
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M13 20h-2V8l-5.5 5.5-1.42-1.42L12 4.16l7.92 7.92-1.42 1.42L13 8z"/></svg>
+  回到页面顶部
+</button>
+        
+      </main>
+      
+        <footer class="md-footer">
+  
+  <div class="md-footer-meta md-typeset">
+    <div class="md-footer-meta__inner md-grid">
+      <div class="md-copyright">
+  
+  
+    Made with
+    <a href="https://squidfunk.github.io/mkdocs-material/" target="_blank" rel="noopener">
+      Material for MkDocs
+    </a>
+  
+</div>
+      
+    </div>
+  </div>
+</footer>
+      
+    </div>
+    <div class="md-dialog" data-md-component="dialog">
+      <div class="md-dialog__inner md-typeset"></div>
+    </div>
+    
+    
+    
+      
+      
+      <script id="__config" type="application/json">{"annotate": null, "base": "../..", "features": ["navigation.sections", "navigation.top", "navigation.indexes", "search.highlight", "content.code.copy"], "search": "../../assets/javascripts/workers/search.a7633da7.min.js", "tags": null, "translations": {"clipboard.copied": "\u5df2\u590d\u5236", "clipboard.copy": "\u590d\u5236", "search.result.more.one": "\u5728\u8be5\u9875\u4e0a\u8fd8\u6709 1 \u4e2a\u7b26\u5408\u6761\u4ef6\u7684\u7ed3\u679c", "search.result.more.other": "\u5728\u8be5\u9875\u4e0a\u8fd8\u6709 # \u4e2a\u7b26\u5408\u6761\u4ef6\u7684\u7ed3\u679c", "search.result.none": "\u6ca1\u6709\u627e\u5230\u7b26\u5408\u6761\u4ef6\u7684\u7ed3\u679c", "search.result.one": "\u627e\u5230 1 \u4e2a\u7b26\u5408\u6761\u4ef6\u7684\u7ed3\u679c", "search.result.other": "# \u4e2a\u7b26\u5408\u6761\u4ef6\u7684\u7ed3\u679c", "search.result.placeholder": "\u952e\u5165\u4ee5\u5f00\u59cb\u641c\u7d22", "search.result.term.missing": "\u7f3a\u5c11", "select.version": "\u9009\u62e9\u5f53\u524d\u7248\u672c"}, "version": null}</script>
+    
+    
+      <script src="../../assets/javascripts/bundle.a5f9d56c.min.js"></script>
+      
+    
+  </body>
+</html>
