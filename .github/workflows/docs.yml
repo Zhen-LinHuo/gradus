@@ -3,8 +3,12 @@
 # copy fell behind the source the moment a change was not followed by one —
 # which is how the site came to show a section the repository had deleted.
 #
-# Build tools come from PyPI only: mkdocs, mkdocs-material, mkdocs-static-i18n
-# and mike.  Nothing here needs node.
+# The convention this workflow follows, in two layers:
+#   guix  locks the environment — python, uv, make — from guix.scm;
+#   uv    locks the packages the build uses — mkdocs, Material, mike —
+#         from uv.lock.
+# CI therefore builds with the same two files a developer builds with, and
+# `make site` is the only thing that knows how to put them together.
 name: docs
 
 on:
@@ -20,46 +24,114 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
+    container:
+      # Public image, pulled anonymously.  It provides the guix binary and a
+      # base userland; everything else is resolved from guix.scm.
+      image: ghcr.io/zhen-linhuo/reproducible-executors/executor-guixsd:v0.2.2
+      options: --privileged
     steps:
+      - name: put the system profile on PATH (must precede checkout)
+        run: echo "/run/current-system/profile/bin" >> "$GITHUB_PATH"
+
+      - name: TLS trust and workspace ownership (must precede checkout)
+        run: |
+          {
+            echo "SSL_CERT_FILE=/run/current-system/profile/etc/ssl/certs/ca-certificates.crt"
+            echo "SSL_CERT_DIR=/run/current-system/profile/etc/ssl/certs"
+            echo "CURL_CA_BUNDLE=/run/current-system/profile/etc/ssl/certs/ca-certificates.crt"
+            echo "GIT_SSL_CAINFO=/run/current-system/profile/etc/ssl/certs/ca-certificates.crt"
+            echo "GIT_CONFIG_COUNT=1"
+            echo "GIT_CONFIG_KEY_0=safe.directory"
+            echo "GIT_CONFIG_VALUE_0=*"
+          } >> "$GITHUB_ENV"
+
       - uses: actions/checkout@v4
 
-      - uses: actions/setup-python@v5
+      - name: restore the Guix store and the uv cache across runs
+        # The container is disposable: /gnu/store starts empty every time.
+        # Both caches are keyed on the two files that lock the build.
+        uses: actions/cache@v4
         with:
-          python-version: "3.12"
-          cache: pip
+          path: |
+            /gnu/store
+            /var/guix
+            /root/.cache/guix/checkouts
+            /root/.cache/uv
+          key: gradus-docs-${{ hashFiles('guix.scm', 'uv.lock') }}
+          restore-keys: |
+            gradus-docs-
 
-      - name: Install the build tools
-        run: pip install "mkdocs==1.6.1" "mkdocs-material==9.8.2" mkdocs-static-i18n mike
+      - name: start guix-daemon
+        # No shepherd in the container, so the socket never appears on its
+        # own.  Readiness is socket plus pid, nothing else.
+        run: |
+          /run/current-system/profile/bin/guix-daemon \
+            --build-users-group=guixbuild \
+            --substitute-urls="https://bordeaux.guix.gnu.org https://ci.guix.gnu.org" \
+            </dev/null >/var/log/guix-daemon.log 2>&1 &
+          for i in $(seq 1 60); do
+            [ -S /var/guix/daemon-socket/socket ] && break
+            sleep 1
+          done
+          guix describe >/dev/null
 
       - name: Build
-        run: mkdocs build --strict
+        run: make site
 
   deploy:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     needs: build
     runs-on: ubuntu-latest
+    container:
+      image: ghcr.io/zhen-linhuo/reproducible-executors/executor-guixsd:v0.2.2
+      options: --privileged
     steps:
+      - name: put the system profile on PATH (must precede checkout)
+        run: echo "/run/current-system/profile/bin" >> "$GITHUB_PATH"
+
+      - name: TLS trust and workspace ownership (must precede checkout)
+        run: |
+          {
+            echo "SSL_CERT_FILE=/run/current-system/profile/etc/ssl/certs/ca-certificates.crt"
+            echo "SSL_CERT_DIR=/run/current-system/profile/etc/ssl/certs"
+            echo "CURL_CA_BUNDLE=/run/current-system/profile/etc/ssl/certs/ca-certificates.crt"
+            echo "GIT_SSL_CAINFO=/run/current-system/profile/etc/ssl/certs/ca-certificates.crt"
+            echo "GIT_CONFIG_COUNT=1"
+            echo "GIT_CONFIG_KEY_0=safe.directory"
+            echo "GIT_CONFIG_VALUE_0=*"
+          } >> "$GITHUB_ENV"
+
       - uses: actions/checkout@v4
         with:
           # mike publishes into the gh-pages branch; it needs its history
           fetch-depth: 0
 
-      - uses: actions/setup-python@v5
+      - name: restore the Guix store and the uv cache across runs
+        uses: actions/cache@v4
         with:
-          python-version: "3.12"
-          cache: pip
+          path: |
+            /gnu/store
+            /var/guix
+            /root/.cache/guix/checkouts
+            /root/.cache/uv
+          key: gradus-docs-${{ hashFiles('guix.scm', 'uv.lock') }}
+          restore-keys: |
+            gradus-docs-
 
-      - name: Install the build tools
-        run: pip install "mkdocs==1.6.1" "mkdocs-material==9.8.2" mkdocs-static-i18n mike
-
-      - name: Read the product version
-        id: version
+      - name: start guix-daemon
         run: |
-          value=$(sed -n 's/.*Product version: \*\*\([0-9.]*\)\*\*.*/\1/p' docs/architecture.md)
-          echo "value=$value" >> "$GITHUB_OUTPUT"
+          /run/current-system/profile/bin/guix-daemon \
+            --build-users-group=guixbuild \
+            --substitute-urls="https://bordeaux.guix.gnu.org https://ci.guix.gnu.org" \
+            </dev/null >/var/log/guix-daemon.log 2>&1 &
+          for i in $(seq 1 60); do
+            [ -S /var/guix/daemon-socket/socket ] && break
+            sleep 1
+          done
+          guix describe >/dev/null
 
       - name: Deploy
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          mike deploy --push --update-aliases "${{ steps.version.outputs.value }}" latest
+          make site-deploy

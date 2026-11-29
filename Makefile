@@ -32,7 +32,7 @@ walkthrough:
 # The documentation site: both languages, inside the environment guix.scm
 # locks.  The CI workflow runs exactly these two targets — what is built on
 # a push to main is what `make site` builds here.
-SITE = guix shell -m guix.scm -- scripts/site-env.sh
+SITE = guix shell -m guix.scm -- env UV_PYTHON_DOWNLOADS=never uv run --locked
 
 site:
 	$(SITE) mkdocs build --strict

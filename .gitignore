@@ -11,6 +11,7 @@ AGENTS.local.md
 *.qcow2
 *.log
 /site/
+/.venv/
 
 # Editors and OS
 .DS_Store
