@@ -129,41 +129,67 @@ success; raise on the first failure."
 ;; settle with the clean unmount alone, and btrfs check is a recovery tool
 ;; rather than a routine one).  A filesystem with no row is settled by the
 ;; unmount alone.
-(define (findmnt-fields point)
-  "Return the (source . type) filesystem mounted at POINT, or #f."
-  (let ((port (open-pipe* OPEN_READ "findmnt" "-n" "-o" "SOURCE,FSTYPE" point)))
-    (let ((line (read-line port)))
-      (close-pipe port)
-      (and (not (eof-object? line))
-           (let ((fields (string-tokenize (string-trim-both line))))
-             (and (= (length fields) 2)
-                  (cons (first fields) (second fields))))))))
+(define (target-mounts root)
+  "Every filesystem mounted at or beneath ROOT, parents first, as
+mount-point source type triples.  A target is more than its root: the ESP
+is a child mount, and settling or checking only the root leaves the child
+unexamined -- which is how a target can be reported cleanly shut down and
+still come up with a dirty filesystem."
+  (let ((port (open-input-file "/proc/mounts")))
+    (let loop ((line (read-line port)) (acc '()))
+      (cond ((eof-object? line)
+             (close-port port)
+             (reverse acc))
+            (else
+             (let* ((fields (string-tokenize line))
+                    (point (second fields)))
+               (loop (read-line port)
+                     (if (or (string=? point root)
+                             (string-prefix? (string-append root "/") point))
+                         (cons (list point (first fields) (third fields))
+                               acc)
+                         acc))))))))
 
 (define (finish-target root)
   "Unmount ROOT and settle its filesystem with the command its capability row
 names.  Raise an installer error if the target stays mounted or the check
 cannot repair the filesystem."
   (unless (member root '("/" "//"))
-    (let* ((mounted (findmnt-fields root))
-           (row (and mounted (fs-lookup (cdr mounted))))
-           (settle (and row (fs-capability-settle row))))
+    (let ((mounts (target-mounts root)))
       (log-line "==> unmounting ~a" root)
       (system* "sh" "-c" (string-append "umount -R " root " 2>/dev/null || true"))
-      (when (zero? (status:exit-val (system* "mountpoint" "-q" root)))
-        (error "the target is still mounted; it cannot be shut down cleanly" root))
-      (let ((device (and mounted (car mounted))))
-        (when (and settle device (file-exists? device))
-          (log-line "==> checking ~a" device)
-          (let ((status (status:exit-val
-                         (system* "sh" "-c"
-                                  (string-append (string-join settle " ")
-                                                 " " device
-                                                 " >/dev/null 2>&1")))))
-            ;; The checker exits with a bitmask: 1 means errors corrected, 4
-            ;; means errors left uncorrected — the latter must not be reported
-            ;; as a successful install.
-            (when (and status (>= status 4))
-              (error "the filesystem check could not repair the target" device))))))))
+      ;; Every mount recorded under ROOT has to be gone, not just ROOT
+      ;; itself: a child left behind keeps its filesystem dirty, and the
+      ;; next boot reports a target that was not shut down cleanly.
+      (for-each
+       (lambda (mount)
+         (let ((point (first mount)))
+           (when (zero? (status:exit-val (system* "mountpoint" "-q" point)))
+             (error "the target is still mounted; it cannot be shut down cleanly"
+                    point))))
+       mounts)
+      ;; Each device is settled by its own capability row; a file system
+      ;; with no row is settled by the unmount alone.
+      (for-each
+       (lambda (mount)
+         (let* ((device (second mount))
+                (type (third mount))
+                (row (fs-lookup type))
+                (settle (and row (fs-capability-settle row))))
+           (when (and settle (file-exists? device))
+             (log-line "==> checking ~a" device)
+             (let ((status (status:exit-val
+                            (system* "sh" "-c"
+                                     (string-append (string-join settle " ")
+                                                    " " device
+                                                    " >/dev/null 2>&1")))))
+               ;; The checker exits with a bitmask: 1 means errors corrected,
+               ;; 4 means errors left uncorrected — the latter must not be
+               ;; reported as a successful install.
+               (when (and status (>= status 4))
+                 (error "the filesystem check could not repair the target"
+                        device))))))
+       mounts))))
 
 (define (authorize-declared-keys answers)
   "Authorise the signing keys the answers name, when they are readable.  A

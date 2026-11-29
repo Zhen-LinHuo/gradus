@@ -183,6 +183,12 @@ serves English only — the Linux console cannot render CJK with its fixed
 512-glyph font — and the web frontend serves the same tables including
 Chinese. Translating is filling one table, not touching two codebases.
 
+**Mount options.** The answers carry one field, in `mount(8)` spelling, and
+the renderer splits it: tokens Guix names as mount flags — `noatime` becomes
+`no-atime` — are written to the declaration's `flags`, and the rest, such as
+`compress=zstd`, to its `options`. Written the other way round the kernel
+refuses the mount at boot, long after the installation looked complete.
+
 ## Frontend requirements
 
 A Gradus frontend is a thin client that:

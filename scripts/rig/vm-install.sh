@@ -56,8 +56,19 @@ if [ -n "$DISK2" ]; then
   qemu-img create -f qcow2 "$B/disk2.qcow2" "$DISK2" >/dev/null
   DRIVE2="-drive file=$B/disk2.qcow2,if=virtio,format=qcow2"
 fi
+# UEFI firmware is loaded as pflash, not with -bios: this distribution's
+# OVMF build does not initialise at all under -bios -- no serial output,
+# no framebuffer, only QEMU's "Guest has not initialized the display" --
+# while the same image under pflash loads the DVD and starts GRUB.  The
+# vars image has to be writable per run, so it is copied beside the cell.
 OVMF_ARGS=""
-[ "$FW" = uefi ] && OVMF_ARGS="-bios ${OVMF:?set OVMF to the OVMF_CODE image}"
+if [ "$FW" = uefi ]; then
+  OVMF_CODE=${OVMF:?set OVMF to the OVMF code image}
+  OVMF_VARS_TEMPLATE=${OVMF_VARS:-$(dirname "$OVMF_CODE")/ovmf-x86_64-vars.bin}
+  [ -f "$OVMF_VARS_TEMPLATE" ] || { echo "no OVMF vars template: $OVMF_VARS_TEMPLATE" >&2; exit 1; }
+  cp "$OVMF_VARS_TEMPLATE" "$B/ovmf-vars.bin"
+  OVMF_ARGS="-drive if=pflash,format=raw,readonly=on,file=$OVMF_CODE -drive if=pflash,format=raw,file=$B/ovmf-vars.bin"
+fi
 qemu-system-x86_64 -enable-kvm -m 8192 -display none -daemonize \
   -serial "file:$B/serial-install.log" \
   -monitor "unix:$B/mon-install.sock,server,nowait" \
