@@ -61,6 +61,19 @@ jobs:
           restore-keys: |
             gradus-docs-
 
+      - name: authorise the official substitute keys
+        # Without them every narinfo is refused for want of a signature and
+        # guix quietly rebuilds the world from seed — which is what thirty
+        # minutes of "building bootstrap-bash" looked like.  The daemon reads
+        # the ACL when it starts, so this has to run first.
+        run: |
+          before=$(wc -l < /etc/guix/acl 2>/dev/null || echo 0)
+          for key in /run/current-system/profile/share/guix/*.pub /gnu/store/*-guix-*/share/guix/*.pub; do
+            [ -f "$key" ] || continue
+            guix archive --authorize < "$key" && echo "authorised: $(basename "$key")"
+          done
+          echo "acl lines: $before -> $(wc -l < /etc/guix/acl 2>/dev/null || echo 0)"
+
       - name: start guix-daemon
         # No shepherd in the container, so the socket never appears on its
         # own.  Readiness is socket plus pid, nothing else.
@@ -86,7 +99,7 @@ jobs:
           [ -f "$SSL_CERT_FILE" ] && echo "CA file: present" || echo "CA file: MISSING"
           curl -s -o /dev/null -w "bordeaux narinfo: %{http_code}\n" \
             https://bordeaux.guix.gnu.org/wx64ivzf2vkfy0y6amj4y38rzxynxif6.narinfo || echo "bordeaux: unreachable"
-          echo "trusted keys: $(guix archive --list-public-keys 2>/dev/null | wc -l)"
+          echo "acl: $(wc -l < /etc/guix/acl 2>/dev/null || echo MISSING) lines"
           echo "substitute urls: ${GUIX_SUBSTITUTE_URLS:-<unset, daemon default>}"
           # Fail here rather than thirty minutes into a source build: if these
           # three cannot be downloaded, nothing downstream can be fast.
@@ -143,6 +156,19 @@ jobs:
           key: gradus-docs-${{ hashFiles('guix.scm', 'uv.lock') }}
           restore-keys: |
             gradus-docs-
+
+      - name: authorise the official substitute keys
+        # Without them every narinfo is refused for want of a signature and
+        # guix quietly rebuilds the world from seed — which is what thirty
+        # minutes of "building bootstrap-bash" looked like.  The daemon reads
+        # the ACL when it starts, so this has to run first.
+        run: |
+          before=$(wc -l < /etc/guix/acl 2>/dev/null || echo 0)
+          for key in /run/current-system/profile/share/guix/*.pub /gnu/store/*-guix-*/share/guix/*.pub; do
+            [ -f "$key" ] || continue
+            guix archive --authorize < "$key" && echo "authorised: $(basename "$key")"
+          done
+          echo "acl lines: $before -> $(wc -l < /etc/guix/acl 2>/dev/null || echo 0)"
 
       - name: start guix-daemon
         run: |
