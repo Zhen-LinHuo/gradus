@@ -88,6 +88,14 @@ jobs:
             https://bordeaux.guix.gnu.org/wx64ivzf2vkfy0y6amj4y38rzxynxif6.narinfo || echo "bordeaux: unreachable"
           echo "trusted keys: $(guix archive --list-public-keys 2>/dev/null | wc -l)"
           echo "substitute urls: ${GUIX_SUBSTITUTE_URLS:-<unset, daemon default>}"
+          # Fail here rather than thirty minutes into a source build: if these
+          # three cannot be downloaded, nothing downstream can be fast.
+          if guix build --dry-run uv python make 2>&1 | grep -qE "will be built|would be built"; then
+            echo "::error::no substitutes for uv/python/make — resolve the lines above before building"
+            guix build --dry-run uv python make 2>&1 | tail -15
+            exit 1
+          fi
+          echo "substitutes: available"
 
       - name: Build
         # Bounded on purpose: a hang must fail with its log rather than run
