@@ -108,8 +108,11 @@ guix shell -m guix.scm -- make site
 三把锁，各管一类工作，各放在使用它的地方：测试从 Makefile 的 `GUILE` 行取 guile、
 guix 模块集与 coreutils；站点的运行环境——python、uv、make——来自 `guix.scm`，
 而站点自身使用的包——mkdocs、Material 主题、mike——来自 `uv.lock`。
-于是 Guix 控制着 uv 用来管理这些包的 Python，构建的任何部分都不必依赖
-PyPI 当天提供什么。最后两个文件只为文档构建而存在——安装器的任何部分都不依赖它们。
+`.guix/channels.scm` 钉住这三者据以解析的频道修订，正是它决定构建农场
+有没有它们的替代：bordeaux 同一时刻只为 master 的一个修订提供替代，
+因此跟随分支会把一次五秒的下载变成一场源码构建。于是 Guix 控制着 uv 用来管理
+这些包的 Python，构建的任何部分都不必依赖 PyPI 当天提供什么。最后三个文件只为
+文档构建而存在——安装器的任何部分都不依赖它们。
 
 一个值得记录的教训：`guix shell --pure` 会剥离宿主 PATH，因此调用
 `mount`、`losetup` 或 `partprobe` 的驱动会以 `execvp: No such file or directory` 失败。

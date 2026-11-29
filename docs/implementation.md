@@ -143,7 +143,11 @@ Three locks, one per kind of work, each where it is used: the checks take
 guile, the guix module set and coreutils from the `GUILE` line of the Makefile;
 the site's environment — python, uv, make — comes from `guix.scm`, and the
 packages the site itself uses — mkdocs, the Material theme, mike — come from
-`uv.lock`. Guix therefore controls the Python that uv manages those packages
-with, and nothing about the build is left to whatever PyPI serves today. The
-last two files exist for the documentation build only — nothing in the
-installer depends on them.
+`uv.lock`. `.guix/channels.scm` pins the channel revision those three are
+resolved against, which is what decides whether the build farm has substitutes
+for them: bordeaux serves exactly one revision of master at a time, so
+following the branch turns a five-second download into a source build. Guix
+therefore controls the Python that uv manages those packages with, and nothing
+about the build is left to whatever PyPI serves today. The last three files
+exist for the documentation build only — nothing in the installer depends on
+them.
