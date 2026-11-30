@@ -128,8 +128,16 @@ a cookie, and the test has to read it back."
          (staged (call state 'POST "/api/wizard/values"
                        (values-body mismatch))))
     (test-equal "a form of the right length is accepted" 200 (car staged))
-    (test-equal "but applying it is refused on a password mismatch" 400
-      (car (call state 'POST "/api/wizard/next")))))
+    (let ((refused (call state 'POST "/api/wizard/next")))
+      (test-equal "but applying it is refused on a password mismatch" 400
+        (car refused))
+      ;; Regression: the detail used to be the raw condition name
+      ;; ("misc-error") because the catch read the first slot, which for
+      ;; Guile's misc-error is #f.  The page must explain itself in words.
+      (test-assert "and the refusal explains itself in words"
+        (let ((payload (cdr refused)))
+          (and (string-contains payload "<detail>")
+               (not (string-contains payload "misc-error"))))))))
 
 ;;; Jumping past the end is refused, not faked.
 

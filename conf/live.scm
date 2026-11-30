@@ -42,6 +42,15 @@ D=/tmp/gradus-src-$(echo $CONS | tr -c a-zA-Z0-9 _)
 mkdir -p $D && tar xzf /etc/gradus-src.tar.gz -C $D
 cd $D
 export GRADUS_WEB_ROOT=$D/gradus/web
+echo gradus-diag-begin >/dev/console
+df -h / /var /var/log 2>&1 | sed 's/^/diag: /' >/dev/console
+mount | grep -E ' / | /var|overlay|tmpfs' | sed 's/^/diag: /' >/dev/console
+ls -ld /var/log /var/log/guix 2>&1 | sed 's/^/diag: /' >/dev/console
+echo gradus-diag-end >/dev/console
+# The medium's /var/log comes off the read-only lower layer (mode 555), so
+# the daemon cannot create its log directory there and every build dies at
+mount -t tmpfs -o size=128m tmpfs /var/log 2>/dev/null || true
+mkdir -p /var/log/guix
 A=
 mkdir -p /repo
 if mount -t 9p -o trans=virtio,ro repo /repo >/tmp/gradus-9p.out 2>&1 && test -f /repo/answers.scm; then
@@ -96,6 +105,18 @@ sleep 15
           (service dhcpcd-service-type))
     %baked-answers
     (modify-services %base-services
+            ;; The guest otherwise uses Guix's default substitute hosts, which
+            ;; are unreachable from this network (TLS handshake fails) — and
+            ;; without substitutes it builds guix from source, which does not
+            ;; fit the medium's 3.9G writable root.  Point it at the mirrors
+            ;; this fleet already uses.
+            (guix-service-type config =>
+                               (guix-configuration
+                                (inherit config)
+                                (substitute-urls
+                                 (list "https://cache01.wrt.astra-lab.org:10443/guix"
+                                       "https://ds425plus.nb.internal/cache/guix/"
+                                       "https://mirrors.sjtug.sjtu.edu.cn/guix"))))
             (mingetty-service-type config =>
                                (mingetty-configuration
                                 (inherit config)
