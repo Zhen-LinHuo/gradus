@@ -233,6 +233,23 @@ would otherwise travel down the same clear wire.
 `gradus/tls.scm` is the only module that touches gnutls, and it is loaded on
 demand, so the modes that never listen on a LAN never need it.
 
+## Live medium
+
+The web front end runs from the medium, so the medium carries it — and an
+offline LAN gets everything it needs from this image: no CDN, no npm, no
+registry.
+
+- `gradus/web/` — the shell, the four token files, `app.js`. The server
+  serves them from disk; nothing is fetched from anywhere else.
+- `GRADUS_WEB_ROOT` — where those files are, set for the live system so the
+  installer finds them without guessing. Outside a checkout and without the
+  variable, the interactive mode falls back to the console (see above),
+  because assets that are not there cannot be wished into place.
+- `gnutls` — the Scheme bindings and `certtool`, which makes the
+  certificate. Only the LAN listener needs it: the console front end and the
+  loopback one run without it, and when it is absent the installer says so
+  and keeps serving on the loopback address rather than refusing to start.
+
 ## Which front end
 
 For an interactive install — contract §2's `gradus` with nothing else — the

@@ -35,6 +35,7 @@
   #:use-module ((rnrs io ports) #:select (set-port-position!))
   #:use-module (rnrs bytevectors)
   #:use-module (srfi srfi-1)
+  #:use-module (srfi srfi-11)
   #:use-module (srfi srfi-13)
   #:use-module (sxml simple)
   #:use-module (web request)
@@ -44,6 +45,7 @@
   #:export (make-server-state
             server-state-step
             handle-request
+            handle-lan
             run-web
             pairing-code))
 
@@ -55,14 +57,21 @@
 (define %state-values 1)
 (define %state-review 2)
 (define %state-install 3)
+(define %state-code 4)
+(define %state-sessions 5)
 
-(define (make-server-state)
-  (vector (make-wizard) '() #f #f))
+(define* (make-server-state #:key (code (pairing-code)))
+  "A fresh wizard, a pairing CODE for this boot, and no sessions yet.  The
+code is injected by the tests so they can assert the exchange without
+guessing what a random code happened to be."
+  (vector (make-wizard) '() #f #f code '()))
 
 (define (server-state-wizard state) (vector-ref state %state-wizard))
 (define (server-state-values state) (vector-ref state %state-values))
 (define (server-state-review state) (vector-ref state %state-review))
 (define (server-state-install state) (vector-ref state %state-install))
+(define (server-state-code state) (vector-ref state %state-code))
+(define (server-state-sessions state) (vector-ref state %state-sessions))
 
 (define (server-state-wizard-set! state value)
   (vector-set! state %state-wizard value))
@@ -86,7 +95,69 @@
             (string-ref alphabet (random (string-length alphabet))))
           (iota 8)))))
 
-;;; XML out.  Every value that reaches the wire is text: symbols are the
+          ;;; Pairing.  The loopback listener never asks — a browser on the machine
+          ;;; itself has no network path to attack.  The LAN listener asks once, for
+          ;;; the code printed beside the address, and remembers who answered.
+
+          (define (session-token)
+          "A token for one browser: long enough that guessing it across the network
+          is not a plan."
+          (let ((alphabet "abcdefghijklmnopqrstuvwxyz0123456789"))
+          (list->string
+          (map (lambda (ignored)
+           (string-ref alphabet (random (string-length alphabet))))
+          (iota 32)))))
+
+          (define (cookie-value request name)
+          "The value of NAME in the request's cookie, or #f.  Guile may hand the
+          header over as text or as an alist, so both are read."
+          (let ((header (assoc-ref (request-headers request) 'cookie)))
+          (cond ((not header) #f)
+          ((string? header)
+          (find (lambda (part)
+                  (string-prefix? (string-append name "=") part))
+                (map string-trim-both (string-split header #\;))))
+          ((pair? header) (assoc-ref header (string->symbol name)))
+          (else #f))))
+
+          (define (session-cookie request)
+          "The session token this request carries, or #f."
+          (let ((raw (cookie-value request "gradus-session")))
+          (and raw
+          (let ((at (string-index raw #\=)))
+          (if at (substring raw (+ at 1)) raw)))))
+
+          (define (authorized? state request)
+          (let ((token (session-cookie request)))
+          (and token (member token (server-state-sessions state)))))
+
+          (define (api-pair state body)
+          "The exchange itself: the right code earns a token, the wrong one is
+          refused with the same 401 an unpaired request gets."
+          (let ((code (sexp-text (read-xml body) 'code)))
+          (if (and code (string=? code (server-state-code state)))
+          (let ((token (session-token)))
+          (vector-set! state %state-sessions
+                      (cons token (server-state-sessions state)))
+          (values (build-response
+                  #:code 200
+                  #:headers
+                  `((content-type . (application/xml (charset . "utf-8")))
+                    (set-cookie . ,(format #f "gradus-session=~a; Path=/; HttpOnly"
+                                           token))))
+                 (sxml->string '(status (@ (ok "yes"))))))
+          (error-body 401 "wrong pairing code"))))
+
+          (define (handle-lan state root request body)
+          "The LAN listener's handler.  /api/pair is open — it is how you get in —
+          and everything else needs the cookie that exchange produced."
+          (if (string=? (uri-path (request-uri request)) "/api/pair")
+          (api-pair state body)
+          (if (authorized? state request)
+          (handle-request state root request body)
+          (error-body 401 "the pairing code is required"))))
+
+          ;;; XML out.  Every value that reaches the wire is text: symbols are the
 ;;; answer file's vocabulary and are written as the words they read as.
 
 (define (text-of value)
@@ -420,18 +491,69 @@ reaches the parser, then route; nothing else."
      ((eq? method 'GET) (serve-static root path))
      (else (error-body 405 "method not allowed")))))
 
-;;; The listener.  Loopback only, for now: the operator at the machine has
-;;; no network path to attack, and the LAN arrives with TLS.
+(define (respond handler state root request body)
+  "HANDLER answers in text; (web server) writes bytevectors and wants a
+length it can put in the headers.  Both listeners go through here, so the
+loopback and the LAN cannot drift apart on what the wire carries."
+  (let-values (((response payload)
+                (handler state root request body)))
+    (if (not payload)
+        (values response #f)
+        (let* ((bytes (string->utf8 payload))
+               (length (bytevector-length bytes)))
+          (values (build-response
+                   #:code (response-code response)
+                   #:version (response-version response)
+                   #:headers (append (response-headers response)
+                                     `((content-length . ,length))))
+                  bytes)))))
 
-(define* (run-web #:key (address "127.0.0.1") (port 8443)
+;;; The listener.  Loopback is the local install: nothing leaves the box, so
+;;; it is plain HTTP and asks nothing.  The LAN listener arrives with TLS and
+;;; the pairing code, and it is optional — if it cannot start, the loopback
+;;; one keeps serving, because an unavailable transport must not take the
+;;; installer down with it.
+
+(define* (run-web #:key (address "127.0.0.1") (port 8080)
+                  (lan? #f) (lan-address "0.0.0.0") (lan-port 8443)
                   (web-root "gradus/web"))
-  "Serve WEB-ROOT and the API on ADDRESS:PORT.  Returns only if the server
-stops; the pairing code is printed for the LAN listener that TLS will add."
+  "Serve WEB-ROOT and the API on the loopback ADDRESS:PORT, and when LAN? is
+set, a second listener for the rest of the network over TLS.  Returns only
+if the server stops.  The printed code is the one /api/pair accepts: it
+comes from the state, because a code that differs from the one the API
+checks proves nothing."
   (let ((state (make-server-state)))
     (format #t "Web UI:  http://~a:~a/~%" address port)
-    (format #t "pairing code: ~a~%" (pairing-code))
+    (format #t "pairing code: ~a~%" (server-state-code state))
     (force-output)
+    (when lan?
+      (start-lan! state web-root lan-address lan-port))
     (run-server (lambda (request body)
-                  (handle-request state web-root request body))
-                #:bind address
-                #:port port)))
+                  (respond handle-request state web-root request body))
+                'http
+                (list #:host address #:port port))))
+
+(define (start-lan! state web-root address port)
+  "The LAN listener on its own thread, so a failure here leaves the loopback
+one serving.  Loaded on demand: gnutls and certtool are the LAN listener's
+alone, and the modes that never listen on a LAN never load them."
+  (call-with-new-thread
+   (lambda ()
+     (catch #t
+       (lambda ()
+         (let ((tls (resolve-module '(gradus tls))))
+           (format #t "Web UI (LAN): https://~a:~a/~%"
+                   (if (member address '("0.0.0.0" "::"))
+                       (gethostname)
+                       address)
+                   port)
+           (force-output)
+           ((module-ref tls 'run-tls-server)
+            (lambda (request body)
+              (respond handle-lan state web-root request body))
+            #:host address #:port port)))
+       (lambda (key . args)
+         (format (current-error-port)
+                 "the LAN listener is off (~a); the loopback one still serves~%"
+                 (and (pair? args) (car args)))
+         (force-output (current-error-port)))))))

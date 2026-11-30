@@ -143,7 +143,11 @@ would install for real."
             (catch #t
               (lambda ()
                 ((module-ref (resolve-module '(gradus server)) 'run-web)
-                 #:web-root root)
+                 #:web-root root
+                 ;; A person is installing, and the LAN listener is the half
+                 ;; another machine drives; if it cannot start, run-web says
+                 ;; so and the loopback one keeps serving.
+                 #:lan? #t)
                 0)
               (lambda (key . args)
                 (log-line "the web front end could not start (~a); using the console"

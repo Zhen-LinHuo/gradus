@@ -15,21 +15,39 @@
 (define runner (test-runner-simple))
 (test-runner-current runner)
 
-(define (request method path)
+(define (request method path headers)
   ;; Built the way a client builds one: read-request parses a real request
   ;; line, which keeps this test honest about the routing.
   (read-request
    (open-input-string
-    (format #f "~a ~a HTTP/1.1\r\nHost: localhost\r\n\r\n" method path))))
+    (format #f "~a ~a HTTP/1.1\r\nHost: localhost\r\n~a\r\n"
+            method path (or headers "")))))
+
+(define (respond handler state method path headers body)
+  "One request through HANDLER, returning (code payload headers)."
+  (let-values (((response payload)
+                (handler state "gradus/web"
+                         (request method path headers)
+                         body)))
+    (list (response-code response) payload (response-headers response))))
 
 (define (call state method path . body)
-  "Run one request and return (code . payload).  The payload is the XML, or
-the file's text for a static path."
-  (let-values (((response payload)
-                (handle-request state "gradus/web"
-                                 (request method path)
-                                 (and (pair? body) (car body)))))
-    (cons (response-code response) payload)))
+  "Run one request through the loopback handler: (code . payload)."
+  (let ((out (respond handle-request state method path ""
+                      (and (pair? body) (car body)))))
+    (cons (car out) (cadr out))))
+
+(define (lan state method path headers . body)
+  "Run one request through the LAN handler: (code . payload)."
+  (let ((out (respond handle-lan state method path headers
+                      (and (pair? body) (car body)))))
+    (cons (car out) (cadr out))))
+
+(define (lan-full state method path headers . body)
+  "The same, keeping the response headers: the pairing exchange answers with
+a cookie, and the test has to read it back."
+  (respond handle-lan state method path headers
+           (and (pair? body) (car body))))
 
 (define (values-body values)
   (string-append "<values>"
@@ -193,5 +211,57 @@ the file's text for a static path."
     (test-assert "the last step is listed"
       (contains? (cdr page)
                  (format #f "index=\"~a\"" (- (length %wizard-steps) 1))))))
+
+;;; Authentication.  webui.md: the loopback listener asks nothing, because a
+;;; browser on the machine itself has no network path to attack; the LAN
+;;; listener asks for the pairing code printed beside the address and
+;;; remembers the answer as a cookie.
+
+(define (cookie-token header)
+  "The token inside a Set-Cookie header."
+  (let* ((at (string-index header #\=))
+         (rest (substring header (+ at 1)))
+         (end (or (string-index rest #\;) (string-length rest))))
+    (substring rest 0 end)))
+
+(let ((state (make-server-state #:code "K7M2QDXZ")))
+  (test-equal "the LAN refuses a request carrying no cookie" 401
+    (car (lan state 'GET "/api/wizard" ""))))
+
+(let ((state (make-server-state #:code "K7M2QDXZ")))
+  (test-equal "the pairing endpoint itself is open" 200
+    (car (lan state 'POST "/api/pair" ""
+              "<pair><code>K7M2QDXZ</code></pair>"))))
+
+(let ((state (make-server-state #:code "K7M2QDXZ")))
+  (test-equal "a wrong pairing code is refused with the same 401" 401
+    (car (lan state 'POST "/api/pair" ""
+              "<pair><code>NOPE1234</code></pair>"))))
+
+(let* ((state (make-server-state #:code "K7M2QDXZ"))
+       (exchange (lan-full state 'POST "/api/pair" ""
+                           "<pair><code>K7M2QDXZ</code></pair>"))
+       (cookie (and (= 200 (car exchange))
+                    (assoc-ref (caddr exchange) 'set-cookie)))
+       (token (and cookie (cookie-token cookie)))
+       (admitted (and token
+                      (lan state 'GET "/api/wizard"
+                           (format #f "Cookie: gradus-session=~a\r\n" token)))))
+  (test-assert "the exchange answers with a cookie"
+    (and cookie (string-contains cookie "gradus-session=")))
+  (test-assert "and its token is not empty"
+    (and token (> (string-length token) 8)))
+  (test-equal "a request carrying that token is admitted" 200
+    (and admitted (car admitted))))
+
+(let ((state (make-server-state #:code "K7M2QDXZ")))
+  (test-equal "a plausible but ungranted token is still refused" 401
+    (car (lan state 'GET "/api/wizard"
+              "Cookie: gradus-session=forgedtoken1234567890\r\n"))))
+
+;;; The loopback handler never asks: no cookie, no code, and it still serves.
+(let ((state (make-server-state #:code "K7M2QDXZ")))
+  (test-equal "the loopback handler needs no cookie" 200
+    (car (call state 'GET "/api/wizard"))))
 
 (exit (if (zero? (test-runner-fail-count runner)) 0 1))

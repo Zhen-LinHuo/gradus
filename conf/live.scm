@@ -41,6 +41,7 @@ echo gradus-login-on-$CONS >/dev/console
 D=/tmp/gradus-src-$(echo $CONS | tr -c a-zA-Z0-9 _)
 mkdir -p $D && tar xzf /etc/gradus-src.tar.gz -C $D
 cd $D
+export GRADUS_WEB_ROOT=$D/gradus/web
 A=
 mkdir -p /repo
 if mount -t 9p -o trans=virtio,ro repo /repo >/tmp/gradus-9p.out 2>&1 && test -f /repo/answers.scm; then
@@ -56,7 +57,10 @@ if test -n \"$A\" && test \"$CONS\" = /dev/ttyS0; then
   guile -L . -s gradus/script.scm --answers $A --root /mnt/target
 else
   test -n \"$A\" && echo gradus-answers-ignored-not-serial >/dev/console
-  guile -L . -s gradus/script.scm --tui
+
+  # No other option: the interactive mode tries the web front end first and
+  # falls back to the console on its own (webui.md, Which front end).
+  guile -L . -s gradus/script.scm
 fi
 echo gradus-installer-exit-$? >/dev/console
 sleep 15
@@ -81,6 +85,7 @@ sleep 15
   (packages (append (map specification->package
                          '("parted" "cryptsetup" "dosfstools" "e2fsprogs"
                            "util-linux" "tmux" "guile" "guile-ncurses"
+                           "gnutls"
                            "btrfs-progs" "xfsprogs" "nano"))
                     %base-packages))
   (services
