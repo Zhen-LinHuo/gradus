@@ -556,10 +556,27 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="主题">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#_3" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        署名
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
         <li class="md-nav__item">
-  <a href="#_3" class="md-nav__link">
+  <a href="#_4" class="md-nav__link">
     <span class="md-ellipsis">
       
         浏览器做得更好的地方
@@ -581,7 +598,7 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#_4" class="md-nav__link">
+  <a href="#_5" class="md-nav__link">
     <span class="md-ellipsis">
       
         可达性
@@ -592,7 +609,7 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#_5" class="md-nav__link">
+  <a href="#_6" class="md-nav__link">
     <span class="md-ellipsis">
       
         非目标
@@ -656,10 +673,27 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="主题">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#_3" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        署名
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
         <li class="md-nav__item">
-  <a href="#_3" class="md-nav__link">
+  <a href="#_4" class="md-nav__link">
     <span class="md-ellipsis">
       
         浏览器做得更好的地方
@@ -681,7 +715,7 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#_4" class="md-nav__link">
+  <a href="#_5" class="md-nav__link">
     <span class="md-ellipsis">
       
         可达性
@@ -692,7 +726,7 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#_5" class="md-nav__link">
+  <a href="#_6" class="md-nav__link">
     <span class="md-ellipsis">
       
         非目标
@@ -741,10 +775,25 @@
 暗色在 <code>[data-theme="dark"]</code>。框架只读取自定义属性，因此换风格 = 换一张样式表。
 暗色模式跟随 <code>prefers-color-scheme</code>，并通过 <code>data-theme</code> 提供手动覆盖。</p>
 <p>当前提供的令牌文件：<strong>apple</strong>、<strong>expo</strong>、<strong>dell-1996</strong>、<strong>opencode</strong>。
-其他在册风格随时可以按同样方式生成。</p>
+外壳默认加载 <strong>opencode</strong> —— 这块屏幕大多由标识符而非散文构成，因此它的等宽
+只用在值上、正文仍保持无衬线 —— 其余三套在切换器上一键可达。其他在册风格
+随时可以按同样方式生成。</p>
 <p>离线规则：不使用网络字体。每个令牌文件都指明系统/内置字体栈；其身份依赖授权字体
 （Sohne、Aeonik Pro）的风格按各自的替换表回退。</p>
-<h2 id="_3">浏览器做得更好的地方<a class="headerlink" href="#_3" title="Permanent link">&para;</a></h2>
+<h3 id="_3">署名<a class="headerlink" href="#_3" title="Permanent link">&para;</a></h3>
+<p>风格词汇——存在哪些风格、它们叫什么——沿用 <code>VoltAgent/awesome-design-md</code>
+（MIT）中的 DESIGN.md 合集，apple、expo、dell-1996、opencode 均列于其中；
+DESIGN.md 格式本身是 Google 的规范（<code>google-labs-code/design.md</code>，
+Apache-2.0）。两者都与本仓库的 AGPL-3.0-or-later 兼容。</p>
+<p>令牌文件是为本项目撰写的：没有从那些文档中复制任何调色板、组件样式或规则。
+这些名字描述的是它们所模仿的观感，不暗示与背后公司存在任何关联；也不打包
+任何字体——每个字体栈都指明系统字体加回退。</p>
+<p>从外部引入一种风格时适用两条规则。其许可必须是 MIT、Apache-2.0 或 CC-BY；
+任何非商业或禁止演绎的许可（CC-BY-NC、CC-BY-ND、SSPL）一律拒绝，因为
+AGPL-3.0 承载不了它们。并且它的来源必须在此具名，使读者能分清哪些是我们的、
+哪些不是。提供给 Guix 上游的任何内容都不出自 <code>tokens/</code>：那些补丁是 GPL-3.0，
+且是为那棵树写的（见 <code>implementation.md</code>）。</p>
+<h2 id="_4">浏览器做得更好的地方<a class="headerlink" href="#_4" title="Permanent link">&para;</a></h2>
 <p><code>pages.md</code> 中的页面集合对两个前端是相同的。浏览器只是改变了其中两个页面的<em>手感</em>，
 而不是它们收集什么：</p>
 <ul>
@@ -815,12 +864,12 @@
 </table>
 <p>该 API 是状态机的传输层，而不是状态机的第二份实现：每一次变更都经过 TUI 所调用的
 同一套校验，而安装本身就是同一次 <code>guix system init</code>。</p>
-<h2 id="_4">可达性<a class="headerlink" href="#_4" title="Permanent link">&para;</a></h2>
+<h2 id="_5">可达性<a class="headerlink" href="#_5" title="Permanent link">&para;</a></h2>
 <p>服务器绑定到 live 环境的地址，使同一网络上的第二台机器能够驱动安装——
 控制台 TUI 通过串口服务的无头场景，改由 HTTP 提供。地址与自签名证书的指纹
 打印在被安装机器的控制台上，因为一张无人能核验的证书，等于邀请别人把 root
 口令敲进错误的页面。</p>
-<h2 id="_5">非目标<a class="headerlink" href="#_5" title="Permanent link">&para;</a></h2>
+<h2 id="_6">非目标<a class="headerlink" href="#_6" title="Permanent link">&para;</a></h2>
 <ul>
 <li>不引入构建工具、框架运行时或远程注册表资源。</li>
 <li>浏览器端除当前步骤索引外不持有状态——刷新后从核心恢复。</li>

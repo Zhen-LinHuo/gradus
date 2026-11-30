@@ -556,6 +556,23 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="Theming">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#credit" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Credit
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
         <li class="md-nav__item">
@@ -656,6 +673,23 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="Theming">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#credit" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Credit
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
         <li class="md-nav__item">
@@ -745,11 +779,29 @@ state, a vendored <code>preact/htm</code> file can be added without a build step
 style = swapping one stylesheet. Dark mode follows <code>prefers-color-scheme</code>
 with a manual override on <code>data-theme</code>.</p>
 <p>The token files provided are <strong>apple</strong>, <strong>expo</strong>, <strong>dell-1996</strong> and
-<strong>opencode</strong>. Other enlisted styles can be generated the same way at any
-time.</p>
+<strong>opencode</strong>. The shell loads <strong>opencode</strong> by default — the screen is mostly
+identifiers rather than prose, so its mono is reserved for values while the
+body keeps a sans face — and the other three stay one click away on the
+switcher. Other enlisted styles can be generated the same way at any time.</p>
 <p>Offline rule: no webfonts. Each token file names a system/bundled stack;
 styles whose identity needs a licensed face (Sohne, Aeonik Pro) fall back
 per their substitution table.</p>
+<h3 id="credit">Credit<a class="headerlink" href="#credit" title="Permanent link">&para;</a></h3>
+<p>The vocabulary — which styles exist, and what they are called — follows the
+DESIGN.md collection at <code>VoltAgent/awesome-design-md</code> (MIT), where apple,
+expo, dell-1996 and opencode are listed; the DESIGN.md format itself is
+Google's specification (<code>google-labs-code/design.md</code>, Apache-2.0). Both
+licences are compatible with this repository's AGPL-3.0-or-later.</p>
+<p>The token files are written for this project: no palette, component style or
+rule is copied from those documents. The names describe the look they imitate
+and imply no affiliation with the companies behind them, and no font is
+bundled — every stack names a system face with fallbacks.</p>
+<p>Two rules apply when a style is imported from outside. Its licence must be
+MIT, Apache-2.0 or CC-BY; anything Non-Commercial or Non-Derivative
+(CC-BY-NC, CC-BY-ND, SSPL) is refused, because AGPL-3.0 cannot carry it. And
+its source is named here, so a reader can tell what is ours and what is not.
+Nothing offered upstream to Guix comes out of <code>tokens/</code>: those patches are
+GPL-3.0 and are written for that tree (<code>implementation.md</code>).</p>
 <h2 id="what-the-browser-does-better">What the browser does better<a class="headerlink" href="#what-the-browser-does-better" title="Permanent link">&para;</a></h2>
 <p>The page set in <code>pages.md</code> is the same for both front ends. The browser
 changes how two of its pages <em>feel</em>, not what they collect:</p>
