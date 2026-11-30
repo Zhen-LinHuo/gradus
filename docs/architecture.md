@@ -3,9 +3,10 @@
 Gradus is one installer with many frontends. The core — the answer schema, the
 wizard state machine, the storage operations and the install pipeline — knows
 nothing about terminals, browsers or screens. A frontend renders the core's data
-and feeds it input. The console TUI (`gradus/script.scm --tui`) is the first
-frontend; a web frontend is planned and must reuse the same core without
-changes to it.
+and feeds it input. The console TUI (`gradus/script.scm --tui`) and the web
+front end (`gradus/server.scm` over `gradus/web/`) are both frontends: the
+former speaks a terminal, the latter speaks XML over the wizard state
+machine, and neither may change the core to do it.
 
 Contract version: **1**. Product version: **0.3.0**.
 

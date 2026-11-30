@@ -95,6 +95,48 @@ AGPL-3.0 承载不了它们。并且它的来源必须在此具名，使读者�
 该 API 是状态机的传输层，而不是状态机的第二份实现：每一次变更都经过 TUI 所调用的
 同一套校验，而安装本身就是同一次 `guix system init`。
 
+### 消息形状
+
+每个响应一个元素。属性说明"这是什么"，子元素说明"它说什么"。
+
+```xml
+<!-- GET /api/wizard -->
+<wizard step="locale" index="1" language="1" can-back="yes" can-next="yes">
+  <title>Localisation</title>
+  <intro></intro>
+  <steps>
+    <step name="language" index="0" title="Interface language" current="no"/>
+    <step name="locale" index="1" title="Localisation" current="yes"/>
+    <!-- 每步一个，按向导顺序 -->
+  </steps>
+  <fields>
+    <field label="Keyboard layout" kind="menu" value="us">
+      <option>us</option>
+      <option>gb</option>
+      <!-- 完整列表，绝不只给样例 -->
+    </field>
+    <field label="NTP servers" kind="text" value="0.pool.ntp.org"></field>
+  </fields>
+</wizard>
+```
+
+| 消息 | 形状 |
+|:--|:--|
+| `POST /api/wizard/values` | `<values><value>…</value></values>`——每个字段一个，按字段顺序 |
+| `POST /api/wizard/jump` | `<jump><index>3</index></jump>` |
+| `POST /api/pair` | `<pair><code>…</code></pair>` |
+| 无需多言的成功 | `<status ok="yes"/>` |
+| 任何拒绝 | `<error code="400"><message>…</message><detail>…</detail></error>` |
+| `GET /api/review` | `<review prepared="no">…<summary><row><key>…</key><value>…</value></row>…</summary></review>` |
+| `GET /api/progress` | `<progress stage="idle"><log>…</log></progress>` |
+
+`kind` 只能是 `menu`、`text`、`password`、`check`、`action` 之一。值按字段顺序
+传递，因为那正是 `page-fields` 产出它们的顺序、也是 `page-apply` 接收它们的顺序
+—— 与控制台读取的顺序相同。
+
+声明了实体（`<!DOCTYPE`）的请求体会在解析器看到之前被拒绝：Guile 的解析器会解析
+外部实体，而一个请求绝不应该指定本机上的文件。
+
 ## 可达性
 
 服务器绑定到 live 环境的地址，使同一网络上的第二台机器能够驱动安装——
@@ -115,6 +157,43 @@ Web 前端是一条路径，不是唯一路径，且绝不可假设控制台存�
 
 交互路径无法建立其信任锚时，答案是走无人值守路径，而不是放松检查。
 控制台从不被假设；唯一被假设的是：谁要交互式驱动，谁就得拿出会话建立时所用的凭据。
+
+## 鉴权
+
+loopback 监听器什么都不问。本机上的浏览器没有可被攻击的网络路径，而本地安装正是
+这种情形。
+
+LAN 监听器要求证明操作者能读到这台机器的输出。证明就是**配对码**，与其他输出印在
+同一处：
+
+```text
+Web UI:              https://192.168.1.5:8443/
+pairing code:        K7M2QDXZ
+certificate SHA-256: a65fdc99d251d045ee97a079261080f675e67ce9e85456bd84c256ffde52fde1
+```
+
+配对码在服务器启动时生成，在 `POST /api/pair` 处一次性换取会话 cookie，此后每个
+LAN 请求都必须携带它；没有它，API 回 `401`，什么都不渲染。
+
+它精确买到的是：网络上的其他人无法驱动这次安装。它买不到的是：它不能证明这台机器
+是它自称的那台——那是指纹的职责，而两者都来自只有身处这台机器的人才能读到的输出。
+两者互不替代。
+
+## TLS
+
+LAN 监听器是 HTTPS，因为配对码以及随后的口令本会沿同一条明文线路传输。
+
+- 服务器启动时由 `certtool` 生成自签名证书与私钥，放在一个全新的临时目录里，
+  控制台打印证书的 SHA-256。操作者拿它与浏览器拒绝信任的那个比对——同一种形状，
+  肉眼可比。
+- loopback 监听器保持纯 HTTP。没有任何东西离开本机，而本地安装不该为一条不可能
+  被监听的连接弹出证书警告。
+- 两个监听器在同一进程中并行。若 LAN 那个起不来——没有 gnutls、没有 certtool、
+  端口被占——它会说明原因，而 loopback 继续服务：一种传输不可用，不许把安装器
+  一起拖下水。
+
+`gradus/tls.scm` 是唯一触碰 gnutls 的模块，且按需加载，因此那些从不在 LAN 上
+监听的模式永远不需要它。
 
 ## 用哪个前端
 

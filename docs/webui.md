@@ -116,6 +116,50 @@ The API is a transport for the state machine, not a second implementation of
 it: every mutation goes through the same validation the TUI calls, and the
 installation itself is the same `guix system init`.
 
+### Message shapes
+
+One element per response. Attributes carry what a page is; children carry
+what it says.
+
+```xml
+<!-- GET /api/wizard -->
+<wizard step="locale" index="1" language="1" can-back="yes" can-next="yes">
+  <title>Localisation</title>
+  <intro></intro>
+  <steps>
+    <step name="language" index="0" title="Interface language" current="no"/>
+    <step name="locale" index="1" title="Localisation" current="yes"/>
+    <!-- one per step, in wizard order -->
+  </steps>
+  <fields>
+    <field label="Keyboard layout" kind="menu" value="us">
+      <option>us</option>
+      <option>gb</option>
+      <!-- the whole list, never a sample -->
+    </field>
+    <field label="NTP servers" kind="text" value="0.pool.ntp.org"></field>
+  </fields>
+</wizard>
+```
+
+| Message | Shape |
+|:--|:--|
+| `POST /api/wizard/values` | `<values><value>…</value></values>` — one per field, in field order |
+| `POST /api/wizard/jump` | `<jump><index>3</index></jump>` |
+| `POST /api/pair` | `<pair><code>…</code></pair>` |
+| a success with nothing more to say | `<status ok="yes"/>` |
+| any refusal | `<error code="400"><message>…</message><detail>…</detail></error>` |
+| `GET /api/review` | `<review prepared="no">…<summary><row><key>…</key><value>…</value></row>…</summary></review>` |
+| `GET /api/progress` | `<progress stage="idle"><log>…</log></progress>` |
+
+`kind` is one of `menu`, `text`, `password`, `check`, `action`. Values travel
+in field order because that is the order `page-fields` produced them in and
+the order `page-apply` takes them in — the same order the console reads.
+
+A body that declares an entity (`<!DOCTYPE`) is refused before the parser
+sees it: Guile's parser resolves external entities, and a request must never
+name a file on this machine.
+
 ## Reach
 
 The server binds to the live environment's address so a second machine on
@@ -144,6 +188,50 @@ Where the interactive path cannot establish its anchor, the answer is the
 unattended path, not a weaker check. A console is never assumed: the only
 thing assumed is that whoever drives interactively can produce the proof the
 session was set up with.
+
+## Authentication
+
+The loopback listener asks for nothing. A browser on the machine itself has
+no network path to attack, and that is the case the local install lives in.
+
+The LAN listener asks for proof that the operator can read this machine's
+output. The proof is the **pairing code**, printed where the other output is
+printed:
+
+```text
+Web UI:              https://192.168.1.5:8443/
+pairing code:        K7M2QDXZ
+certificate SHA-256: a65fdc99d251d045ee97a079261080f675e67ce9e85456bd84c256ffde52fde1
+```
+
+The code is made when the servers start, exchanged once for a session cookie
+at `POST /api/pair`, and required on every other LAN request; without it the
+API answers `401` and renders nothing.
+
+What that buys, precisely: someone else on the network cannot drive the
+installation. What it does not buy: it does not prove this machine is the one
+it claims to be — that is the fingerprint's job, and both come from output
+only an operator at this machine can read. Neither replaces the other.
+
+## TLS
+
+The LAN listener is HTTPS, because the pairing code and then the passwords
+would otherwise travel down the same clear wire.
+
+- `certtool` makes a self-signed certificate and key when the servers start,
+  in a fresh temporary directory, and the console prints the certificate's
+  SHA-256. The operator holds it against the one the browser refuses to
+  trust — the same shape, comparable by eye.
+- The loopback listener stays plain HTTP. Nothing leaves the box, and a local
+  install should not open with a certificate warning for a connection that
+  cannot be intercepted.
+- The two listeners run side by side in one process. If the LAN one cannot
+  start — gnutls or certtool missing, the port taken — it says so and the
+  loopback one keeps serving: an unavailable transport must not take the
+  installer down with it.
+
+`gradus/tls.scm` is the only module that touches gnutls, and it is loaded on
+demand, so the modes that never listen on a LAN never need it.
 
 ## Which front end
 
