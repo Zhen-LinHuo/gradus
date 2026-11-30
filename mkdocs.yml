@@ -60,13 +60,15 @@ plugins:
           default: true
           name: English
           build: true
-          # The default language is built at the site root, but the published
-          # root is a doorway onto /en/ so that both languages have the same
-          # address structure. This is the link the switcher and hreflang use.
-          link: /en/
+          # The published root is a doorway onto /en/ so that both languages
+          # have the same address structure. mike prefixes language links
+          # with the version directory, where no /en/ exists — so the switcher
+          # is given the address it must reach rather than one it composes.
+          fixed_link: /gradus/en/
         - locale: zh
           name: 中文
           build: true
+          fixed_link: /gradus/zh/
           nav_translations:
             Home: 首页
             Architecture: 架构
