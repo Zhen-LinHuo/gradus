@@ -891,9 +891,10 @@
 <p>Gradus is one installer with many frontends. The core — the answer schema, the
 wizard state machine, the storage operations and the install pipeline — knows
 nothing about terminals, browsers or screens. A frontend renders the core's data
-and feeds it input. The console TUI (<code>gradus/script.scm --tui</code>) is the first
-frontend; a web frontend is planned and must reuse the same core without
-changes to it.</p>
+and feeds it input. The console TUI (<code>gradus/script.scm --tui</code>) and the web
+front end (<code>gradus/server.scm</code> over <code>gradus/web/</code>) are both frontends: the
+former speaks a terminal, the latter speaks XML over the wizard state
+machine, and neither may change the core to do it.</p>
 <p>Contract version: <strong>1</strong>. Product version: <strong>0.3.0</strong>.</p>
 <h2 id="design-pattern">Design pattern<a class="headerlink" href="#design-pattern" title="Permanent link">&para;</a></h2>
 <p>The pattern is <strong>model–view–controller over a finite state machine</strong>.</p>
@@ -1103,7 +1104,7 @@ category and a message:</p>
 </tbody>
 </table>
 <p>Frontends render conditions in their own idiom — the TUI below the form that
-caused them, a web frontend as structured JSON. Categories are not exit
+caused them, a web frontend as an XML <code>&lt;error&gt;</code> element. Categories are not exit
 codes: the mapping onto <code>docs/contract.md</code> §7 follows the contract, not the
 category. <code>decision</code> exits 2; an <code>environment</code> refusal before anything is
 written to the target exits 3, one encountered during installation exits 4;

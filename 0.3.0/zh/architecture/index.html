@@ -890,7 +890,8 @@
 <h1 id="_1">架构<a class="headerlink" href="#_1" title="Permanent link">&para;</a></h1>
 <p>Gradus 是一个安装器，多个前端。核心 —— 答案 schema、向导状态机、存储操作与安装管线 ——
 对终端、浏览器或屏幕一无所知。前端渲染核心的数据并向它馈入输入。
-控制台 TUI（<code>gradus/script.scm --tui</code>）是第一个前端；Web 前端已在规划中，必须复用同一个核心而不改动它。</p>
+控制台 TUI（<code>gradus/script.scm --tui</code>）与 Web 前端（<code>gradus/server.scm</code> 加 <code>gradus/web/</code>）
+都是前端：前者说终端，后者以 XML 说在向导状态机之上，任何一方都不许为此改动核心。</p>
 <p>契约版本：<strong>1</strong>。产品版本：<strong>0.3.0</strong>。</p>
 <h2 id="_2">设计模式<a class="headerlink" href="#_2" title="Permanent link">&para;</a></h2>
 <p>这个模式是<strong>建立在有限状态机之上的模型–视图–控制器（MVC + FSM）</strong>。</p>
@@ -898,7 +899,7 @@
 <li><strong>模型（Model）</strong> —— 核心的数据：答案 schema、选择模型、文件系统能力表，
   以及把它们变成一份声明的纯函数。纯记录、无 UI 导入，对每个前端只有一个真相。</li>
 <li><strong>视图（View）</strong> —— 前端。它们渲染模型并回报输入；从不计算模型。
-  ncurses TUI、规划中的 Web 前端、以及 <code>--config</code>/<code>--answers</code> 命令行是同一个模型的三个视图。</li>
+  ncurses TUI、Web 前端、以及 <code>--config</code>/<code>--answers</code> 命令行是同一个模型的三个视图。</li>
 <li><strong>控制器（Controller）</strong> —— 状态机。<code>wizard.scm</code> 决定哪个页面接续哪个、以及"返回"能走多远；
   <code>review.scm</code> 决定一份声明何时适合安装。它们接收视图的输入、推动模型，
   并交给视图一个待绘制的新状态。</li>
@@ -987,7 +988,7 @@ Web 前端把它渲染成 HTML。当一个页面需要新控件时，先在这�
 </table>
 <h3 id="5">5. 典型条件<a class="headerlink" href="#5" title="Permanent link">&para;</a></h3>
 <p>校验失败会引发一个带消息的条件。核心不打印到 stdout；前端展示消息。
-CLI 以非零退出码退出。TUI 会显示一条可读的错误。Web 前端返回一个 JSON 错误对象。
+CLI 以非零退出码退出。TUI 会显示一条可读的错误。Web 前端返回一个 XML <code>&lt;error&gt;</code> 元素。
 同一个条件类型在三处是一样的。</p>
 <h2 id="_5">规格所在之处<a class="headerlink" href="#_5" title="Permanent link">&para;</a></h2>
 <p>规格由 <code>docs/</code> 中的文档承担：<code>contract.md</code>（答案 schema 与 CLI）、<code>pages.md</code>（每个页面收集什么）、

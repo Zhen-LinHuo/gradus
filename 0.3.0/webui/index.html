@@ -576,6 +576,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#layout" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Layout
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#what-the-browser-does-better" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -595,6 +606,23 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="API">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#message-shapes" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Message shapes
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
         <li class="md-nav__item">
@@ -602,6 +630,61 @@
     <span class="md-ellipsis">
       
         Reach
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#two-kinds-of-machine" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Two kinds of machine
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#authentication" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Authentication
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#tls" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        TLS
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#live-medium" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Live medium
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#which-front-end" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Which front end
       
     </span>
   </a>
@@ -693,6 +776,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#layout" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Layout
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#what-the-browser-does-better" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -712,6 +806,23 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="API">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#message-shapes" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Message shapes
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
         <li class="md-nav__item">
@@ -719,6 +830,61 @@
     <span class="md-ellipsis">
       
         Reach
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#two-kinds-of-machine" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Two kinds of machine
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#authentication" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Authentication
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#tls" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        TLS
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#live-medium" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Live medium
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#which-front-end" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Which front end
       
     </span>
   </a>
@@ -761,7 +927,7 @@
 fields, submits answers, polls progress — and never owns installation state.</p>
 <h2 id="stack">Stack<a class="headerlink" href="#stack" title="Permanent link">&para;</a></h2>
 <p>Deliberately <strong>vanilla</strong>: static HTML + CSS + JS served directly by the
-Guile web server alongside the JSON API. No build chain, no npm, no CI node
+Guile web server alongside the XML API. No build chain, no npm, no CI node
 step — the assets run from the installer environment (live ISO, offline
 LAN). Interactivity is <code>fetch</code> + DOM; if a screen ever needs heavier
 state, a vendored <code>preact/htm</code> file can be added without a build step.</p>
@@ -802,6 +968,15 @@ MIT, Apache-2.0 or CC-BY; anything Non-Commercial or Non-Derivative
 its source is named here, so a reader can tell what is ours and what is not.
 Nothing offered upstream to Guix comes out of <code>tokens/</code>: those patches are
 GPL-3.0 and are written for that tree (<code>implementation.md</code>).</p>
+<h2 id="layout">Layout<a class="headerlink" href="#layout" title="Permanent link">&para;</a></h2>
+<p>The step list lives in a <strong>left sidebar</strong>, not spread across the top: a
+column scales to however many steps the wizard gains without ever needing a
+second row, and it keeps the whole path visible at once — the shape YaST
+and Agama use for the same reason. The style picker and the dark-mode
+switch are <strong>two controls at the bottom of the sidebar</strong> — one dropdown for
+the style, one three-state button for system/light/dark — clear of the step
+list and always visible while the path scrolls. The page's own content is
+centred in the space the sidebar leaves.</p>
 <h2 id="what-the-browser-does-better">What the browser does better<a class="headerlink" href="#what-the-browser-does-better" title="Permanent link">&para;</a></h2>
 <p>The page set in <code>pages.md</code> is the same for both front ends. The browser
 changes how two of its pages <em>feel</em>, not what they collect:</p>
@@ -824,10 +999,18 @@ changes how two of its pages <em>feel</em>, not what they collect:</p>
 TUI and <code>--answers</code> get the same capabilities without waiting for the
 browser.</p>
 <h2 id="api">API<a class="headerlink" href="#api" title="Permanent link">&para;</a></h2>
-<p>The core exposes a JSON API over the same state machine. The front end
+<p>The core exposes an XML API over the same state machine. The front end
 reads wizard state, posts field values, and polls progress; the core
 validates on every transition, so an invalid answer is rejected with the
 same typed condition the CLI reports.</p>
+<p>XML is the wire format because Guile itself cannot be the wire. The core's
+data is S-expressions, and a browser has no reader for them. XML is the
+closest thing an S-expression has to a portable form — both are trees of
+named nodes with no fixed arity — so <code>sxml-&gt;xml</code> and <code>xml-&gt;sxml</code> carry the
+same structure across with nothing invented for the journey: no key
+renaming, no distinction to draw between a list and an object. What the
+browser posts back is the values in field order, which is exactly what
+<code>page-apply</code> takes.</p>
 <table>
 <thead>
 <tr>
@@ -851,6 +1034,11 @@ same typed condition the CLI reports.</p>
 <td style="text-align: left;">POST</td>
 <td style="text-align: left;"><code>/api/wizard/back</code></td>
 <td style="text-align: left;">Return one step</td>
+</tr>
+<tr>
+<td style="text-align: left;">POST</td>
+<td style="text-align: left;"><code>/api/wizard/jump</code></td>
+<td style="text-align: left;">Move to a step by index; refuses if a page in between must be answered first</td>
 </tr>
 <tr>
 <td style="text-align: left;">POST</td>
@@ -882,6 +1070,72 @@ same typed condition the CLI reports.</p>
 <p>The API is a transport for the state machine, not a second implementation of
 it: every mutation goes through the same validation the TUI calls, and the
 installation itself is the same <code>guix system init</code>.</p>
+<h3 id="message-shapes">Message shapes<a class="headerlink" href="#message-shapes" title="Permanent link">&para;</a></h3>
+<p>One element per response. Attributes carry what a page is; children carry
+what it says.</p>
+<div class="highlight"><pre><span></span><code><span class="cm">&lt;!-- GET /api/wizard --&gt;</span>
+<span class="nt">&lt;wizard</span><span class="w"> </span><span class="na">step=</span><span class="s">"locale"</span><span class="w"> </span><span class="na">index=</span><span class="s">"1"</span><span class="w"> </span><span class="na">language=</span><span class="s">"1"</span><span class="w"> </span><span class="na">can-back=</span><span class="s">"yes"</span><span class="w"> </span><span class="na">can-next=</span><span class="s">"yes"</span><span class="nt">&gt;</span>
+<span class="w">  </span><span class="nt">&lt;title&gt;</span>Localisation<span class="nt">&lt;/title&gt;</span>
+<span class="w">  </span><span class="nt">&lt;intro&gt;&lt;/intro&gt;</span>
+<span class="w">  </span><span class="nt">&lt;steps&gt;</span>
+<span class="w">    </span><span class="nt">&lt;step</span><span class="w"> </span><span class="na">name=</span><span class="s">"language"</span><span class="w"> </span><span class="na">index=</span><span class="s">"0"</span><span class="w"> </span><span class="na">title=</span><span class="s">"Interface language"</span><span class="w"> </span><span class="na">current=</span><span class="s">"no"</span><span class="nt">/&gt;</span>
+<span class="w">    </span><span class="nt">&lt;step</span><span class="w"> </span><span class="na">name=</span><span class="s">"locale"</span><span class="w"> </span><span class="na">index=</span><span class="s">"1"</span><span class="w"> </span><span class="na">title=</span><span class="s">"Localisation"</span><span class="w"> </span><span class="na">current=</span><span class="s">"yes"</span><span class="nt">/&gt;</span>
+<span class="w">    </span><span class="cm">&lt;!-- one per step, in wizard order --&gt;</span>
+<span class="w">  </span><span class="nt">&lt;/steps&gt;</span>
+<span class="w">  </span><span class="nt">&lt;fields&gt;</span>
+<span class="w">    </span><span class="nt">&lt;field</span><span class="w"> </span><span class="na">label=</span><span class="s">"Keyboard layout"</span><span class="w"> </span><span class="na">kind=</span><span class="s">"menu"</span><span class="w"> </span><span class="na">value=</span><span class="s">"us"</span><span class="nt">&gt;</span>
+<span class="w">      </span><span class="nt">&lt;option&gt;</span>us<span class="nt">&lt;/option&gt;</span>
+<span class="w">      </span><span class="nt">&lt;option&gt;</span>gb<span class="nt">&lt;/option&gt;</span>
+<span class="w">      </span><span class="cm">&lt;!-- the whole list, never a sample --&gt;</span>
+<span class="w">    </span><span class="nt">&lt;/field&gt;</span>
+<span class="w">    </span><span class="nt">&lt;field</span><span class="w"> </span><span class="na">label=</span><span class="s">"NTP servers"</span><span class="w"> </span><span class="na">kind=</span><span class="s">"text"</span><span class="w"> </span><span class="na">value=</span><span class="s">"0.pool.ntp.org"</span><span class="nt">&gt;&lt;/field&gt;</span>
+<span class="w">  </span><span class="nt">&lt;/fields&gt;</span>
+<span class="nt">&lt;/wizard&gt;</span>
+</code></pre></div>
+<table>
+<thead>
+<tr>
+<th style="text-align: left;">Message</th>
+<th style="text-align: left;">Shape</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;"><code>POST /api/wizard/values</code></td>
+<td style="text-align: left;"><code>&lt;values&gt;&lt;value&gt;…&lt;/value&gt;&lt;/values&gt;</code> — one per field, in field order</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>POST /api/wizard/jump</code></td>
+<td style="text-align: left;"><code>&lt;jump&gt;&lt;index&gt;3&lt;/index&gt;&lt;/jump&gt;</code></td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>POST /api/pair</code></td>
+<td style="text-align: left;"><code>&lt;pair&gt;&lt;code&gt;…&lt;/code&gt;&lt;/pair&gt;</code></td>
+</tr>
+<tr>
+<td style="text-align: left;">a success with nothing more to say</td>
+<td style="text-align: left;"><code>&lt;status ok="yes"/&gt;</code></td>
+</tr>
+<tr>
+<td style="text-align: left;">any refusal</td>
+<td style="text-align: left;"><code>&lt;error code="400"&gt;&lt;message&gt;…&lt;/message&gt;&lt;detail&gt;…&lt;/detail&gt;&lt;/error&gt;</code></td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>GET /api/review</code></td>
+<td style="text-align: left;"><code>&lt;review prepared="no"&gt;…&lt;summary&gt;&lt;row&gt;&lt;key&gt;…&lt;/key&gt;&lt;value&gt;…&lt;/value&gt;&lt;/row&gt;…&lt;/summary&gt;&lt;/review&gt;</code></td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>GET /api/progress</code></td>
+<td style="text-align: left;"><code>&lt;progress stage="idle"&gt;&lt;log&gt;…&lt;/log&gt;&lt;/progress&gt;</code></td>
+</tr>
+</tbody>
+</table>
+<p><code>kind</code> is one of <code>menu</code>, <code>text</code>, <code>password</code>, <code>check</code>, <code>action</code>. Values travel
+in field order because that is the order <code>page-fields</code> produced them in and
+the order <code>page-apply</code> takes them in — the same order the console reads.</p>
+<p>A body that declares an entity (<code>&lt;!DOCTYPE</code>) is refused before the parser
+sees it: Guile's parser resolves external entities, and a request must never
+name a file on this machine.</p>
 <h2 id="reach">Reach<a class="headerlink" href="#reach" title="Permanent link">&para;</a></h2>
 <p>The server binds to the live environment's address so a second machine on
 the same network can drive the installation — the headless case the console
@@ -889,6 +1143,86 @@ TUI serves over serial, served over HTTP instead. The address and the
 self-signed certificate's fingerprint are printed on the console of the
 machine being installed, because a certificate nobody can verify is an
 invitation to type a root password into the wrong page.</p>
+<h2 id="two-kinds-of-machine">Two kinds of machine<a class="headerlink" href="#two-kinds-of-machine" title="Permanent link">&para;</a></h2>
+<p>The web front end is one path, not the path, and it must not assume a
+console exists.</p>
+<ul>
+<li><strong>The machine has some output, and the operator is elsewhere.</strong> A screen,
+  a serial port, a service processor's console — something readable exists,
+  and the session's trust anchor is drawn from it. This is the only case the
+  web front end drives.</li>
+<li><strong>The machine has no output at all</strong> — a NAS or a soft router with no
+  video and no serial. The install is <strong>unattended</strong>: the answers are
+  prepared on another machine and carried by the medium or fetched at boot,
+  and nothing is driven from a browser. That is <code>--answers</code> in <code>contract.md</code>,
+  and it needs no pairing, no fingerprint and no console.</li>
+</ul>
+<p>Where the interactive path cannot establish its anchor, the answer is the
+unattended path, not a weaker check. A console is never assumed: the only
+thing assumed is that whoever drives interactively can produce the proof the
+session was set up with.</p>
+<h2 id="authentication">Authentication<a class="headerlink" href="#authentication" title="Permanent link">&para;</a></h2>
+<p>The loopback listener asks for nothing. A browser on the machine itself has
+no network path to attack, and that is the case the local install lives in.</p>
+<p>The LAN listener asks for proof that the operator can read this machine's
+output. The proof is the <strong>pairing code</strong>, printed where the other output is
+printed:</p>
+<div class="highlight"><pre><span></span><code>Web UI:              https://192.168.1.5:8443/
+pairing code:        K7M2QDXZ
+certificate SHA-256: a65fdc99d251d045ee97a079261080f675e67ce9e85456bd84c256ffde52fde1
+</code></pre></div>
+<p>The code is made when the servers start, exchanged once for a session cookie
+at <code>POST /api/pair</code>, and required on every other LAN request; without it the
+API answers <code>401</code> and renders nothing.</p>
+<p>What that buys, precisely: someone else on the network cannot drive the
+installation. What it does not buy: it does not prove this machine is the one
+it claims to be — that is the fingerprint's job, and both come from output
+only an operator at this machine can read. Neither replaces the other.</p>
+<h2 id="tls">TLS<a class="headerlink" href="#tls" title="Permanent link">&para;</a></h2>
+<p>The LAN listener is HTTPS, because the pairing code and then the passwords
+would otherwise travel down the same clear wire.</p>
+<ul>
+<li><code>certtool</code> makes a self-signed certificate and key when the servers start,
+  in a fresh temporary directory, and the console prints the certificate's
+  SHA-256. The operator holds it against the one the browser refuses to
+  trust — the same shape, comparable by eye.</li>
+<li>The loopback listener stays plain HTTP. Nothing leaves the box, and a local
+  install should not open with a certificate warning for a connection that
+  cannot be intercepted.</li>
+<li>The two listeners run side by side in one process. If the LAN one cannot
+  start — gnutls or certtool missing, the port taken — it says so and the
+  loopback one keeps serving: an unavailable transport must not take the
+  installer down with it.</li>
+</ul>
+<p><code>gradus/tls.scm</code> is the only module that touches gnutls, and it is loaded on
+demand, so the modes that never listen on a LAN never need it.</p>
+<h2 id="live-medium">Live medium<a class="headerlink" href="#live-medium" title="Permanent link">&para;</a></h2>
+<p>The web front end runs from the medium, so the medium carries it — and an
+offline LAN gets everything it needs from this image: no CDN, no npm, no
+registry.</p>
+<ul>
+<li><code>gradus/web/</code> — the shell, the four token files, <code>app.js</code>. The server
+  serves them from disk; nothing is fetched from anywhere else.</li>
+<li><code>GRADUS_WEB_ROOT</code> — where those files are, set for the live system so the
+  installer finds them without guessing. Outside a checkout and without the
+  variable, the interactive mode falls back to the console (see above),
+  because assets that are not there cannot be wished into place.</li>
+<li><code>gnutls</code> — the Scheme bindings and <code>certtool</code>, which makes the
+  certificate. Only the LAN listener needs it: the console front end and the
+  loopback one run without it, and when it is absent the installer says so
+  and keeps serving on the loopback address rather than refusing to start.</li>
+</ul>
+<h2 id="which-front-end">Which front end<a class="headerlink" href="#which-front-end" title="Permanent link">&para;</a></h2>
+<p>For an interactive install — contract §2's <code>gradus</code> with nothing else — the
+web front end is tried first: it is the friendlier surface, and openSUSE's
+installer made the same choice. The console is the fallback rather than a
+mode: when the web server cannot start, for want of its assets or a free
+port, the installer still comes up as a TUI. Which surface happens to be
+available must never decide whether the machine can be installed.</p>
+<p><code>--tui</code> asks for the console directly, and validation mode (<code>--dry-run</code>)
+stays there: the web server has no notion of a dry run, and sending it one
+would install for real.</p>
+<p>An unattended install reaches neither — see the section above.</p>
 <h2 id="non-goals">Non-goals<a class="headerlink" href="#non-goals" title="Permanent link">&para;</a></h2>
 <ul>
 <li>No build tooling, no framework runtime, no remote registry assets.</li>
