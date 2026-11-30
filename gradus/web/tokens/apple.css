@@ -1,0 +1,51 @@
+/* tokens/apple.css — the restrained one.
+   System stack, near-white surfaces, one blue. Light on :root, dark on
+   [data-theme="dark"]; the frame reads nothing but custom properties. */
+
+:root {
+  --color-bg: #f5f5f7;
+  --color-surface: #ffffff;
+  --color-surface-alt: #fbfbfd;
+  --color-text: #1d1d1f;
+  --color-muted: #6e6e73;
+  --color-border: #d8d8dc;
+  --color-accent: #0071e3;
+  --color-accent-text: #ffffff;
+  --color-accent-soft: #e8f1fd;
+  --color-danger: #d70015;
+  --color-ok: #1d8348;
+
+  --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI",
+    Helvetica, Arial, sans-serif;
+  --font-mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 16px;
+  --space-4: 24px;
+  --space-5: 40px;
+
+  --radius-s: 8px;
+  --radius-m: 12px;
+  --radius-l: 18px;
+
+  --shadow-card: 0 1px 2px rgba(0, 0, 0, .06), 0 8px 24px rgba(0, 0, 0, .05);
+  --shadow-pop: 0 4px 16px rgba(0, 0, 0, .12);
+  --border-width: 1px;
+}
+
+[data-theme="dark"] {
+  --color-bg: #000000;
+  --color-surface: #1c1c1e;
+  --color-surface-alt: #2c2c2e;
+  --color-text: #f5f5f7;
+  --color-muted: #98989d;
+  --color-border: #3a3a3c;
+  --color-accent: #0a84ff;
+  --color-accent-text: #ffffff;
+  --color-accent-soft: #14243a;
+  --color-danger: #ff453a;
+  --color-ok: #30d158;
+  --shadow-card: 0 1px 2px rgba(0, 0, 0, .4), 0 8px 24px rgba(0, 0, 0, .35);
+  --shadow-pop: 0 4px 16px rgba(0, 0, 0, .5);
+}

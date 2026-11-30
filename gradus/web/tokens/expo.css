@@ -1,0 +1,51 @@
+/* tokens/expo.css — the product-marketing one.
+   Generous type, violet accent, soft surfaces. Reads well at a distance and
+   on a landing page; a little less dense than the others. */
+
+:root {
+  --color-bg: #ffffff;
+  --color-surface: #fafafc;
+  --color-surface-alt: #f2f2f7;
+  --color-text: #111114;
+  --color-muted: #6b6b76;
+  --color-border: #e4e4ec;
+  --color-accent: #6d28d9;
+  --color-accent-text: #ffffff;
+  --color-accent-soft: #f1eafe;
+  --color-danger: #dc2626;
+  --color-ok: #16a34a;
+
+  --font-sans: "Inter", system-ui, -apple-system, "Segoe UI", Roboto,
+    Helvetica, Arial, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, Menlo, Consolas, monospace;
+
+  --space-1: 4px;
+  --space-2: 10px;
+  --space-3: 18px;
+  --space-4: 28px;
+  --space-5: 48px;
+
+  --radius-s: 8px;
+  --radius-m: 12px;
+  --radius-l: 20px;
+
+  --shadow-card: 0 1px 3px rgba(17, 17, 20, .07), 0 10px 30px rgba(17, 17, 20, .06);
+  --shadow-pop: 0 8px 28px rgba(17, 17, 20, .14);
+  --border-width: 1px;
+}
+
+[data-theme="dark"] {
+  --color-bg: #0b0b10;
+  --color-surface: #15151c;
+  --color-surface-alt: #1d1d26;
+  --color-text: #ececf4;
+  --color-muted: #9c9cab;
+  --color-border: #2b2b36;
+  --color-accent: #a78bfa;
+  --color-accent-text: #14101f;
+  --color-accent-soft: #221a3a;
+  --color-danger: #f87171;
+  --color-ok: #4ade80;
+  --shadow-card: 0 1px 3px rgba(0, 0, 0, .5), 0 10px 30px rgba(0, 0, 0, .35);
+  --shadow-pop: 0 8px 28px rgba(0, 0, 0, .55);
+}
