@@ -2,126 +2,112 @@
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">
     <url>
         <loc>https://zhen-linhuo.github.io/gradus/0.3.0/</loc>
-        <lastmod>2026-11-29</lastmod>
+        <lastmod>2026-11-30</lastmod>
         <changefreq>daily</changefreq>
         <xhtml:link rel="alternate" hreflang="en" href="https://zhen-linhuo.github.io/gradus/0.3.0/"/>
         <xhtml:link rel="alternate" hreflang="zh" href="https://zhen-linhuo.github.io/gradus/0.3.0zh/"/>
     </url>
     <url>
         <loc>https://zhen-linhuo.github.io/gradus/0.3.0/architecture/</loc>
-        <lastmod>2026-11-29</lastmod>
+        <lastmod>2026-11-30</lastmod>
         <changefreq>daily</changefreq>
         <xhtml:link rel="alternate" hreflang="en" href="https://zhen-linhuo.github.io/gradus/0.3.0/architecture/"/>
         <xhtml:link rel="alternate" hreflang="zh" href="https://zhen-linhuo.github.io/gradus/0.3.0zh/architecture/"/>
     </url>
     <url>
         <loc>https://zhen-linhuo.github.io/gradus/0.3.0/contract/</loc>
-        <lastmod>2026-11-29</lastmod>
+        <lastmod>2026-11-30</lastmod>
         <changefreq>daily</changefreq>
         <xhtml:link rel="alternate" hreflang="en" href="https://zhen-linhuo.github.io/gradus/0.3.0/contract/"/>
         <xhtml:link rel="alternate" hreflang="zh" href="https://zhen-linhuo.github.io/gradus/0.3.0zh/contract/"/>
     </url>
     <url>
         <loc>https://zhen-linhuo.github.io/gradus/0.3.0/implementation/</loc>
-        <lastmod>2026-11-29</lastmod>
+        <lastmod>2026-11-30</lastmod>
         <changefreq>daily</changefreq>
         <xhtml:link rel="alternate" hreflang="en" href="https://zhen-linhuo.github.io/gradus/0.3.0/implementation/"/>
         <xhtml:link rel="alternate" hreflang="zh" href="https://zhen-linhuo.github.io/gradus/0.3.0zh/implementation/"/>
     </url>
     <url>
         <loc>https://zhen-linhuo.github.io/gradus/0.3.0/install-flow/</loc>
-        <lastmod>2026-11-29</lastmod>
+        <lastmod>2026-11-30</lastmod>
         <changefreq>daily</changefreq>
         <xhtml:link rel="alternate" hreflang="en" href="https://zhen-linhuo.github.io/gradus/0.3.0/install-flow/"/>
         <xhtml:link rel="alternate" hreflang="zh" href="https://zhen-linhuo.github.io/gradus/0.3.0zh/install-flow/"/>
     </url>
     <url>
         <loc>https://zhen-linhuo.github.io/gradus/0.3.0/pages/</loc>
-        <lastmod>2026-11-29</lastmod>
+        <lastmod>2026-11-30</lastmod>
         <changefreq>daily</changefreq>
         <xhtml:link rel="alternate" hreflang="en" href="https://zhen-linhuo.github.io/gradus/0.3.0/pages/"/>
         <xhtml:link rel="alternate" hreflang="zh" href="https://zhen-linhuo.github.io/gradus/0.3.0zh/pages/"/>
     </url>
     <url>
         <loc>https://zhen-linhuo.github.io/gradus/0.3.0/testing/</loc>
-        <lastmod>2026-11-29</lastmod>
+        <lastmod>2026-11-30</lastmod>
         <changefreq>daily</changefreq>
         <xhtml:link rel="alternate" hreflang="en" href="https://zhen-linhuo.github.io/gradus/0.3.0/testing/"/>
         <xhtml:link rel="alternate" hreflang="zh" href="https://zhen-linhuo.github.io/gradus/0.3.0zh/testing/"/>
     </url>
     <url>
-        <loc>https://zhen-linhuo.github.io/gradus/0.3.0/upstream/</loc>
-        <lastmod>2026-11-29</lastmod>
-        <changefreq>daily</changefreq>
-        <xhtml:link rel="alternate" hreflang="en" href="https://zhen-linhuo.github.io/gradus/0.3.0/upstream/"/>
-        <xhtml:link rel="alternate" hreflang="zh" href="https://zhen-linhuo.github.io/gradus/0.3.0zh/upstream/"/>
-    </url>
-    <url>
         <loc>https://zhen-linhuo.github.io/gradus/0.3.0/webui/</loc>
-        <lastmod>2026-11-29</lastmod>
+        <lastmod>2026-11-30</lastmod>
         <changefreq>daily</changefreq>
         <xhtml:link rel="alternate" hreflang="en" href="https://zhen-linhuo.github.io/gradus/0.3.0/webui/"/>
         <xhtml:link rel="alternate" hreflang="zh" href="https://zhen-linhuo.github.io/gradus/0.3.0zh/webui/"/>
     </url>
     <url>
         <loc>https://zhen-linhuo.github.io/gradus/0.3.0/zh/</loc>
-        <lastmod>2026-11-29</lastmod>
+        <lastmod>2026-11-30</lastmod>
         <changefreq>daily</changefreq>
         <xhtml:link rel="alternate" hreflang="zh" href="https://zhen-linhuo.github.io/gradus/0.3.0/zh/"/>
         <xhtml:link rel="alternate" hreflang="en" href="https://zhen-linhuo.github.io/gradus/0.3.0"/>
     </url>
     <url>
         <loc>https://zhen-linhuo.github.io/gradus/0.3.0/zh/architecture/</loc>
-        <lastmod>2026-11-29</lastmod>
+        <lastmod>2026-11-30</lastmod>
         <changefreq>daily</changefreq>
         <xhtml:link rel="alternate" hreflang="zh" href="https://zhen-linhuo.github.io/gradus/0.3.0/zh/architecture/"/>
         <xhtml:link rel="alternate" hreflang="en" href="https://zhen-linhuo.github.io/gradus/0.3.0architecture/"/>
     </url>
     <url>
         <loc>https://zhen-linhuo.github.io/gradus/0.3.0/zh/contract/</loc>
-        <lastmod>2026-11-29</lastmod>
+        <lastmod>2026-11-30</lastmod>
         <changefreq>daily</changefreq>
         <xhtml:link rel="alternate" hreflang="zh" href="https://zhen-linhuo.github.io/gradus/0.3.0/zh/contract/"/>
         <xhtml:link rel="alternate" hreflang="en" href="https://zhen-linhuo.github.io/gradus/0.3.0contract/"/>
     </url>
     <url>
         <loc>https://zhen-linhuo.github.io/gradus/0.3.0/zh/implementation/</loc>
-        <lastmod>2026-11-29</lastmod>
+        <lastmod>2026-11-30</lastmod>
         <changefreq>daily</changefreq>
         <xhtml:link rel="alternate" hreflang="zh" href="https://zhen-linhuo.github.io/gradus/0.3.0/zh/implementation/"/>
         <xhtml:link rel="alternate" hreflang="en" href="https://zhen-linhuo.github.io/gradus/0.3.0implementation/"/>
     </url>
     <url>
         <loc>https://zhen-linhuo.github.io/gradus/0.3.0/zh/install-flow/</loc>
-        <lastmod>2026-11-29</lastmod>
+        <lastmod>2026-11-30</lastmod>
         <changefreq>daily</changefreq>
         <xhtml:link rel="alternate" hreflang="zh" href="https://zhen-linhuo.github.io/gradus/0.3.0/zh/install-flow/"/>
         <xhtml:link rel="alternate" hreflang="en" href="https://zhen-linhuo.github.io/gradus/0.3.0install-flow/"/>
     </url>
     <url>
         <loc>https://zhen-linhuo.github.io/gradus/0.3.0/zh/pages/</loc>
-        <lastmod>2026-11-29</lastmod>
+        <lastmod>2026-11-30</lastmod>
         <changefreq>daily</changefreq>
         <xhtml:link rel="alternate" hreflang="zh" href="https://zhen-linhuo.github.io/gradus/0.3.0/zh/pages/"/>
         <xhtml:link rel="alternate" hreflang="en" href="https://zhen-linhuo.github.io/gradus/0.3.0pages/"/>
     </url>
     <url>
         <loc>https://zhen-linhuo.github.io/gradus/0.3.0/zh/testing/</loc>
-        <lastmod>2026-11-29</lastmod>
+        <lastmod>2026-11-30</lastmod>
         <changefreq>daily</changefreq>
         <xhtml:link rel="alternate" hreflang="zh" href="https://zhen-linhuo.github.io/gradus/0.3.0/zh/testing/"/>
         <xhtml:link rel="alternate" hreflang="en" href="https://zhen-linhuo.github.io/gradus/0.3.0testing/"/>
     </url>
     <url>
-        <loc>https://zhen-linhuo.github.io/gradus/0.3.0/zh/upstream/</loc>
-        <lastmod>2026-11-29</lastmod>
-        <changefreq>daily</changefreq>
-        <xhtml:link rel="alternate" hreflang="zh" href="https://zhen-linhuo.github.io/gradus/0.3.0/zh/upstream/"/>
-        <xhtml:link rel="alternate" hreflang="en" href="https://zhen-linhuo.github.io/gradus/0.3.0upstream/"/>
-    </url>
-    <url>
         <loc>https://zhen-linhuo.github.io/gradus/0.3.0/zh/webui/</loc>
-        <lastmod>2026-11-29</lastmod>
+        <lastmod>2026-11-30</lastmod>
         <changefreq>daily</changefreq>
         <xhtml:link rel="alternate" hreflang="zh" href="https://zhen-linhuo.github.io/gradus/0.3.0/zh/webui/"/>
         <xhtml:link rel="alternate" hreflang="en" href="https://zhen-linhuo.github.io/gradus/0.3.0webui/"/>
