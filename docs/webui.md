@@ -145,6 +145,21 @@ unattended path, not a weaker check. A console is never assumed: the only
 thing assumed is that whoever drives interactively can produce the proof the
 session was set up with.
 
+## Which front end
+
+For an interactive install — contract §2's `gradus` with nothing else — the
+web front end is tried first: it is the friendlier surface, and openSUSE's
+installer made the same choice. The console is the fallback rather than a
+mode: when the web server cannot start, for want of its assets or a free
+port, the installer still comes up as a TUI. Which surface happens to be
+available must never decide whether the machine can be installed.
+
+`--tui` asks for the console directly, and validation mode (`--dry-run`)
+stays there: the web server has no notion of a dry run, and sending it one
+would install for real.
+
+An unattended install reaches neither — see the section above.
+
 ## Non-goals
 
 - No build tooling, no framework runtime, no remote registry assets.
