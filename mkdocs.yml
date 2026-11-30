@@ -42,7 +42,6 @@ nav:
   - Install flow: install-flow.md
   - Implementation: implementation.md
   - Testing: testing.md
-  - Upstream: upstream.md
   - Web front-end: webui.md
 
 plugins:
@@ -61,6 +60,10 @@ plugins:
           default: true
           name: English
           build: true
+          # The default language is built at the site root, but the published
+          # root is a doorway onto /en/ so that both languages have the same
+          # address structure. This is the link the switcher and hreflang use.
+          link: /en/
         - locale: zh
           name: 中文
           build: true
@@ -72,7 +75,6 @@ plugins:
             Install flow: 安装流程
             Implementation: 实现
             Testing: 验收测试
-            Upstream: 产品与上游
             Web front-end: Web 前端
 
 markdown_extensions:
