@@ -41,6 +41,26 @@ Offline rule: no webfonts. Each token file names a system/bundled stack;
 styles whose identity needs a licensed face (Sohne, Aeonik Pro) fall back
 per their substitution table.
 
+### Credit
+
+The vocabulary — which styles exist, and what they are called — follows the
+DESIGN.md collection at `VoltAgent/awesome-design-md` (MIT), where apple,
+expo, dell-1996 and opencode are listed; the DESIGN.md format itself is
+Google's specification (`google-labs-code/design.md`, Apache-2.0). Both
+licences are compatible with this repository's AGPL-3.0-or-later.
+
+The token files are written for this project: no palette, component style or
+rule is copied from those documents. The names describe the look they imitate
+and imply no affiliation with the companies behind them, and no font is
+bundled — every stack names a system face with fallbacks.
+
+Two rules apply when a style is imported from outside. Its licence must be
+MIT, Apache-2.0 or CC-BY; anything Non-Commercial or Non-Derivative
+(CC-BY-NC, CC-BY-ND, SSPL) is refused, because AGPL-3.0 cannot carry it. And
+its source is named here, so a reader can tell what is ours and what is not.
+Nothing offered upstream to Guix comes out of `tokens/`: those patches are
+GPL-3.0 and are written for that tree (`implementation.md`).
+
 ## What the browser does better
 
 The page set in `pages.md` is the same for both front ends. The browser
