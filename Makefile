@@ -4,7 +4,7 @@ GUILE = guix shell --pure -q guix guile coreutils -- guile
 # Reader gate: every .scm file must survive a full read.  A missing or extra
 # parenthesis is caught here, with an exact line number, before any test runs.
 check-parens:
-	@$(GUILE) -c '(use-modules (ice-9 rdelim)) (define (check f) (catch #t (lambda () (call-with-input-file f (lambda (p) (let lp () (unless (eof-object? (read p)) (lp))))) #t) (lambda args (format (current-error-port) "FAIL: ~a~%" f) #f))) (define failures 0) (for-each (lambda (f) (unless (check f) (set! failures (1+ failures)))) (cdr (command-line))) (exit (if (> failures 0) 1 0))' $(shell git ls-files "*.scm")
+	@$(GUILE) --no-auto-compile scripts/check-syntax.scm $(shell git ls-files "*.scm")
 
 .PHONY: check check-parens walkthrough iso vm-install vm-clean site site-deploy
 
