@@ -1,0 +1,488 @@
+;;; gradus/pages.scm — the page model every front end shares.
+;;; Copyright © 2026 Zhen-Lin Huo <zhen-lin.huo@gmx.com>
+;;;
+;;; This file is part of Gradus.
+
+;;; A front end renders pages; it does not decide what a page collects.
+;;; This module owns the two things a front end must not invent: the option
+;;; lists (the core returns the whole list, the front end decides how much of
+;;; it is on screen at once) and the fields themselves, which are plain data.
+;;; The answer-writing stays in (gradus wizard); what lives here is the shape
+;;; of a question, never the shape of an answer.
+;;;
+;;; Values travel positionally, in the order `page-fields' produced them —
+;;; the same order the console front end already reads them in — so no
+;;; wire format has to agree on a slug derived from a label.
+
+(define-module (gradus pages)
+  #:use-module (gradus wizard)
+  #:use-module (gradus fs)
+  #:use-module (ice-9 format)
+  #:use-module (ice-9 rdelim)
+  #:use-module (srfi srfi-1)
+  #:use-module (srfi srfi-13)
+  #:export (;; hardware probes
+            disk-name disk-size whole-disks mounted-pairs disk-mounts ram-mib
+            ;; option lists
+            %keyboards %timezones %locales %ntp-policies %interface-languages
+            %bootloaders %kernels %address-modes %root-ssh-policies
+            ;; the field model
+            make-field field-label field-kind field-value field-options
+            field-with-value
+            salt
+            ;; the page model
+            page-title page-intro page-fields page-apply page-actions?))
+
+;;; Hardware probes.  They read /sys and /proc, so no front end has to become
+;;; the only place that knows how many disks this machine has.
+
+(define (disk-name entry)
+  "The device node for the whole disk ENTRY."
+  (string-append "/dev/" entry))
+
+(define (disk-size entry)
+  "Size of the block device ENTRY in GB, from sysfs."
+  (let ((path (format #f "/sys/block/~a/size" entry)))
+    (if (file-exists? path)
+        (let ((sectors (call-with-input-file path
+                         (lambda (port)
+                           (or (string->number (string-trim-both (read-line port))) 0)))))
+          (/ (* sectors 512.0) (expt 1024 3)))
+        0)))
+
+(define (whole-disks)
+  "Whole block devices.  Loop, ram and device-mapper nodes are not disks.  A
+disk that is in use is listed too: hiding a disk the operator expects is
+worse than showing it with a warning."
+  (let ((dir (opendir "/sys/block")))
+    (let loop ((found '()))
+      (let ((entry (readdir dir)))
+        (cond ((eof-object? entry)
+               (closedir dir)
+               (reverse found))
+              ((or (member entry '("." ".."))
+                   (string-prefix? "loop" entry)
+                   (string-prefix? "ram" entry)
+                   (string-prefix? "zram" entry)
+                   (string-prefix? "sr" entry)
+                   (string-prefix? "dm-" entry)
+                   (string-prefix? "md" entry))
+               (loop found))
+              ((not (file-exists? (format #f "/sys/block/~a/size" entry)))
+               (loop found))
+              (else (loop (cons entry found))))))))
+
+(define (mounted-pairs)
+  "The (device . mount-point) pairs currently mounted."
+  (let ((lines (string-split
+                (call-with-input-file "/proc/mounts" read-string) #\newline)))
+    (filter-map
+     (lambda (line)
+       (let ((fields (string-split line #\space)))
+         (and (>= (length fields) 2)
+              (cons (list-ref fields 0) (list-ref fields 1)))))
+     lines)))
+
+(define (disk-mounts disk)
+  "Mount points held by DISK or any of its partitions."
+  (filter-map (lambda (entry)
+                (and (string-prefix? disk (car entry)) (cdr entry)))
+              (mounted-pairs)))
+
+(define (ram-mib)
+  "The machine's memory, in MiB, from /proc/meminfo."
+  (call-with-input-file "/proc/meminfo"
+    (lambda (port)
+      (let loop ((line (read-line port)))
+        (cond ((eof-object? line) 1024)
+              ((string-prefix? "MemTotal:" line)
+               (let ((fields (string-tokenize line)))
+                 (max 1024 (quotient (or (string->number (cadr fields)) 1048576) 1024))))
+              (else (loop (read-line port))))))))
+
+;;; Option lists.  The whole list, always: trimming it is a front end's
+;;; decision, never this module's.
+
+(define %keyboards
+  '("us" "gb" "de" "fr" "es" "it" "pt" "nl" "be" "ch" "at" "se" "no" "dk"
+    "fi" "is" "pl" "cz" "sk" "hu" "ro" "ru" "ua" "tr" "gr" "il" "br" "ca"
+    "dvorak" "colemak"))
+
+(define %timezones
+  '("UTC" "Europe/London" "Europe/Dublin" "Europe/Lisbon" "Europe/Madrid"
+    "Europe/Paris" "Europe/Brussels" "Europe/Amsterdam" "Europe/Berlin"
+    "Europe/Zurich" "Europe/Vienna" "Europe/Prague" "Europe/Warsaw"
+    "Europe/Budapest" "Europe/Rome" "Europe/Athens" "Europe/Helsinki"
+    "Europe/Stockholm" "Europe/Oslo" "Europe/Copenhagen" "Europe/Kyiv"
+    "Europe/Moscow" "Europe/Istanbul" "Asia/Jerusalem" "Asia/Dubai"
+    "Asia/Karachi" "Asia/Kolkata" "Asia/Dhaka" "Asia/Bangkok"
+    "Asia/Shanghai" "Asia/Hong_Kong" "Asia/Taipei" "Asia/Singapore"
+    "Asia/Tokyo" "Asia/Seoul" "Australia/Sydney" "Australia/Perth"
+    "Pacific/Auckland" "America/Sao_Paulo" "America/Argentina/Buenos_Aires"
+    "America/Santiago" "America/Mexico_City" "America/Los_Angeles"
+    "America/Denver" "America/Chicago" "America/New_York" "America/Toronto"
+    "Africa/Cairo" "Africa/Lagos" "Africa/Johannesburg" "Africa/Nairobi"))
+
+(define %locales
+  '("en_US.utf8" "en_GB.utf8" "de_DE.utf8" "fr_FR.utf8" "es_ES.utf8"
+    "it_IT.utf8" "pt_PT.utf8" "pt_BR.utf8" "nl_NL.utf8" "sv_SE.utf8"
+    "da_DK.utf8" "fi_FI.utf8" "nb_NO.utf8" "pl_PL.utf8" "cs_CZ.utf8"
+    "ru_RU.utf8" "uk_UA.utf8" "tr_TR.utf8" "el_GR.utf8" "he_IL.utf8"
+    "ar_SA.utf8" "hi_IN.utf8" "zh_CN.utf8" "zh_TW.utf8" "ja_JP.utf8"
+    "ko_KR.utf8"))
+
+;; The three time policies the contract offers, with the label a page shows.
+;; `off' and `once' install no service at all, which is why they are named
+;; rather than implied by a checkbox: the difference is visible in the
+;; installed system.
+(define %ntp-policies
+  '((off . "Off") (once . "Synchronize once") (daemon . "Run as daemon")))
+
+(define %interface-languages '(("English" . 1) ("中文" . 0)))
+
+(define %bootloaders '("grub-efi" "grub-bios" "none"))
+
+(define %kernels '("linux-libre"))
+
+(define %address-modes '("Automatic (DHCP)" "Static"))
+
+(define %root-ssh-policies
+  '(("disabled" . disabled) ("key only" . key-only) ("password" . password)))
+
+;;; The field model.  A field is data: a label, a kind, a value and the
+;;; options a menu offers.  `kind' is one of menu, text, password, check or
+;;; action; a list of things is a text field with one entry per line, which
+;;; is what the multi-line conventions below say in their own labels.
+
+(define (make-field label kind value options)
+  (vector label kind value options))
+
+(define (field-label f) (vector-ref f 0))
+(define (field-kind f) (vector-ref f 1))
+(define (field-value f) (vector-ref f 2))
+(define (field-options f) (vector-ref f 3))
+
+(define (field-with-value f v)
+  (make-field (field-label f) (field-kind f) v (field-options f)))
+
+(define (salt)
+  "A crypt(3) salt, so the password never leaves this process in clear."
+  (let ((chars "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"))
+    (string-append "$6$"
+                   (list->string
+                    (map (lambda (ignored)
+                           (string-ref chars (random (string-length chars))))
+                         (iota 8)))
+                   "$")))
+
+;;; The page model.
+
+(define (page-title step)
+  "What a front end shows as the heading of STEP."
+  (case step
+    ((language) "Interface language")
+    ((locale) "Localisation")
+    ((storage) "Storage")
+    ((source) "Source")
+    ((desktop) "Desktop")
+    ((software) "Software")
+    ((boot) "Boot")
+    ((network) "Network")
+    ((users) "Users")
+    ((review) "Review")
+    ((install) "Install")
+    (else (symbol->string step))))
+
+(define (page-intro step)
+  "One sentence saying why this page exists, empty where the heading is enough."
+  (case step
+    ((storage)
+     "Which disk is written, what is created on it, and what is left alone.")
+    ((source)
+     "Where packages come from, and what may be fetched through a proxy.")
+    ((review)
+     "The declaration that will be installed, and what the answers changed.")
+    (else "")))
+
+(define (page-actions? step)
+  "Whether STEP collects no fields but an action: the last two pages."
+  (memq step '(review install)))
+
+(define (disk-labels)
+  (map (lambda (entry)
+         (format #f "~a  (~a GiB)" (disk-name entry) (disk-size entry)))
+       (whole-disks)))
+
+(define (page-fields step wizard)
+  "The fields of STEP as plain data.  Empty for the pages that offer only an
+action.  Every field list follows docs/pages.md: a front end may render it
+differently, never collect differently."
+  (case step
+    ((language)
+     (list (make-field "Interface language" 'menu
+                       (if (= (wizard-language wizard) 0) "中文" "English")
+                       (map car %interface-languages))))
+    ((locale)
+     (list (make-field "Keyboard layout" 'menu "us" %keyboards)
+           (make-field "Timezone" 'menu "UTC" %timezones)
+           (make-field "Locale" 'menu "en_US.utf8" %locales)
+           (make-field "NTP time sync" 'menu "Run as daemon"
+                       (map cdr %ntp-policies))
+           (make-field "NTP servers" 'text "0.pool.ntp.org" '())))
+    ((storage)
+     (let ((labels (disk-labels)))
+       (list (make-field "Target disk" 'menu
+                         (if (pair? labels) (car labels) "no disk found")
+                         labels)
+             (make-field "Layout" 'menu "standard partitions"
+                         '("standard partitions" "LVM"))
+             (make-field "Root filesystem" 'menu (fs-default) (fs-names))
+             (make-field "ESP size (MiB, EFI only)" 'menu 1024
+                         '(512 1024 2048 "custom (type a value)"))
+             (make-field "Swap size (MiB, 0 = none)" 'menu 0
+                         (list 0 1024 2048 4096 8192 "custom (type a value)"))
+             (make-field "Root size (MiB, 0 = rest of disk)" 'menu 0
+                         (list 0 8192 16384 32768 "custom (type a value)"))
+             (make-field "Encrypt root" 'menu "no" '("no" "yes (LUKS1)"))
+             (make-field "Partition table" 'menu "gpt" '("gpt" "msdos"))
+             (make-field "Root mount options" 'text "" '())
+             (make-field "Extra disks and mounts (one per line)" 'text "" '()))))
+    ((source)
+     (list (make-field "Substitute servers (one URL per line, tried in order)"
+                       'text
+                       "https://mirror.sjtu.edu.cn/guix\nhttps://ci.guix.gnu.org"
+                       '())
+           (make-field "Certificates to trust (one PEM path per line)" 'text "" '())
+           (make-field "HTTP proxy (empty for none)" 'text "" '())))
+    ((desktop)
+     (append (map (lambda (name) (make-field name 'check #f '()))
+                  '("GNOME" "Xfce" "MATE" "KDE Plasma" "Sway" "i3"))
+             (list (make-field "Continue" 'action #f '()))))
+    ((software)
+     (list (make-field "Base profile" 'menu "headless"
+                       '("headless" "desktop" "custom"))
+           (make-field "Package groups (one per line)" 'text "" '())
+           (make-field "Extra packages (one per line)" 'text "" '())
+           (make-field "Manifest file (empty for none)" 'text "" '())))
+    ((boot)
+     (list (make-field "Bootloader" 'menu
+                       (symbol->string (firmware-bootloader))
+                       %bootloaders)
+           (make-field "Kernel package" 'menu "linux-libre" %kernels)
+           (make-field "Kernel arguments (one per line)" 'text "" '())
+           (make-field "Menu timeout (s)" 'menu 5 '(0 3 5 10 30))
+           (make-field "Serial console" 'menu "no" '("no" "yes (ttyS0)"))
+           (make-field "Update firmware NVRAM" 'menu "yes" '("yes" "no"))
+           (make-field "Keep N generations" 'menu 5 '(1 5 10 20))))
+    ((network)
+     (list (make-field "Host name" 'text "gradus" '())
+           (make-field "Address" 'menu "Automatic (DHCP)" %address-modes)
+           (make-field "Interface" 'text "eno1" '())
+           (make-field "Address/prefix" 'text "192.168.1.10/24" '())
+           (make-field "Gateway" 'text "192.168.1.1" '())
+           (make-field "DNS servers (one per line)" 'text "1.1.1.1" '())))
+    ((users)
+     (list (make-field "User name" 'text "user" '())
+           (make-field "User password" 'password "" '())
+           (make-field "Repeat user password" 'password "" '())
+           (make-field "Root password" 'password "" '())
+           (make-field "Repeat root password" 'password "" '())
+           (make-field "Root login over SSH" 'menu "disabled"
+                       (map car %root-ssh-policies))
+           (make-field "Root SSH public key" 'text "" '())))
+    (else '())))
+
+;;; Answer-writing.  VALUES is a list of values in `page-fields' order — the
+;;; order the console front end reads them in — so both front ends agree by
+;;; construction.  Missing values fall back to the same defaults the console
+;;; offers.
+
+(define (%at values index fallback)
+  (if (< index (length values))
+      (let ((value (list-ref values index)))
+        (if (and (string? value) (string-null? value)) fallback value))
+      fallback))
+
+(define (%lines text)
+  "Split TEXT into non-empty trimmed lines: the convention for every
+one-per-line field."
+  (filter (lambda (s) (not (string-null? s)))
+          (map string-trim-both (string-split (or text "") #\newline))))
+
+(define (%policy-symbol label)
+  (let ((entry (find (lambda (e) (string=? (cdr e) label)) %ntp-policies)))
+    (if entry (car entry) 'daemon)))
+
+;; The locale page writes four keys.  Spelling the pair list separately from
+;; the three simple ones would bury what matters: ntp is a policy plus,
+;; sometimes, servers — both halves, written together below.
+
+(define (page-apply-locale wizard values)
+  (let* ((policy (%policy-symbol (%at values 3 "Run as daemon")))
+         (servers (%lines (%at values 4 "0.pool.ntp.org"))))
+    (wizard-next
+     (wizard-set
+      (wizard-set (wizard-set (wizard-set wizard 'keyboard (%at values 0 "us"))
+                              'timezone (%at values 1 "UTC"))
+                  'locale (%at values 2 "en_US.utf8"))
+      'ntp (append (list (cons 'policy policy))
+                   (if (eq? policy 'daemon)
+                       (list (cons 'servers servers))
+                       '()))))))
+
+(define (page-apply-storage wizard values)
+  (let* ((labels (disk-labels))
+         (chosen (%at values 0 (if (pair? labels) (car labels) "")))
+         (index (or (list-index (lambda (l) (equal? l chosen)) labels) 0))
+         (entries (whole-disks))
+         (disk (if (< index (length entries))
+                   (disk-name (list-ref entries index))
+                   ""))
+         (mode (if (equal? (%at values 1 "standard partitions") "LVM")
+                   'lvm 'simple))
+         (encrypt? (equal? (%at values 6 "no") "yes (LUKS1)"))
+         (table (if (equal? (%at values 7 "gpt") "msdos") 'msdos 'gpt))
+         (answer (storage-answers mode disk
+                                  #:esp-size (%at values 3 1024)
+                                  #:swap-size (%at values 4 0)
+                                  #:root-size (%at values 5 0)
+                                  #:filesystem (%at values 2 (fs-default))
+                                  #:table-type table
+                                  #:options (%at values 8 ""))))
+    (wizard-next
+     (if (not encrypt?)
+         (wizard-set wizard 'storage answer)
+         (wizard-set wizard 'storage
+                     (append answer
+                             (list (cons 'encryption
+                                         (list (cons 'mode 'luks)
+                                               (cons 'name "cryptroot")
+                                               (cons 'passphrase
+                                                     (%at values 9 "")))))))))))
+
+(define (page-apply-source wizard values)
+  (let* ((urls (%lines (%at values 0 "")))
+         (certificates (%lines (%at values 1 "")))
+         (proxy (%at values 2 ""))
+         ;; A line naming the project's own builders is an official source;
+         ;; anything else the operator typed is what they said it was — a
+         ;; mirror or a `guix publish' instance, both tried in the order given.
+         (services (map (lambda (url)
+                          (list (cons 'url url)
+                                (cons 'kind
+                                      (if (string-contains url "guix.gnu.org")
+                                          'official
+                                          'mirror))))
+                        urls)))
+    (wizard-next
+     (wizard-set
+      (wizard-set wizard 'source
+                  (append (list (cons 'substitute-services services))
+                          (if (null? certificates)
+                              '()
+                              (list (cons 'tls-certificates certificates)))))
+      'proxy (if (string-null? proxy) #f proxy)))))
+
+(define (page-apply-desktop wizard values)
+  ;; values: one flag per environment in `page-fields' order, then the
+  ;; action the list ends with.
+  (let* ((symbols '(gnome xfce mate plasma sway i3))
+         (flags (take (append values (make-list (length symbols) #f))
+                      (length symbols)))
+         (chosen (filter-map (lambda (pair) (and (car pair) (cadr pair)))
+                             (zip flags symbols))))
+    (wizard-next
+     (let ((w (wizard-set wizard 'desktop chosen)))
+       (wizard-set w 'profile (if (null? chosen) "headless" "desktop"))))))
+
+(define (page-apply-software wizard values)
+  ;; values: base profile, package groups, extra packages, manifest.  The
+  ;; manifest belongs to the software answer — %known-keys admits no
+  ;; top-level manifest, and check-software validates it inside.
+  (let ((software (list (cons 'package-groups (%lines (%at values 1 "")))
+                        (cons 'extra-packages (%lines (%at values 2 "")))
+                        (cons 'manifest
+                              (let ((m (%at values 3 "")))
+                                (if (string-null? m) #f m))))))
+    (wizard-next
+     (wizard-set (wizard-set wizard 'software software)
+                 'profile (%at values 0 "headless")))))
+
+(define (page-apply-boot wizard values)
+  ;; values: bootloader, kernel package, kernel arguments, menu timeout,
+  ;; serial console, NVRAM update, generations kept.  Everything belongs to
+  ;; the `boot' answer — %known-keys admits no top-level kernel or
+  ;; generations key, and the contract's example keeps them together.
+  (let* ((serial? (equal? (%at values 4 "no") "yes (ttyS0)"))
+         (boot (append
+                (list (cons 'bootloader
+                            (string->symbol
+                             (%at values 0 (symbol->string (firmware-bootloader)))))
+                      (cons 'kernel (string->symbol (%at values 1 "linux-libre")))
+                      (cons 'extra-kernel-arguments (%lines (%at values 2 "")))
+                      (cons 'timeout (%at values 3 5))
+                      (cons 'update-nvram (not (equal? (%at values 5 "yes") "no")))
+                      (cons 'keep-generations (%at values 6 5)))
+                (if serial?
+                    (list (cons 'terminal-outputs '(console serial))
+                          (cons 'terminal-inputs '(serial)))
+                    '()))))
+    (wizard-next (wizard-set wizard 'boot boot))))
+
+(define (page-apply-network wizard values)
+  (let* ((static? (equal? (%at values 1 "Automatic (DHCP)") "Static"))
+         (w (wizard-set (wizard-set wizard 'host-name (%at values 0 "gradus"))
+                        'network
+                        (list (cons 'management (if static? 'static 'dhcp))
+                              (cons 'interface (%at values 2 "eno1"))
+                              (cons 'address (%at values 3 "192.168.1.10/24"))
+                              (cons 'gateway (%at values 4 "192.168.1.1"))
+                              (cons 'name-servers
+                                    (%lines (%at values 5 "1.1.1.1")))))))
+    (wizard-next w)))
+
+(define (page-apply-users wizard values)
+  ;; values: name, password, password again, root password, root password
+  ;; again, root ssh policy, root ssh key.  The repeats are compared here so
+  ;; that no front end can skip the check.
+  (let* ((name (%at values 0 "user"))
+         (password (%at values 1 ""))
+         (password-again (%at values 2 ""))
+         (root (%at values 3 ""))
+         (root-again (%at values 4 ""))
+         (policy (or (cdr (assoc (%at values 5 "disabled") %root-ssh-policies))
+                     'disabled))
+         (keys (if (eq? policy 'key-only)
+                   (list (%at values 6 ""))
+                   '()))
+         (s (salt)))
+    (unless (equal? password password-again)
+      (error "the two user passwords do not match"))
+    (unless (equal? root root-again)
+      (error "the two root passwords do not match"))
+    (let ((w (wizard-set wizard 'users
+                         (list (list (cons 'name name)
+                                     (cons 'group "users")
+                                     (cons 'password (crypt password s)))))))
+      (wizard-next
+       (wizard-set
+        (wizard-set (wizard-set w 'root-password (crypt root s))
+                    'root-ssh policy)
+        'root-ssh-keys keys)))))
+
+(define (page-apply step wizard values)
+  "The wizard that results from submitting VALUES to STEP.  The answer shape
+is decided here, so no front end can get it wrong."
+  (case step
+    ((language)
+     (let ((entry (assoc (%at values 0 "English") %interface-languages)))
+       (wizard-next (wizard-set-language wizard (if entry (cdr entry) 1)))))
+    ((locale) (page-apply-locale wizard values))
+    ((storage) (page-apply-storage wizard values))
+    ((source) (page-apply-source wizard values))
+    ((desktop) (page-apply-desktop wizard values))
+    ((software) (page-apply-software wizard values))
+    ((boot) (page-apply-boot wizard values))
+    ((network) (page-apply-network wizard values))
+    ((users) (page-apply-users wizard values))
+    (else wizard)))
