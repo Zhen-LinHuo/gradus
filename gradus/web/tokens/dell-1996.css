@@ -1,0 +1,51 @@
+/* tokens/dell-1996.css — the period one.
+   Workstation grey, teal, square corners and bevelled edges: the visual
+   language of the machines this installer is meant to run on. No soft
+   shadows — depth is a light edge and a dark edge, nothing else. */
+
+:root {
+  --color-bg: #c0c0c0;
+  --color-surface: #c0c0c0;
+  --color-surface-alt: #d4d0c8;
+  --color-text: #000000;
+  --color-muted: #404040;
+  --color-border: #808080;
+  --color-accent: #008080;
+  --color-accent-text: #ffffff;
+  --color-accent-soft: #b0d8d8;
+  --color-danger: #a00000;
+  --color-ok: #006000;
+
+  --font-sans: Tahoma, "MS Sans Serif", "Segoe UI", Geneva, Verdana, sans-serif;
+  --font-mono: "Courier New", Courier, monospace;
+
+  --space-1: 3px;
+  --space-2: 6px;
+  --space-3: 12px;
+  --space-4: 18px;
+  --space-5: 30px;
+
+  --radius-s: 0px;
+  --radius-m: 0px;
+  --radius-l: 0px;
+
+  --shadow-card: 2px 2px 0 #000000;
+  --shadow-pop: 3px 3px 0 #000000;
+  --border-width: 2px;
+}
+
+[data-theme="dark"] {
+  --color-bg: #1a1a1a;
+  --color-surface: #262626;
+  --color-surface-alt: #333333;
+  --color-text: #e0e0e0;
+  --color-muted: #9a9a9a;
+  --color-border: #5a5a5a;
+  --color-accent: #00a8a8;
+  --color-accent-text: #001a1a;
+  --color-accent-soft: #123a3a;
+  --color-danger: #ff6060;
+  --color-ok: #50c878;
+  --shadow-card: 2px 2px 0 #000000;
+  --shadow-pop: 3px 3px 0 #000000;
+}
