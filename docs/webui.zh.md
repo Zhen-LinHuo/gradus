@@ -85,6 +85,7 @@ AGPL-3.0 承载不了它们。并且它的来源必须在此具名，使读者�
 | GET | `/api/wizard` | 当前步骤、其字段、字段值与选项列表 |
 | POST | `/api/wizard/next` | 前进一个步骤；执行该步骤的校验 |
 | POST | `/api/wizard/back` | 后退一个步骤 |
+| POST | `/api/wizard/jump` | 按索引跳到某步骤；中间若有页面必须先答，则拒绝 |
 | POST | `/api/wizard/values` | 设置当前步骤的字段值 |
 | POST | `/api/install/begin` | 第一次确认（擦除同意） |
 | GET | `/api/review` | 渲染出的声明及其背后的 answers |

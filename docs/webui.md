@@ -105,6 +105,7 @@ browser posts back is the values in field order, which is exactly what
 | GET | `/api/wizard` | Current step, its fields, their values and option lists |
 | POST | `/api/wizard/next` | Advance one step; runs the step's validation |
 | POST | `/api/wizard/back` | Return one step |
+| POST | `/api/wizard/jump` | Move to a step by index; refuses if a page in between must be answered first |
 | POST | `/api/wizard/values` | Set field values on the current step |
 | POST | `/api/install/begin` | First confirmation (erase consent) |
 | GET | `/api/review` | The rendered declaration and the answers behind it |
