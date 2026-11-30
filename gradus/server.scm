@@ -88,6 +88,12 @@ guessing what a random code happened to be."
 ;;; A code for one boot: short enough to type, long enough that guessing it
 ;;; across a network is not a plan.
 
+;;; Guile's `random` starts every process from the same fixed seed, so the
+;;; sequence below would repeat across boots: the pairing code would be the
+;;; same on every install, and a session token guessable.  Seed from the
+;;; platform once, before anything asks for a number.
+(set! *random-state* (random-state-from-platform))
+
 (define (pairing-code)
   (let ((alphabet "23456789ABCDEFGHJKLMNPQRSTUVWXYZ"))
     (list->string
