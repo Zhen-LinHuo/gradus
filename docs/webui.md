@@ -32,8 +32,10 @@ style = swapping one stylesheet. Dark mode follows `prefers-color-scheme`
 with a manual override on `data-theme`.
 
 The token files provided are **apple**, **expo**, **dell-1996** and
-**opencode**. Other enlisted styles can be generated the same way at any
-time.
+**opencode**. The shell loads **opencode** by default — the screen is mostly
+identifiers rather than prose, so its mono is reserved for values while the
+body keeps a sans face — and the other three stay one click away on the
+switcher. Other enlisted styles can be generated the same way at any time.
 
 Offline rule: no webfonts. Each token file names a system/bundled stack;
 styles whose identity needs a licensed face (Sohne, Aeonik Pro) fall back

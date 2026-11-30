@@ -29,7 +29,7 @@ function applyTheme(theme) {
 
 function initChrome() {
   const saved = localStorage.getItem(STORAGE_STYLE);
-  applyStyle(STYLES.includes(saved) ? saved : "apple");
+  applyStyle(STYLES.includes(saved) ? saved : "opencode");
   applyTheme(localStorage.getItem(STORAGE_THEME) || "light");
 
   document.querySelectorAll(".theme").forEach((button) => {
