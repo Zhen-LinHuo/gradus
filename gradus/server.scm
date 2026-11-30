@@ -325,6 +325,16 @@ an absolute path are both the answer being no."
           (xml-body '(status (@ (ok "yes")))))
         (error-body 400 "the field list and the value list disagree"))))
 
+(define (condition-text key args)
+  "The first string a condition carries — the message a human would read —
+falling back to the key itself.  Guile's misc-error puts its text in the
+second slot with #f before it, so only looking at the first is how a raw
+condition name ends up on screen."
+  (let loop ((args args))
+    (cond ((null? args) (symbol->string key))
+          ((string? (car args)) (car args))
+          (else (loop (cdr args))))))
+
 (define (api-next state)
   (let ((step (server-state-step state)))
     (catch #t
@@ -337,10 +347,7 @@ an absolute path are both the answer being no."
           (xml-body (page->sexp state))))
       (lambda (key . args)
         (error-body 400 "refused"
-                    (cons 'detail
-                          (if (and (pair? args) (string? (car args)))
-                              (car args)
-                              (format #f "~a" key))))))))
+                    (cons 'detail (condition-text key args)))))))
 
 (define (api-back state)
   (server-state-wizard-set! state (wizard-back (server-state-wizard state)))

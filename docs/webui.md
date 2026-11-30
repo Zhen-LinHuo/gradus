@@ -61,6 +61,17 @@ its source is named here, so a reader can tell what is ours and what is not.
 Nothing offered upstream to Guix comes out of `tokens/`: those patches are
 GPL-3.0 and are written for that tree (`implementation.md`).
 
+## Layout
+
+The step list lives in a **left sidebar**, not spread across the top: a
+column scales to however many steps the wizard gains without ever needing a
+second row, and it keeps the whole path visible at once — the shape YaST
+and Agama use for the same reason. The style picker and the dark-mode
+switch are **two controls at the bottom of the sidebar** — one dropdown for
+the style, one three-state button for system/light/dark — clear of the step
+list and always visible while the path scrolls. The page's own content is
+centred in the space the sidebar leaves.
+
 ## What the browser does better
 
 The page set in `pages.md` is the same for both front ends. The browser

@@ -22,24 +22,52 @@ let dirty = false;
 
 function applyStyle(style) {
   document.getElementById("tokens").href = `tokens/${style}.css`;
-  document.querySelectorAll(".theme").forEach((button) => {
-    button.setAttribute("aria-pressed", String(button.dataset.style === style));
-  });
+  const select = document.getElementById("style-select");
+  if (select) select.value = style;
   localStorage.setItem(STORAGE_STYLE, style);
 }
 
-function applyTheme(theme) {
-  document.documentElement.dataset.theme = theme;
-  localStorage.setItem(STORAGE_THEME, theme);
+// Dark mode follows the system unless the operator overrides it; the
+// override is remembered, and while "system" is chosen the page keeps
+// listening to the system's own changes.
+let themeMode = "system";
+const prefersDark = window.matchMedia("(prefers-color-scheme: dark)");
+
+function applyTheme(mode) {
+  themeMode = mode;
+  const effective =
+    mode === "system" ? (prefersDark.matches ? "dark" : "light") : mode;
+  document.documentElement.dataset.theme = effective;
+  localStorage.setItem(STORAGE_THEME, mode);
+  const toggle = document.getElementById("mode-toggle");
+  if (toggle) toggle.textContent = mode;
 }
 
 function initChrome() {
   const saved = localStorage.getItem(STORAGE_STYLE);
   applyStyle(STYLES.includes(saved) ? saved : "opencode");
-  applyTheme(localStorage.getItem(STORAGE_THEME) || "light");
 
-  document.querySelectorAll(".theme").forEach((button) => {
-    button.addEventListener("click", () => applyStyle(button.dataset.style));
+  const savedMode = localStorage.getItem(STORAGE_THEME);
+  applyTheme(["system", "light", "dark"].includes(savedMode)
+    ? savedMode
+    : "system");
+
+  const select = document.getElementById("style-select");
+  if (select) {
+    select.addEventListener("change", () => applyStyle(select.value));
+  }
+
+  const toggle = document.getElementById("mode-toggle");
+  if (toggle) {
+    // One control, three states: system → light → dark → system.
+    toggle.addEventListener("click", () => {
+      const order = ["system", "light", "dark"];
+      applyTheme(order[(order.indexOf(themeMode) + 1) % order.length]);
+    });
+  }
+
+  prefersDark.addEventListener("change", () => {
+    if (themeMode === "system") applyTheme("system");
   });
 }
 

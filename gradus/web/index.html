@@ -15,11 +15,17 @@
     <header class="rail">
       <span class="rail-title">Gradus</span>
       <ol class="steps" id="steps" aria-label="Installation steps"></ol>
-      <div class="themes" role="group" aria-label="Style">
-        <button class="theme" type="button" data-style="apple">apple</button>
-        <button class="theme" type="button" data-style="expo">expo</button>
-        <button class="theme" type="button" data-style="dell-1996">dell-1996</button>
-        <button class="theme" type="button" data-style="opencode">opencode</button>
+      <div class="rail-controls">
+        <label class="theme-picker" for="style-select">Style
+          <select id="style-select" class="theme" title="Visual style">
+            <option value="apple">apple</option>
+            <option value="expo">expo</option>
+            <option value="dell-1996">dell-1996</option>
+            <option value="opencode">opencode</option>
+          </select>
+        </label>
+        <button class="theme mode-toggle" id="mode-toggle" type="button"
+                title="Dark mode — click to cycle: system, light, dark">auto</button>
       </div>
     </header>
 
