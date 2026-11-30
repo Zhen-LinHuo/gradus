@@ -115,6 +115,26 @@ self-signed certificate's fingerprint are printed on the console of the
 machine being installed, because a certificate nobody can verify is an
 invitation to type a root password into the wrong page.
 
+## Two kinds of machine
+
+The web front end is one path, not the path, and it must not assume a
+console exists.
+
+- **The machine has some output, and the operator is elsewhere.** A screen,
+  a serial port, a service processor's console — something readable exists,
+  and the session's trust anchor is drawn from it. This is the only case the
+  web front end drives.
+- **The machine has no output at all** — a NAS or a soft router with no
+  video and no serial. The install is **unattended**: the answers are
+  prepared on another machine and carried by the medium or fetched at boot,
+  and nothing is driven from a browser. That is `--answers` in `contract.md`,
+  and it needs no pairing, no fingerprint and no console.
+
+Where the interactive path cannot establish its anchor, the answer is the
+unattended path, not a weaker check. A console is never assumed: the only
+thing assumed is that whoever drives interactively can produce the proof the
+session was set up with.
+
 ## Non-goals
 
 - No build tooling, no framework runtime, no remote registry assets.
