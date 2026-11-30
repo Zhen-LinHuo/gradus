@@ -12,6 +12,5 @@ Gradus 是 GNU Guix System 的通用安装器：它把安装决策变成一台�
 | [Web 前端](webui.md) | 浏览器前端：技术栈、主题、API | 开发 Web 前端时 |
 | [测试](testing.md) | 验收测试与硬件矩阵 | 准备发布时 |
 | [实现](implementation.md) | 语言、模块布局、Guix 边界、编码约定 | 添加模块时 |
-| [上游边界](upstream.md) | 什么属于 Guix、什么属于本项目 | 决定一个功能归属时 |
 
 路线图——已实现什么、下一步是什么——在 `README.md` 中。

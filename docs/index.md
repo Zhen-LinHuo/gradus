@@ -14,6 +14,5 @@ acceptance tests in `testing.md` are derived from them.
 | [Web UI](webui.md) | The browser front end: stack, theming, API | You are working on the web front end |
 | [Testing](testing.md) | Acceptance tests and the hardware matrix | You are preparing a release |
 | [Implementation](implementation.md) | Language, module layout, Guix boundary, coding conventions | You are adding a module |
-| [Upstream](upstream.md) | What belongs in Guix and what belongs here | You are deciding where a feature goes |
 
 The roadmap — what is implemented and what is next — lives in `README.md`.

@@ -43,18 +43,19 @@ site:
 site-deploy:
 	$(SITE) mike deploy --push --update-aliases \
 	  $$(sed -n 's/.*Product version: \*\*\([0-9.]*\)\*\*.*/\1/p' docs/architecture.md) latest
-	# mike mirrors the default version at the repository root but not the
-	# language directories inside it, while every English page's language
-	# switcher links to /zh/.  Without the link below, that switcher 404s.
+	# mike owns the version directory; the root is the front door and is
+	# rebuilt from the version just published, so /en/ and /zh/ are peers
+	# there and every page comes from the current build.
 	git fetch origin gh-pages
 	mkdir -p .build
 	rm -rf .build/pages-worktree
 	git worktree add --force .build/pages-worktree origin/gh-pages
-	cd .build/pages-worktree && ln -sfn latest/zh zh && \
-	  git add zh && \
+	./scripts/publish-root.sh .build/pages-worktree \
+	  $$(sed -n 's|^site_url: ||p' mkdocs.yml)
+	cd .build/pages-worktree && git add -A && \
 	  { git diff --cached --quiet || \
 	    git -c user.name=gradus-docs -c user.email=gradus-docs@localhost \
-	      commit -m "link the language directory at the root"; } && \
+	      commit -m "rebuild the published root"; } && \
 	  git push origin HEAD:gh-pages
 	git worktree remove --force .build/pages-worktree
 
