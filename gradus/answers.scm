@@ -18,7 +18,8 @@
             validate-answers
             answers-error
             answers-error?
-            non-empty-string?))
+            non-empty-string?
+            %known-keys))
 
 (define %known-keys
   '(schema-version profile locale timezone keyboard ntp host-name root-password

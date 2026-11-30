@@ -1,12 +1,14 @@
 # coreutils: the install step runs mkdir/chmod/cp, as it does on the medium.
 GUILE = guix shell --pure -q guix guile coreutils -- guile
+# gnutls: the TLS tests need the bindings and certtool, nothing else does.
+GUILE_TLS = guix shell --pure -q guix guile coreutils gnutls -- guile
 
 # Reader gate: every .scm file must survive a full read.  A missing or extra
 # parenthesis is caught here, with an exact line number, before any test runs.
 check-parens:
-	@$(GUILE) -c '(use-modules (ice-9 rdelim)) (define (check f) (catch #t (lambda () (call-with-input-file f (lambda (p) (let lp () (unless (eof-object? (read p)) (lp))))) #t) (lambda args (format (current-error-port) "FAIL: ~a~%" f) #f))) (define failures 0) (for-each (lambda (f) (unless (check f) (set! failures (1+ failures)))) (cdr (command-line))) (exit (if (> failures 0) 1 0))' $(shell git ls-files "*.scm")
+	@$(GUILE) --no-auto-compile scripts/check-syntax.scm $(shell git ls-files "*.scm")
 
-.PHONY: check check-parens walkthrough iso vm-install vm-clean site site-deploy
+.PHONY: check check-parens walkthrough webwalk iso vm-install vm-clean site site-deploy
 
 check: check-parens
 	$(GUILE) -L . tests/script.scm
@@ -18,9 +20,13 @@ check: check-parens
 	$(GUILE) -L . tests/install.scm
 	$(GUILE) -L . tests/wizard.scm
 	$(GUILE) -L . tests/wizard-set.scm
+	$(GUILE) -L . tests/pages.scm
+	$(GUILE) -L . tests/server.scm
+	$(GUILE) -L . tests/live.scm
 	$(GUILE) -L . tests/render.scm
 	$(GUILE) -L . tests/review.scm
 	$(GUILE) -L . tests/serialize.scm
+	$(GUILE_TLS) -L . tests/tls.scm
 	@echo 'checking that the front-end loads'
 	guix shell --pure -q guix guile guile-ncurses -- guile -L . -c '(use-modules (gradus tui))'
 
@@ -28,6 +34,11 @@ check: check-parens
 # nothing written.  Safe to run on any host.
 walkthrough:
 	python3 scripts/rig/pty-walk.py
+
+# The web front end over real sockets: what the console prints, what the
+# loopback listener serves, and what the LAN listener refuses until paired.
+webwalk:
+	python3 scripts/rig/web-walk.py
 
 # The documentation site: both languages.  The environment is provided by
 # whoever runs this — `guix shell -m guix.scm -- make site` — and this file

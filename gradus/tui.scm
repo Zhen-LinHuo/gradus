@@ -11,6 +11,7 @@
   #:use-module (gradus fs)
   #:use-module (gradus package-groups)
   #:use-module (gradus install)
+  #:use-module (gradus pages)
   #:use-module (gradus render)
   #:use-module (gradus review)
   #:use-module (gradus storage)
@@ -241,94 +242,13 @@ also quits.  The default is pre-filled so it can be edited rather than retyped."
   (read-line* win 9 2 "> " "" #t)
   (wizard-next (wizard-set-language wizard 1)))
 
-(define (%disk-name entry)
-  (string-append "/dev/" entry))
-
-(define (%disk-size entry)
-  "Size of the block device ENTRY in GB, from sysfs."
-  (let ((path (format #f "/sys/block/~a/size" entry)))
-    (if (file-exists? path)
-        (let ((sectors (call-with-input-file path
-                         (lambda (port)
-                           (or (string->number (string-trim-both (read-line port))) 0)))))
-          (/ (* sectors 512.0) (expt 1024 3)))
-        0)))
-
-(define (%disks)
-  "Whole block devices.  Loop, ram and device-mapper nodes are not disks.  A
-disk that is in use is listed too, with its mount points, so the operator can
-see why: hiding a disk they expect is worse than showing it with a warning."
-  (let ((dir (opendir "/sys/block")))
-    (let loop ((found '()))
-      (let ((entry (readdir dir)))
-        (cond ((eof-object? entry)
-               (closedir dir)
-               (reverse found))
-              ((or (member entry '("." ".."))
-                   (string-prefix? "loop" entry)
-                   (string-prefix? "ram" entry)
-                   (string-prefix? "zram" entry)
-                   (string-prefix? "sr" entry)
-                   (string-prefix? "dm-" entry)
-                   (string-prefix? "md" entry))
-               (loop found))
-              ((not (file-exists? (format #f "/sys/block/~a/size" entry)))
-               (loop found))
-              (else (loop (cons entry found))))))))
-
-(define (%mounts)
-  "The (device . mount-point) pairs currently mounted."
-  (let ((lines (string-split
-                (call-with-input-file "/proc/mounts" read-string) #\newline)))
-    (filter-map
-     (lambda (line)
-       (let ((fields (string-split line #\space)))
-         (and (>= (length fields) 2)
-              (cons (list-ref fields 0) (list-ref fields 1)))))
-     lines)))
-
-(define (%disk-mounts disk)
-  "Mount points held by DISK or any of its partitions."
-  (filter-map (lambda (entry)
-                (and (string-prefix? disk (car entry)) (cdr entry)))
-              (%mounts)))
-
-(define (ram-mib)
-  "The machine's memory, in MiB, from /proc/meminfo."
-  (call-with-input-file "/proc/meminfo"
-    (lambda (port)
-      (let loop ((line (read-line port)))
-        (cond ((eof-object? line) 1024)
-              ((string-prefix? "MemTotal:" line)
-               (let ((fields (string-tokenize line)))
-                 (max 1024 (quotient (or (string->number (cadr fields)) 1048576) 1024))))
-              (else (loop (read-line port))))))))
-
 (define (ask-password wizard win y label)
   "Ask for a secret: the characters are not echoed."
   (put win y 2 label)
   (read-line* win (+ y 1) 2 "> " "" #f))
 
-(define (salt)
-  "A crypt(3) salt, so the password never leaves this process in clear."
-  (let ((chars "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"))
-    (string-append "$6$"
-                   (list->string
-                    (map (lambda (ignored)
-                           (string-ref chars (random (string-length chars))))
-                         (iota 8)))
-                   "$")))
-
 (define (replace-at lst i value)
   (append (take lst i) (list value) (drop lst (+ i 1))))
-
-(define (make-field label kind value options)
-  (vector label kind value options))
-(define (field-label f) (vector-ref f 0))
-(define (field-kind f) (vector-ref f 1))
-(define (field-value f) (vector-ref f 2))
-(define (field-options f) (vector-ref f 3))
-(define (field-with-value f v) (make-field (field-label f) (field-kind f) v (field-options f)))
 
 (define (show-value v)
   (cond ((string? v) v) ((symbol? v) (symbol->string v))
@@ -426,8 +346,8 @@ fields once an `action' row is activated."
 
 (define (%disk-note entry)
   "Say when a disk is in use, rather than hiding it."
-  (let ((dev (%disk-name entry)))
-    (let ((used (filter (lambda (m) (string-prefix? dev (car m))) (%mounts))))
+  (let ((dev (disk-name entry)))
+    (let ((used (filter (lambda (m) (string-prefix? dev (car m))) (mounted-pairs))))
       (if (pair? used)
           (format #f "   [in use: ~a]" (cdr (car used)))
           ""))))
@@ -492,15 +412,15 @@ fields once an `action' row is activated."
 picks `none'.  Each becomes a mount point on its own disk, with its own erase
 consent: one consent never covers two disks.  `/' is not offered here because
 it belongs to the system disk, and the validator says so."
-  (let ((all (filter (lambda (entry) (not (equal? (%disk-name entry) system-disk)))
-                     (%disks))))
+  (let ((all (filter (lambda (entry) (not (equal? (disk-name entry) system-disk)))
+                     (whole-disks))))
     (let loop ((taken '()))
       (let* ((free (filter (lambda (entry)
-                             (not (member (%disk-name entry) taken)))
+                             (not (member (disk-name entry) taken)))
                            all))
              (labels (map (lambda (entry)
                             (format #f "~a  (~a MiB)"
-                                    (%disk-name entry) (%disk-mib entry)))
+                                    (disk-name entry) (%disk-mib entry)))
                           free))
              (fields (list (make-field "Extra disk" 'menu "none"
                                        (cons "none" labels))
@@ -530,19 +450,19 @@ it belongs to the system disk, and the validator says so."
                    (filesystem (field-value (list-ref r 4))))
               (if (not consent?)
                   '()
-                  (cons (list (cons 'device (%disk-name entry))
+                  (cons (list (cons 'device (disk-name entry))
                               (cons 'erase #t)
                               (cons 'partitions
                                     (list (list (cons 'mount-point mount-point)
                                                 (cons 'size size)
                                                 (cons 'filesystem filesystem)))))
-                        (loop (cons (%disk-name entry) taken))))))))))
+                        (loop (cons (disk-name entry) taken))))))))))
 
 (define (page-storage win wizard)
-  (let* ((disks (%disks))
+  (let* ((disks (whole-disks))
          (labels (map (lambda (d)
                         (format #f "~a  (~a MiB)~a"
-                                (%disk-name d) (%disk-mib d) (%disk-note d)))
+                                (disk-name d) (%disk-mib d) (%disk-note d)))
                       disks))
          (efi? (eq? (firmware-bootloader) 'grub-efi))
          (fields (list (make-field "Target disk" 'menu
@@ -567,7 +487,7 @@ it belongs to the system disk, and the validator says so."
     (let* ((label (field-value (list-ref r 0)))
            (index (or (list-index (lambda (l) (equal? l label)) labels) 0))
            (entry (list-ref disks index))
-           (disk (%disk-name entry))
+           (disk (disk-name entry))
            (total (%disk-mib entry))
            (mode (if (equal? "LVM" (field-value (list-ref r 1))) 'lvm 'simple))
            (fs (field-value (list-ref r 2)))
@@ -626,40 +546,6 @@ it belongs to the system disk, and the validator says so."
                                          (list (cons 'mode 'luks)
                                                (cons 'name "cryptroot")
                                                (cons 'passphrase first))))))))))))))))
-
-(define %keyboards
-  '("us" "gb" "de" "fr" "es" "it" "pt" "nl" "be" "ch" "at" "se" "no" "dk"
-    "fi" "is" "pl" "cz" "sk" "hu" "ro" "ru" "ua" "tr" "gr" "il" "br" "ca"
-    "dvorak" "colemak"))
-
-(define %timezones
-  '("UTC" "Europe/London" "Europe/Dublin" "Europe/Lisbon" "Europe/Madrid"
-    "Europe/Paris" "Europe/Brussels" "Europe/Amsterdam" "Europe/Berlin"
-    "Europe/Zurich" "Europe/Vienna" "Europe/Prague" "Europe/Warsaw"
-    "Europe/Budapest" "Europe/Rome" "Europe/Athens" "Europe/Helsinki"
-    "Europe/Stockholm" "Europe/Oslo" "Europe/Copenhagen" "Europe/Kyiv"
-    "Europe/Moscow" "Europe/Istanbul" "Asia/Jerusalem" "Asia/Dubai"
-    "Asia/Karachi" "Asia/Kolkata" "Asia/Dhaka" "Asia/Bangkok"
-    "Asia/Shanghai" "Asia/Hong_Kong" "Asia/Taipei" "Asia/Singapore"
-    "Asia/Tokyo" "Asia/Seoul" "Australia/Sydney" "Australia/Perth"
-    "Pacific/Auckland" "America/Sao_Paulo" "America/Argentina/Buenos_Aires"
-    "America/Santiago" "America/Mexico_City" "America/Los_Angeles"
-    "America/Denver" "America/Chicago" "America/New_York" "America/Toronto"
-    "Africa/Cairo" "Africa/Lagos" "Africa/Johannesburg" "Africa/Nairobi"))
-
-(define %locales
-  '("en_US.utf8" "en_GB.utf8" "de_DE.utf8" "fr_FR.utf8" "es_ES.utf8"
-    "it_IT.utf8" "pt_PT.utf8" "pt_BR.utf8" "nl_NL.utf8" "sv_SE.utf8"
-    "da_DK.utf8" "fi_FI.utf8" "nb_NO.utf8" "pl_PL.utf8" "cs_CZ.utf8"
-    "ru_RU.utf8" "uk_UA.utf8" "tr_TR.utf8" "el_GR.utf8" "he_IL.utf8"
-    "ar_SA.utf8" "hi_IN.utf8" "zh_CN.utf8" "zh_TW.utf8" "ja_JP.utf8"
-    "ko_KR.utf8"))
-
-;; The three time policies the contract offers.  `off' and `once' install no
-;; service at all, which is why they are named rather than implied by a
-;; checkbox: the difference is visible in the installed system.
-(define %ntp-policies
-  '((off . "Off") (once . "Synchronize once") (daemon . "Run as daemon")))
 
 (define (split-commas text)
   "Split TEXT on commas, dropping the empty pieces and the spaces around

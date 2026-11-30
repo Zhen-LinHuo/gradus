@@ -99,4 +99,12 @@
 
   (test-end "ordering"))
 
+;; The interactive mode prefers the web front end, so its assets have to be
+;; findable: without them the installer falls back to the console.
+(test-with-runner runner
+  (test-assert "the browser's assets are found when run from a checkout"
+    (let ((root (web-root)))
+      (and root (file-exists? (string-append root "/index.html"))
+             (file-exists? (string-append root "/frame.css"))))))
+
 (exit (if (zero? (test-runner-fail-count runner)) 0 1))

@@ -7,7 +7,7 @@
 
 ## 技术栈
 
-刻意**原生**：静态 HTML + CSS + JS，由 Guile web 服务器与 JSON API 一同直接提供。
+刻意**原生**：静态 HTML + CSS + JS，由 Guile web 服务器与 XML API 一同直接提供。
 没有构建链、没有 npm、没有 CI 的 node 步骤——资源直接运行于安装环境（live ISO、
 离线局域网）。交互就是 `fetch` + DOM；若某个界面需要更重的状态，可以加入一份
 内置的 `preact/htm` 文件，同样无需构建步骤。
@@ -52,6 +52,14 @@ AGPL-3.0 承载不了它们。并且它的来源必须在此具名，使读者�
 哪些不是。提供给 Guix 上游的任何内容都不出自 `tokens/`：那些补丁是 GPL-3.0，
 且是为那棵树写的（见 `implementation.md`）。
 
+## 布局
+
+步骤列表放在**左侧栏**，而不是横向铺在顶部：竖排能容纳向导未来的任意步骤数
+而不需要换行成第二行，同时整条路径一眼看全——YaST 与 Agama 出于同一理由
+采用这个形状。风格选择与深浅色切换是**侧栏底部的两个控件**——一个风格下拉，
+一个三态按钮（跟随系统/浅色/深色）——不干扰步骤列表，且随路径滚动时始终可见。
+页面内容在侧栏让出的空间里居中。
+
 ## 浏览器做得更好的地方
 
 `pages.md` 中的页面集合对两个前端是相同的。浏览器只是改变了其中两个页面的*手感*，
@@ -70,15 +78,22 @@ AGPL-3.0 承载不了它们。并且它的来源必须在此具名，使读者�
 
 ## API
 
-核心通过同一台状态机暴露一个 JSON API。前端读取向导状态、提交字段值、轮询进度；
+核心通过同一台状态机暴露一个 XML API。前端读取向导状态、提交字段值、轮询进度；
 核心在每次状态转移时校验，因此一个无效答案会被拒绝，所用的类型化条件与 CLI 报告的
 完全相同。
+
+选择 XML 作线格式，是因为 Guile 自己当不了线格式：核心的数据是 S 表达式，而浏览器
+没有读取 S 表达式的读取器。XML 是 S 表达式最接近的可移植形态——两者都是由具名节点
+构成、没有固定元数的树——所以 `sxml->xml` 与 `xml->sxml` 把同一结构原样搬过去，途中
+不发明任何东西：不改键名，也不必在"列表"与"对象"之间做区分。浏览器回传的是按字段
+顺序排列的值，正是 `page-apply` 要接收的形状。
 
 | 方法 | 路径 | 用途 |
 |:--|:--|:--|
 | GET | `/api/wizard` | 当前步骤、其字段、字段值与选项列表 |
 | POST | `/api/wizard/next` | 前进一个步骤；执行该步骤的校验 |
 | POST | `/api/wizard/back` | 后退一个步骤 |
+| POST | `/api/wizard/jump` | 按索引跳到某步骤；中间若有页面必须先答，则拒绝 |
 | POST | `/api/wizard/values` | 设置当前步骤的字段值 |
 | POST | `/api/install/begin` | 第一次确认（擦除同意） |
 | GET | `/api/review` | 渲染出的声明及其背后的 answers |
@@ -88,12 +103,131 @@ AGPL-3.0 承载不了它们。并且它的来源必须在此具名，使读者�
 该 API 是状态机的传输层，而不是状态机的第二份实现：每一次变更都经过 TUI 所调用的
 同一套校验，而安装本身就是同一次 `guix system init`。
 
+### 消息形状
+
+每个响应一个元素。属性说明"这是什么"，子元素说明"它说什么"。
+
+```xml
+<!-- GET /api/wizard -->
+<wizard step="locale" index="1" language="1" can-back="yes" can-next="yes">
+  <title>Localisation</title>
+  <intro></intro>
+  <steps>
+    <step name="language" index="0" title="Interface language" current="no"/>
+    <step name="locale" index="1" title="Localisation" current="yes"/>
+    <!-- 每步一个，按向导顺序 -->
+  </steps>
+  <fields>
+    <field label="Keyboard layout" kind="menu" value="us">
+      <option>us</option>
+      <option>gb</option>
+      <!-- 完整列表，绝不只给样例 -->
+    </field>
+    <field label="NTP servers" kind="text" value="0.pool.ntp.org"></field>
+  </fields>
+</wizard>
+```
+
+| 消息 | 形状 |
+|:--|:--|
+| `POST /api/wizard/values` | `<values><value>…</value></values>`——每个字段一个，按字段顺序 |
+| `POST /api/wizard/jump` | `<jump><index>3</index></jump>` |
+| `POST /api/pair` | `<pair><code>…</code></pair>` |
+| 无需多言的成功 | `<status ok="yes"/>` |
+| 任何拒绝 | `<error code="400"><message>…</message><detail>…</detail></error>` |
+| `GET /api/review` | `<review prepared="no">…<summary><row><key>…</key><value>…</value></row>…</summary></review>` |
+| `GET /api/progress` | `<progress stage="idle"><log>…</log></progress>` |
+
+`kind` 只能是 `menu`、`text`、`password`、`check`、`action` 之一。值按字段顺序
+传递，因为那正是 `page-fields` 产出它们的顺序、也是 `page-apply` 接收它们的顺序
+—— 与控制台读取的顺序相同。
+
+声明了实体（`<!DOCTYPE`）的请求体会在解析器看到之前被拒绝：Guile 的解析器会解析
+外部实体，而一个请求绝不应该指定本机上的文件。
+
 ## 可达性
 
 服务器绑定到 live 环境的地址，使同一网络上的第二台机器能够驱动安装——
 控制台 TUI 通过串口服务的无头场景，改由 HTTP 提供。地址与自签名证书的指纹
 打印在被安装机器的控制台上，因为一张无人能核验的证书，等于邀请别人把 root
 口令敲进错误的页面。
+
+## 两种机器
+
+Web 前端是一条路径，不是唯一路径，且绝不可假设控制台存在。
+
+- **机器有某种输出，而操作者在别处。** 屏幕、串口、服务处理器的控制台——
+  存在某个可读之处，会话的信任锚就取自它。这是 Web 前端唯一会驱动安装的情形。
+- **机器完全没有输出** —— 没有视频口也没有串口的 NAS 或软路由。安装是
+  **无人值守**的：答案在另一台机器上准备好，随介质携带或在启动时取回，
+  浏览器不驱动任何东西。这正是 `contract.md` 中的 `--answers`，
+  它不需要配对、不需要指纹、也不需要控制台。
+
+交互路径无法建立其信任锚时，答案是走无人值守路径，而不是放松检查。
+控制台从不被假设；唯一被假设的是：谁要交互式驱动，谁就得拿出会话建立时所用的凭据。
+
+## 鉴权
+
+loopback 监听器什么都不问。本机上的浏览器没有可被攻击的网络路径，而本地安装正是
+这种情形。
+
+LAN 监听器要求证明操作者能读到这台机器的输出。证明就是**配对码**，与其他输出印在
+同一处：
+
+```text
+Web UI:              https://192.168.1.5:8443/
+pairing code:        K7M2QDXZ
+certificate SHA-256: a65fdc99d251d045ee97a079261080f675e67ce9e85456bd84c256ffde52fde1
+```
+
+配对码在服务器启动时生成，在 `POST /api/pair` 处一次性换取会话 cookie，此后每个
+LAN 请求都必须携带它；没有它，API 回 `401`，什么都不渲染。
+
+它精确买到的是：网络上的其他人无法驱动这次安装。它买不到的是：它不能证明这台机器
+是它自称的那台——那是指纹的职责，而两者都来自只有身处这台机器的人才能读到的输出。
+两者互不替代。
+
+## TLS
+
+LAN 监听器是 HTTPS，因为配对码以及随后的口令本会沿同一条明文线路传输。
+
+- 服务器启动时由 `certtool` 生成自签名证书与私钥，放在一个全新的临时目录里，
+  控制台打印证书的 SHA-256。操作者拿它与浏览器拒绝信任的那个比对——同一种形状，
+  肉眼可比。
+- loopback 监听器保持纯 HTTP。没有任何东西离开本机，而本地安装不该为一条不可能
+  被监听的连接弹出证书警告。
+- 两个监听器在同一进程中并行。若 LAN 那个起不来——没有 gnutls、没有 certtool、
+  端口被占——它会说明原因，而 loopback 继续服务：一种传输不可用，不许把安装器
+  一起拖下水。
+
+`gradus/tls.scm` 是唯一触碰 gnutls 的模块，且按需加载，因此那些从不在 LAN 上
+监听的模式永远不需要它。
+
+## live 介质
+
+Web 前端从介质上运行，所以介质要带上它——离线局域网的全部所需都来自这个镜像：
+没有 CDN、没有 npm、没有 registry。
+
+- `gradus/web/` —— 外壳、四个 token 文件、`app.js`。服务器从磁盘提供它们，
+  不从任何别处取。
+- `GRADUS_WEB_ROOT` —— 这些文件的位置，为 live 系统设置好，免得安装器去猜。
+  既不在检出目录里、又没有这个变量时，交互模式回退到控制台（见上节）：不在场的
+  资源无法凭空变出来。
+- `gnutls` —— Scheme 绑定与 `certtool`（证书由它生成）。只有 LAN 监听器需要它：
+  控制台前端与 loopback 都不需要；缺失时安装器会说明，并继续在 loopback 地址上
+  服务，而不是拒绝启动。
+
+## 用哪个前端
+
+交互式安装——契约 §2 中不带任何选项的 `gradus`——先试 Web 前端：它更友好，
+openSUSE 的安装器也做了同样的选择。控制台是**回退**，而不是一个模式：当 Web 服务器
+起不来（缺资源、端口被占），安装器仍以 TUI 出现。恰好哪种界面可用，绝不能决定这台
+机器能不能被安装。
+
+`--tui` 直接要求控制台；校验模式（`--dry-run`）也留在那里：Web 服务器没有
+dry-run 的概念，把它送过去会真的开始安装。
+
+无人值守安装两者都不经过——见上一节。
 
 ## 非目标
 

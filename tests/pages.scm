@@ -1,0 +1,219 @@
+;;; tests/pages.scm — the page model every front end shares.
+;;; Copyright © 2026 Zhen-Lin Huo <zhen-lin.huo@gmx.com>
+;;;
+;;; This file is part of Gradus.
+
+(use-modules (srfi srfi-1)
+             (srfi srfi-64)
+             (ice-9 format)
+             (gradus answers)
+             (gradus pages)
+             (gradus wizard))
+
+(define runner (test-runner-simple))
+(test-runner-current runner)
+
+(define w (make-wizard))
+
+;;; The field model is data, so a front end can render it without a terminal.
+
+(test-equal "a field carries label, kind, value and options"
+  '("Host name" text "gradus")
+  (let ((f (make-field "Host name" 'text "gradus" '())))
+    (list (field-label f) (field-kind f) (field-value f))))
+
+(test-equal "field-with-value keeps everything but the value"
+  "Timezone"
+  (field-label
+   (field-with-value (make-field "Timezone" 'menu "UTC" '("UTC")) "Europe/Berlin")))
+
+;;; Every step has a title, and every step that collects has fields.
+
+(for-each
+ (lambda (step)
+   (test-assert (string? (page-title step))
+     (format #f "every step has a title: ~a" step)))
+ %wizard-steps)
+
+(test-equal "the two action pages collect no fields"
+  '(review install)
+  (filter (lambda (step)
+            (and (page-actions? step)
+                 (null? (page-fields step w))))
+          %wizard-steps))
+
+(test-assert "locale collects five fields"
+  (= 5 (length (page-fields 'locale w))))
+
+(test-assert "storage collects at least the system disk's fields"
+  (>= (length (page-fields 'storage w)) 9))
+
+(test-assert "users collects the repeats that keep a typo honest"
+  (= 7 (length (page-fields 'users w))))
+
+;;; Option lists are whole: trimming them is a front end's decision.
+
+(test-assert "the keyboard list is not a sample" (>= (length %keyboards) 25))
+(test-assert "the timezone list spans continents" (>= (length %timezones) 40))
+(test-assert "the locale list is not a sample" (>= (length %locales) 20))
+(test-equal "three time policies, with their labels"
+  3 (length %ntp-policies))
+
+;;; The hardware probes read the machine, not a screen.
+
+(test-assert "whole-disks returns a list" (list? (whole-disks)))
+(test-assert "mounted-pairs returns a list" (list? (mounted-pairs)))
+(test-assert "ram-mib is a positive integer"
+  (and (integer? (ram-mib)) (positive? (ram-mib))))
+
+;;; Answer-writing: the answer shape is decided here, not by a front end.
+
+(test-equal "language moves on to the next step"
+  'locale (wizard-step (page-apply 'language w (list "English"))))
+
+(test-equal "the interface language index follows the label"
+  1 (wizard-language (page-apply 'language w (list "English"))))
+
+(let* ((w1 (page-apply 'locale w (map field-value (page-fields 'locale w))))
+       (answers (wizard-answers w1)))
+  (test-equal "locale writes the keyboard" "us"
+    (assq-ref answers 'keyboard))
+  (test-equal "locale writes the timezone" "UTC"
+    (assq-ref answers 'timezone))
+  (test-equal "ntp carries its policy and its servers"
+    '((policy . daemon) (servers "0.pool.ntp.org"))
+    (assq-ref answers 'ntp)))
+
+(let* ((fields (page-fields 'locale w))
+       (without (map (lambda (f)
+                       (if (string=? (field-label f) "NTP time sync")
+                           f
+                           f))
+                     fields))
+       (w1 (page-apply 'locale w (append (take (map field-value without) 3)
+                                          (list "Off" "0.pool.ntp.org")))))
+  (test-equal "a policy of off installs no server list"
+    '((policy . off))
+    (assq-ref (wizard-answers w1) 'ntp)))
+
+(let* ((checks (page-fields 'desktop w))
+       (w1 (page-apply 'desktop w
+                       (map (lambda (f)
+                              (and (eq? (field-kind f) 'check)
+                                   (string=? (field-label f) "GNOME")))
+                            checks))))
+  (test-equal "one ticked environment becomes a Guix name"
+    '(gnome) (assq-ref (wizard-answers w1) 'desktop))
+  (test-equal "tickling anything turns the profile into desktop"
+    "desktop" (assq-ref (wizard-answers w1) 'profile)))
+
+(test-equal "nothing tickled keeps the profile headless"
+  "headless"
+  (assq-ref (wizard-answers
+             (page-apply 'desktop w
+                         (map (lambda (f) #f) (page-fields 'desktop w))))
+            'profile))
+
+;;; Passwords leave this process only as crypt(3) strings, and the repeat is
+;;; compared here so that no front end can forget.
+
+(let* ((w1 (page-apply 'users w
+                       (list "alice" "s3cret" "s3cret" "r00t" "r00t"
+                            "disabled" "")))
+       (answers (wizard-answers w1)))
+  (test-assert "the user password is hashed"
+    (string-prefix? "$6$" (assq-ref (car (assq-ref answers 'users)) 'password)))
+  (test-assert "the root password is hashed"
+    (string-prefix? "$6$" (assq-ref answers 'root-password)))
+  (test-equal "root ssh defaults to disabled" 'disabled
+    (assq-ref answers 'root-ssh)))
+
+(test-error "mismatched repeats are refused" #t
+            (page-apply 'users w (list "alice" "a" "b" "r" "r" "disabled" "")))
+
+;;; The boot page writes the whole bootloader answer, not only its name.
+
+(let* ((w1 (page-apply 'boot w (map field-value (page-fields 'boot w))))
+       (boot (assq-ref (wizard-answers w1) 'boot)))
+  (test-equal "boot holds the bootloader this firmware can boot"
+    (firmware-bootloader)
+    (assq-ref boot 'bootloader))
+  (test-equal "boot holds a timeout" 5 (assq-ref boot 'timeout))
+  (test-equal "the kernel package lives inside the boot answer" 'linux-libre
+    (assq-ref boot 'kernel))
+  (test-equal "generations live inside the boot answer" 5
+    (assq-ref boot 'keep-generations))
+  (test-assert "nothing boot-related leaks to a top-level key"
+    (not (assq 'kernel (wizard-answers w1)))))
+
+;;; The source page: an official builder is recognised, and a proxy of "" is
+;;; no proxy at all.
+
+(let* ((w1 (page-apply 'source w
+                       (list "https://mirror.sjtu.edu.cn/guix\nhttps://ci.guix.gnu.org"
+                             ""
+                             "http://proxy.example:3128")))
+       (source (assq-ref (wizard-answers w1) 'source))
+       (services (assq-ref source 'substitute-services)))
+  (test-equal "two services, in the order given" 2 (length services))
+  (test-equal "the first service keeps the mirror's kind" 'mirror
+    (assq-ref (car services) 'kind))
+  (test-equal "the project's builders are official" 'official
+    (assq-ref (cadr services) 'kind))
+  (test-equal "a proxy is recorded" "http://proxy.example:3128"
+    (assq-ref (wizard-answers w1) 'proxy)))
+
+(test-equal "an empty proxy is no proxy"
+  #f (assq-ref (wizard-answers
+                (page-apply 'source w (list "https://ci.guix.gnu.org" "" "")))
+               'proxy))
+
+;;; Network: the mode decides the answer's shape.
+
+(let* ((w1 (page-apply 'network w
+                       (list "nas" "Static" "eno1" "10.0.0.2/24" "10.0.0.1"
+                             "10.0.0.53\n1.1.1.1")))
+       (network (assq-ref (wizard-answers w1) 'network)))
+  (test-equal "the host name" "nas" (assq-ref (wizard-answers w1) 'host-name))
+  (test-equal "static mode" 'static (assq-ref network 'management))
+  (test-equal "two name servers, split from the line list"
+    '("10.0.0.53" "1.1.1.1") (assq-ref network 'name-servers)))
+
+(test-equal "dhcp is the default mode"
+  'dhcp (assq-ref (assq-ref (wizard-answers
+                             (page-apply 'network w
+                                         (map field-value
+                                              (page-fields 'network w))))
+                            'network)
+                   'management))
+
+;;; Storage: the label a front end shows is matched back to a device, so a
+;;; re-ordered list cannot silently pick another disk.
+
+(let* ((w1 (page-apply 'storage w (map field-value (page-fields 'storage w))))
+       (storage (assq-ref (wizard-answers w1) 'storage)))
+  (test-assert "storage answers exist" (pair? storage))
+  (test-equal "the table type is written" 'gpt
+    (assq-ref storage 'table-type)))
+
+;;; A salt is a salt.
+
+(test-equal "every salt is a sha-512 prefix" "$6$"
+  (substring (salt) 0 3))
+
+;;; Every key a page writes must be one the answer file admits.  A page that
+;;; wrote a top-level `kernel' would be rejected by validate-answers at the
+;;; very end of the flow — after the operator had already committed a disk.
+
+(for-each
+ (lambda (step)
+   (let* ((fields (page-fields step w))
+          (w1 (page-apply step w (map field-value fields)))
+          (unknown (filter (lambda (key) (not (memq key %known-keys)))
+                           (map car (wizard-answers w1)))))
+     (test-equal (format #f "step ~a writes only keys the answer file admits"
+                         step)
+       '() unknown)))
+ %wizard-steps)
+
+(exit (if (zero? (test-runner-fail-count runner)) 0 1))

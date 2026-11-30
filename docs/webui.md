@@ -9,7 +9,7 @@ fields, submits answers, polls progress — and never owns installation state.
 ## Stack
 
 Deliberately **vanilla**: static HTML + CSS + JS served directly by the
-Guile web server alongside the JSON API. No build chain, no npm, no CI node
+Guile web server alongside the XML API. No build chain, no npm, no CI node
 step — the assets run from the installer environment (live ISO, offline
 LAN). Interactivity is `fetch` + DOM; if a screen ever needs heavier
 state, a vendored `preact/htm` file can be added without a build step.
@@ -61,6 +61,17 @@ its source is named here, so a reader can tell what is ours and what is not.
 Nothing offered upstream to Guix comes out of `tokens/`: those patches are
 GPL-3.0 and are written for that tree (`implementation.md`).
 
+## Layout
+
+The step list lives in a **left sidebar**, not spread across the top: a
+column scales to however many steps the wizard gains without ever needing a
+second row, and it keeps the whole path visible at once — the shape YaST
+and Agama use for the same reason. The style picker and the dark-mode
+switch are **two controls at the bottom of the sidebar** — one dropdown for
+the style, one three-state button for system/light/dark — clear of the step
+list and always visible while the path scrolls. The page's own content is
+centred in the space the sidebar leaves.
+
 ## What the browser does better
 
 The page set in `pages.md` is the same for both front ends. The browser
@@ -86,16 +97,26 @@ browser.
 
 ## API
 
-The core exposes a JSON API over the same state machine. The front end
+The core exposes an XML API over the same state machine. The front end
 reads wizard state, posts field values, and polls progress; the core
 validates on every transition, so an invalid answer is rejected with the
 same typed condition the CLI reports.
+
+XML is the wire format because Guile itself cannot be the wire. The core's
+data is S-expressions, and a browser has no reader for them. XML is the
+closest thing an S-expression has to a portable form — both are trees of
+named nodes with no fixed arity — so `sxml->xml` and `xml->sxml` carry the
+same structure across with nothing invented for the journey: no key
+renaming, no distinction to draw between a list and an object. What the
+browser posts back is the values in field order, which is exactly what
+`page-apply` takes.
 
 | Method | Path | Purpose |
 |:--|:--|:--|
 | GET | `/api/wizard` | Current step, its fields, their values and option lists |
 | POST | `/api/wizard/next` | Advance one step; runs the step's validation |
 | POST | `/api/wizard/back` | Return one step |
+| POST | `/api/wizard/jump` | Move to a step by index; refuses if a page in between must be answered first |
 | POST | `/api/wizard/values` | Set field values on the current step |
 | POST | `/api/install/begin` | First confirmation (erase consent) |
 | GET | `/api/review` | The rendered declaration and the answers behind it |
@@ -106,6 +127,50 @@ The API is a transport for the state machine, not a second implementation of
 it: every mutation goes through the same validation the TUI calls, and the
 installation itself is the same `guix system init`.
 
+### Message shapes
+
+One element per response. Attributes carry what a page is; children carry
+what it says.
+
+```xml
+<!-- GET /api/wizard -->
+<wizard step="locale" index="1" language="1" can-back="yes" can-next="yes">
+  <title>Localisation</title>
+  <intro></intro>
+  <steps>
+    <step name="language" index="0" title="Interface language" current="no"/>
+    <step name="locale" index="1" title="Localisation" current="yes"/>
+    <!-- one per step, in wizard order -->
+  </steps>
+  <fields>
+    <field label="Keyboard layout" kind="menu" value="us">
+      <option>us</option>
+      <option>gb</option>
+      <!-- the whole list, never a sample -->
+    </field>
+    <field label="NTP servers" kind="text" value="0.pool.ntp.org"></field>
+  </fields>
+</wizard>
+```
+
+| Message | Shape |
+|:--|:--|
+| `POST /api/wizard/values` | `<values><value>…</value></values>` — one per field, in field order |
+| `POST /api/wizard/jump` | `<jump><index>3</index></jump>` |
+| `POST /api/pair` | `<pair><code>…</code></pair>` |
+| a success with nothing more to say | `<status ok="yes"/>` |
+| any refusal | `<error code="400"><message>…</message><detail>…</detail></error>` |
+| `GET /api/review` | `<review prepared="no">…<summary><row><key>…</key><value>…</value></row>…</summary></review>` |
+| `GET /api/progress` | `<progress stage="idle"><log>…</log></progress>` |
+
+`kind` is one of `menu`, `text`, `password`, `check`, `action`. Values travel
+in field order because that is the order `page-fields` produced them in and
+the order `page-apply` takes them in — the same order the console reads.
+
+A body that declares an entity (`<!DOCTYPE`) is refused before the parser
+sees it: Guile's parser resolves external entities, and a request must never
+name a file on this machine.
+
 ## Reach
 
 The server binds to the live environment's address so a second machine on
@@ -114,6 +179,102 @@ TUI serves over serial, served over HTTP instead. The address and the
 self-signed certificate's fingerprint are printed on the console of the
 machine being installed, because a certificate nobody can verify is an
 invitation to type a root password into the wrong page.
+
+## Two kinds of machine
+
+The web front end is one path, not the path, and it must not assume a
+console exists.
+
+- **The machine has some output, and the operator is elsewhere.** A screen,
+  a serial port, a service processor's console — something readable exists,
+  and the session's trust anchor is drawn from it. This is the only case the
+  web front end drives.
+- **The machine has no output at all** — a NAS or a soft router with no
+  video and no serial. The install is **unattended**: the answers are
+  prepared on another machine and carried by the medium or fetched at boot,
+  and nothing is driven from a browser. That is `--answers` in `contract.md`,
+  and it needs no pairing, no fingerprint and no console.
+
+Where the interactive path cannot establish its anchor, the answer is the
+unattended path, not a weaker check. A console is never assumed: the only
+thing assumed is that whoever drives interactively can produce the proof the
+session was set up with.
+
+## Authentication
+
+The loopback listener asks for nothing. A browser on the machine itself has
+no network path to attack, and that is the case the local install lives in.
+
+The LAN listener asks for proof that the operator can read this machine's
+output. The proof is the **pairing code**, printed where the other output is
+printed:
+
+```text
+Web UI:              https://192.168.1.5:8443/
+pairing code:        K7M2QDXZ
+certificate SHA-256: a65fdc99d251d045ee97a079261080f675e67ce9e85456bd84c256ffde52fde1
+```
+
+The code is made when the servers start, exchanged once for a session cookie
+at `POST /api/pair`, and required on every other LAN request; without it the
+API answers `401` and renders nothing.
+
+What that buys, precisely: someone else on the network cannot drive the
+installation. What it does not buy: it does not prove this machine is the one
+it claims to be — that is the fingerprint's job, and both come from output
+only an operator at this machine can read. Neither replaces the other.
+
+## TLS
+
+The LAN listener is HTTPS, because the pairing code and then the passwords
+would otherwise travel down the same clear wire.
+
+- `certtool` makes a self-signed certificate and key when the servers start,
+  in a fresh temporary directory, and the console prints the certificate's
+  SHA-256. The operator holds it against the one the browser refuses to
+  trust — the same shape, comparable by eye.
+- The loopback listener stays plain HTTP. Nothing leaves the box, and a local
+  install should not open with a certificate warning for a connection that
+  cannot be intercepted.
+- The two listeners run side by side in one process. If the LAN one cannot
+  start — gnutls or certtool missing, the port taken — it says so and the
+  loopback one keeps serving: an unavailable transport must not take the
+  installer down with it.
+
+`gradus/tls.scm` is the only module that touches gnutls, and it is loaded on
+demand, so the modes that never listen on a LAN never need it.
+
+## Live medium
+
+The web front end runs from the medium, so the medium carries it — and an
+offline LAN gets everything it needs from this image: no CDN, no npm, no
+registry.
+
+- `gradus/web/` — the shell, the four token files, `app.js`. The server
+  serves them from disk; nothing is fetched from anywhere else.
+- `GRADUS_WEB_ROOT` — where those files are, set for the live system so the
+  installer finds them without guessing. Outside a checkout and without the
+  variable, the interactive mode falls back to the console (see above),
+  because assets that are not there cannot be wished into place.
+- `gnutls` — the Scheme bindings and `certtool`, which makes the
+  certificate. Only the LAN listener needs it: the console front end and the
+  loopback one run without it, and when it is absent the installer says so
+  and keeps serving on the loopback address rather than refusing to start.
+
+## Which front end
+
+For an interactive install — contract §2's `gradus` with nothing else — the
+web front end is tried first: it is the friendlier surface, and openSUSE's
+installer made the same choice. The console is the fallback rather than a
+mode: when the web server cannot start, for want of its assets or a free
+port, the installer still comes up as a TUI. Which surface happens to be
+available must never decide whether the machine can be installed.
+
+`--tui` asks for the console directly, and validation mode (`--dry-run`)
+stays there: the web server has no notion of a dry run, and sending it one
+would install for real.
+
+An unattended install reaches neither — see the section above.
 
 ## Non-goals
 

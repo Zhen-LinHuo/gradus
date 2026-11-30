@@ -20,7 +20,8 @@
             absolute-path
             apply-proxy-environment
             install-answers
-            install-config))
+            install-config
+            web-root))
 
 (define %version "0.3.0")
 (define %contract-version 1)
@@ -104,14 +105,63 @@ options and missing values are usage errors."
       ((option . _)
        (usage-error "unknown or incomplete option: ~a" option)))))
 
+;;; The interactive front end.  A person is installing, so the web front end
+;;; is tried first — it is the friendlier surface — and the console is the
+;;; fallback: the web server needs its assets and a free port, and a machine
+;;; that has neither still has to be installable.
+
+(define (web-root)
+  "Where the browser's own files live, or #f when they are not there.  The
+environment variable wins — the live medium sets it — then the checkout's
+gradus/web when the installer is run from the repository."
+  (let ((candidates (filter identity
+                            (list (getenv "GRADUS_WEB_ROOT")
+                                  "gradus/web"))))
+    (find (lambda (path) (file-exists? path)) candidates)))
+
+(define (run-tui opts)
+  "Run the console front end.  Loaded on demand: it needs guile-ncurses, and
+the modes that do not show it should not pay for it."
+  ((module-ref (resolve-module '(gradus tui)) 'run-tui)
+   (assoc-ref opts 'dry-run?)))
+
+(define (run-interactive opts)
+  "Start the web front end; when it cannot start, run the console.  Either
+way a person gets an installer — which surface happens to be available must
+not decide whether the machine can be installed.  Validation mode stays on
+the console: the web server has no notion of --dry-run, and sending it there
+would install for real."
+  (if (assoc-ref opts 'dry-run?)
+      (begin
+        (log-line "validation mode runs on the console")
+        (run-tui opts))
+      (let ((root (web-root)))
+        (if (not root)
+            (begin
+              (log-line "no web assets found; using the console")
+              (run-tui opts))
+            (catch #t
+              (lambda ()
+                ((module-ref (resolve-module '(gradus server)) 'run-web)
+                 #:web-root root
+                 ;; A person is installing, and the LAN listener is the half
+                 ;; another machine drives; if it cannot start, run-web says
+                 ;; so and the loopback one keeps serving.
+                 #:lan? #t)
+                0)
+              (lambda (key . args)
+                (log-line "the web front end could not start (~a); using the console"
+                          (throw-message key args))
+                (run-tui opts)))))))
+
 (define (run opts)
   "Dispatch on parsed options OPTS and return an exit status."
   (cond
    ((assoc-ref opts 'tui?)
-    ;; Loaded on demand: the console front-end needs guile-ncurses, and the
-    ;; other modes should not pay for it.
-    ((module-ref (resolve-module '(gradus tui)) 'run-tui)
-     (assoc-ref opts 'dry-run?)))
+    (run-tui opts))
+   ((assoc-ref opts 'help?)
+    (usage)
+    0)
    ((assoc-ref opts 'version?)
     (format #t "gradus ~a (contract ~a)~%" %version %contract-version)
     0)
@@ -168,8 +218,9 @@ options and missing values are usage errors."
           (log-line "invalid configuration: ~a" args)
           (exit +exit-validation+)))))
    (else
-    (usage)
-    +exit-usage+)))
+    ;; Contract §2's interactive mode: `gradus` with nothing else.  The web
+    ;; front end is preferred and the console is the fallback.
+    (run-interactive opts))))
 
 (define (main args)
   "Entry point.  ARGS includes the program name."

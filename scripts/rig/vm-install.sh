@@ -69,7 +69,7 @@ if [ "$FW" = uefi ]; then
   cp "$OVMF_VARS_TEMPLATE" "$B/ovmf-vars.bin"
   OVMF_ARGS="-drive if=pflash,format=raw,readonly=on,file=$OVMF_CODE -drive if=pflash,format=raw,file=$B/ovmf-vars.bin"
 fi
-qemu-system-x86_64 -enable-kvm -m 8192 -display none -daemonize \
+qemu-system-x86_64 -enable-kvm -m 16384 -display none -daemonize \
   -serial "file:$B/serial-install.log" \
   -monitor "unix:$B/mon-install.sock,server,nowait" \
   -boot order=d \
