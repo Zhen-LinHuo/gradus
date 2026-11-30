@@ -53,7 +53,15 @@ mount -t tmpfs -o size=128m tmpfs /var/log 2>/dev/null || true
 mkdir -p /var/log/guix
 A=
 mkdir -p /repo
-if mount -t 9p -o trans=virtio,ro repo /repo >/tmp/gradus-9p.out 2>&1 && test -f /repo/answers.scm; then
+# The virtio-9p device can appear after the consoles log in: early attempts
+# report no channels available for device repo.  Retry rather than racing
+# it, or a good share silently falls back to the baked answers.
+i=0
+while [ $i -lt 10 ] && ! mount -t 9p -o trans=virtio,ro repo /repo >/tmp/gradus-9p.out 2>&1; do
+  i=$((i+1))
+  sleep 1
+done
+if test -f /repo/answers.scm; then
   A=/repo/answers.scm
   echo gradus-answers-from-9p >/dev/console
 elif test -f /etc/answers.scm; then
