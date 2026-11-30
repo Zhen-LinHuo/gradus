@@ -9,7 +9,7 @@ fields, submits answers, polls progress — and never owns installation state.
 ## Stack
 
 Deliberately **vanilla**: static HTML + CSS + JS served directly by the
-Guile web server alongside the JSON API. No build chain, no npm, no CI node
+Guile web server alongside the XML API. No build chain, no npm, no CI node
 step — the assets run from the installer environment (live ISO, offline
 LAN). Interactivity is `fetch` + DOM; if a screen ever needs heavier
 state, a vendored `preact/htm` file can be added without a build step.
@@ -86,10 +86,19 @@ browser.
 
 ## API
 
-The core exposes a JSON API over the same state machine. The front end
+The core exposes an XML API over the same state machine. The front end
 reads wizard state, posts field values, and polls progress; the core
 validates on every transition, so an invalid answer is rejected with the
 same typed condition the CLI reports.
+
+XML is the wire format because Guile itself cannot be the wire. The core's
+data is S-expressions, and a browser has no reader for them. XML is the
+closest thing an S-expression has to a portable form — both are trees of
+named nodes with no fixed arity — so `sxml->xml` and `xml->sxml` carry the
+same structure across with nothing invented for the journey: no key
+renaming, no distinction to draw between a list and an object. What the
+browser posts back is the values in field order, which is exactly what
+`page-apply` takes.
 
 | Method | Path | Purpose |
 |:--|:--|:--|

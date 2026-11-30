@@ -1,0 +1,437 @@
+;;; gradus/server.scm — the web front end's server side.
+;;; Copyright © 2026 Zhen-Lin Huo <zhen-lin.huo@gmx.com>
+;;;
+;;; This file is part of Gradus.
+
+;;; The server is a transport for the state machine, not a second
+;;; implementation of it.  It renders what `page-fields' returns, posts what
+;;; `page-apply' consumes, and holds no business rule of its own: an invalid
+;;; answer comes back as the same condition the console reports, and the
+;;; installation is the same `guix system init'.
+;;;
+;;; The wire format is XML, because the core's own language is Guile and a
+;;; browser cannot read S-expressions.  SXML is the closest thing S-expressions
+;;; have to a serialisation: `sxml->string' and `xml->sxml' convert between
+;;; them with no shape of their own, so what travels is the same tree the core
+;;; already holds — no key renaming, no list-versus-object ambiguity, nothing
+;;; invented for the journey.
+;;;
+;;; Only the loopback listener exists so far.  A LAN listener has to be HTTPS
+;;; — cleartext would carry the pairing code and the password down the same
+;;; wire — so it arrives with TLS rather than before it.
+
+(define-module (gradus server)
+  #:use-module (gradus answers)
+  #:use-module (gradus install)
+  #:use-module (gradus pages)
+  #:use-module (gradus render)
+  #:use-module (gradus review)
+  #:use-module (gradus wizard)
+  #:use-module (ice-9 format)
+  #:use-module (ice-9 match)
+  #:use-module (ice-9 rdelim)
+  #:use-module (ice-9 textual-ports)
+  #:use-module (ice-9 threads)
+  #:use-module ((rnrs io ports) #:select (set-port-position!))
+  #:use-module (rnrs bytevectors)
+  #:use-module (srfi srfi-1)
+  #:use-module (srfi srfi-13)
+  #:use-module (sxml simple)
+  #:use-module (web request)
+  #:use-module (web response)
+  #:use-module (web server)
+  #:use-module (web uri)
+  #:export (make-server-state
+            server-state-step
+            handle-request
+            run-web
+            pairing-code))
+
+;;; State.  A vector rather than a record: the four slots are mutated as the
+;;; operator moves, and a vector's setters cannot be forgotten the way a
+;;; record type's mutability can.
+
+(define %state-wizard 0)
+(define %state-values 1)
+(define %state-review 2)
+(define %state-install 3)
+
+(define (make-server-state)
+  (vector (make-wizard) '() #f #f))
+
+(define (server-state-wizard state) (vector-ref state %state-wizard))
+(define (server-state-values state) (vector-ref state %state-values))
+(define (server-state-review state) (vector-ref state %state-review))
+(define (server-state-install state) (vector-ref state %state-install))
+
+(define (server-state-wizard-set! state value)
+  (vector-set! state %state-wizard value))
+(define (server-state-values-set! state value)
+  (vector-set! state %state-values value))
+(define (server-state-review-set! state value)
+  (vector-set! state %state-review value))
+(define (server-state-install-set! state value)
+  (vector-set! state %state-install value))
+
+(define (server-state-step state)
+  (wizard-step (server-state-wizard state)))
+
+;;; A code for one boot: short enough to type, long enough that guessing it
+;;; across a network is not a plan.
+
+(define (pairing-code)
+  (let ((alphabet "23456789ABCDEFGHJKLMNPQRSTUVWXYZ"))
+    (list->string
+     (map (lambda (ignored)
+            (string-ref alphabet (random (string-length alphabet))))
+          (iota 8)))))
+
+;;; XML out.  Every value that reaches the wire is text: symbols are the
+;;; answer file's vocabulary and are written as the words they read as.
+
+(define (text-of value)
+  (cond ((boolean? value) (if value "yes" "no"))
+        ((or (string? value) (number? value)) (format #f "~a" value))
+        ((symbol? value) (symbol->string value))
+        ((null? value) "")
+        ((pair? value) (string-join (map text-of value) " "))
+        ((not value) "no")
+        (else (format #f "~a" value))))
+
+(define (xml-response code sexp)
+  (values (build-response
+           #:code code
+           #:headers `((content-type . (application/xml (charset . "utf-8")))))
+          (call-with-output-string
+           (lambda (port) (sxml->xml sexp port)))))
+
+(define (xml-body sexp)
+  (xml-response 200 sexp))
+
+(define (error-body code message . extra)
+  (xml-response code
+                `(error (@ (code ,(number->string code)))
+                        (message ,message)
+                        ,@(map (lambda (entry)
+                                 (list (car entry) (cdr entry)))
+                               extra))))
+
+;;; XML in.
+
+(define (body-text body)
+  "The request body as a string, or #f when there is none.  The http server
+hands over a bytevector, and a streamed body arrives as a port."
+  (cond ((not body) #f)
+        ((bytevector? body) (utf8->string body))
+        ((string? body) body)
+        ((port? body) (get-string-all body))
+        (else #f)))
+
+(define (declares-entities? text)
+  "Whether TEXT asks the parser to resolve an entity.  Guile's parser does
+resolve them, which is exactly why a request never gets the chance: an
+external entity names a file on this machine."
+  (string-contains-ci text "<!DOCTYPE"))
+
+(define (read-xml body)
+  "The request body as SXML with the *TOP* marker removed, or '().  A body
+that declares entities never reaches here: handle-request refuses it first."
+  (let ((text (body-text body)))
+    (if (not text)
+        '()
+        (let ((parsed (xml->sxml text)))
+          (if (and (pair? parsed) (eq? (car parsed) '*TOP*))
+              (cadr parsed)
+              parsed)))))
+
+(define (sexp-children sexp tag)
+  "Every child of SEXP named TAG."
+  (filter (lambda (child) (and (pair? child) (eq? (car child) tag)))
+          (if (pair? sexp) (cdr sexp) '())))
+
+(define (sexp-text sexp tag)
+  "The text of SEXP's first TAG child, or #f."
+  (let ((child (and (pair? sexp) (car (sexp-children sexp tag)))))
+    (and child
+         (let ((rest (cdr child)))
+           (and (pair? rest) (string? (car rest)) (car rest))))))
+
+(define (sexp-values sexp tag)
+  "The text of every TAG child, in order — the shape a field list arrives in."
+  (map (lambda (child)
+         (let ((rest (cdr child)))
+           (if (and (pair? rest) (string? (car rest))) (car rest) "")))
+       (sexp-children sexp tag)))
+
+(define (sexp-number sexp tag fallback)
+  (let ((text (sexp-text sexp tag)))
+    (if (and text (string->number text))
+        (string->number text)
+        fallback)))
+
+;;; Fields on the wire.  The order is the order `page-fields' produced and
+;;; the order the values arrive in — see gradus/pages.scm.
+
+(define (field->sexp field)
+  `(field (@ (label ,(field-label field))
+             (kind ,(symbol->string (field-kind field)))
+             (value ,(text-of (field-value field))))
+          ,@(map (lambda (option) `(option ,(text-of option)))
+                 (field-options field))))
+
+(define (page->sexp state)
+  (let* ((wizard (server-state-wizard state))
+         (step (wizard-step wizard))
+         (fields (page-fields step wizard))
+         (staged (server-state-values state))
+         (values (if (null? staged) (map field-value fields) staged))
+         (visible (map field-with-value fields values))
+         (index (or (list-index (lambda (s) (eq? s step)) %wizard-steps) 0)))
+    `(wizard
+      (@ (step ,(symbol->string step))
+         (index ,(number->string index))
+         (language ,(number->string (wizard-language wizard)))
+         (can-back ,(if (eq? step (car %wizard-steps)) "no" "yes"))
+         (can-next ,(if (page-actions? step) "no" "yes")))
+      (title ,(page-title step))
+      (intro ,(page-intro step))
+      (steps ,@(map (lambda (position step-name)
+                      `(step (@ (name ,(symbol->string step-name))
+                                (index ,(number->string position))
+                                (title ,(page-title step-name))
+                                (current ,(if (eq? step-name step) "yes" "no")))))
+                    (iota (length %wizard-steps)) %wizard-steps))
+      (fields ,@(map field->sexp visible)))))
+
+;;; Static files.  The browser's own assets are served from the same
+;;; directory the installer embeds, so what is deployed is what was reviewed.
+
+(define (content-type path)
+  "The header's value as Guile wants it: a media type, with its parameters as
+pairs — not a string that has to be parsed again."
+  (cond ((string-suffix? ".html" path) '(text/html (charset . "utf-8")))
+        ((string-suffix? ".css" path) '(text/css (charset . "utf-8")))
+        ((string-suffix? ".js" path) '(application/javascript (charset . "utf-8")))
+        ((string-suffix? ".svg" path) 'image/svg+xml)
+        ((string-suffix? ".png" path) 'image/png)
+        (else 'application/octet-stream)))
+
+(define (path-traversal? path)
+  "Refuse a path that leaves the web root.  The root is fixed, so '..' and
+an absolute path are both the answer being no."
+  (or (string-contains path "..")
+      (string-prefix? "/" path)))
+
+(define (serve-static root path)
+  (let ((relative (if (string-prefix? "/" path) (substring path 1) path)))
+    (if (path-traversal? relative)
+        (error-body 404 "not found")
+        (let ((full (string-append root "/"
+                                   (if (or (string-null? relative)
+                                           (string-suffix? "/" relative))
+                                       "index.html"
+                                       relative))))
+          (if (and (file-exists? full) (not (file-is-directory? full)))
+              (values (build-response
+                       #:code 200
+                       #:headers `((content-type . ,(content-type full))))
+                      (call-with-input-file full get-string-all))
+              (error-body 404 "not found"))))))
+
+;;; The API.
+
+(define (api-wizard state)
+  (xml-body (page->sexp state)))
+
+(define (api-values state body)
+  (let* ((request (read-xml body))
+         (values (sexp-values request 'value))
+         (step (server-state-step state))
+         (fields (page-fields step (server-state-wizard state))))
+    (if (= (length values) (length fields))
+        (begin
+          (server-state-values-set! state values)
+          (xml-body '(status (@ (ok "yes")))))
+        (error-body 400 "the field list and the value list disagree"))))
+
+(define (api-next state)
+  (let ((step (server-state-step state)))
+    (catch #t
+      (lambda ()
+        (let ((wizard (page-apply step
+                                  (server-state-wizard state)
+                                  (server-state-values state))))
+          (server-state-wizard-set! state wizard)
+          (server-state-values-set! state '())
+          (xml-body (page->sexp state))))
+      (lambda (key . args)
+        (error-body 400 "refused"
+                    (cons 'detail
+                          (if (and (pair? args) (string? (car args)))
+                              (car args)
+                              (format #f "~a" key))))))))
+
+(define (api-back state)
+  (server-state-wizard-set! state (wizard-back (server-state-wizard state)))
+  (server-state-values-set! state '())
+  (xml-body (page->sexp state)))
+
+(define (api-jump state body)
+  (let* ((request (read-xml body))
+         (index (sexp-number request 'index -1))
+         (target (and (< -1 index (length %wizard-steps))
+                      (list-ref %wizard-steps index))))
+    (if (not target)
+        (error-body 400 "no such step")
+        (let loop ((current (server-state-wizard state)))
+          (cond ((eq? (wizard-step current) target)
+                 (server-state-wizard-set! state current)
+                 (server-state-values-set! state '())
+                 (xml-body (page->sexp state)))
+                (else
+                 (let* ((step (wizard-step current))
+                        (applied (catch #t
+                                   (lambda ()
+                                     (page-apply step current
+                                                 (map field-value
+                                                      (page-fields step current))))
+                                   (lambda _ #f))))
+                   (if (and applied (not (eq? (wizard-step applied) current)))
+                       (loop applied)
+                       ;; A page that will not apply without an operator is
+                       ;; reached by going through it, not by jumping over it.
+                       (error-body 409 "that step has to be answered first")))))))))
+
+;;; Review and installation.  The review state owns the prepared target; the
+;;; install runs in a thread so /api/progress has something to report.
+
+(define (api-review state)
+  (let ((review (server-state-review state))
+        (answers (wizard-answers (server-state-wizard state))))
+    (xml-body
+     `(review (@ (prepared ,(if (and review (review-prepared? review)) "yes" "no")))
+              (summary ,@(map (lambda (row)
+                                `(row (@ (key ,(text-of (car row))))
+                                      (value ,(text-of (cdr row)))))
+                              (review-summary
+                               (or review (review-initial "/mnt/target" ""))
+                               answers)))
+              ,@(let ((text (and review (review-declaration-text review))))
+                  (if text `((declaration ,text)) '()))
+              ,@(let ((bad (and review (review-check review))))
+                  (if bad `((problem ,bad)) '()))))))
+
+(define (api-review-state state)
+  (let ((review (server-state-review state)))
+    `(status (@ (prepared ,(if (and review (review-prepared? review)) "yes" "no")))
+             ,@(let ((text (and review (review-declaration-text review))))
+                 (if text `((declaration ,text)) '())))))
+
+(define (api-install-begin state)
+  ;; The first of the two confirmations the contract requires: this erases
+  ;; the target.  Preparing is the mount and the render, not the install.
+  (catch #t
+    (lambda ()
+      (let* ((answers (wizard-answers (server-state-wizard state)))
+             (prepared (review-prepare (with-defaults answers)
+                                       "" "/mnt/target")))
+        (server-state-review-set! state prepared)
+        (xml-body (api-review-state state))))
+    (lambda (key . args)
+      (error-body 500 "could not prepare the target"
+                  (cons 'detail (format #f "~a" key))))))
+
+(define (api-install-run state)
+  (let ((review (server-state-review state)))
+    (cond ((not (review-prepared? review))
+           (error-body 409 "the target is not prepared yet"))
+          ((review-check review)
+           => (lambda (message)
+                (error-body 409 "the declaration is not installable"
+                            (cons 'detail message))))
+          (else
+           (call-with-new-thread
+            (lambda ()
+              (catch #t
+                (lambda ()
+                  (review-install review)
+                  (server-state-install-set! state (list 'done)))
+                (lambda (key . args)
+                  (server-state-install-set!
+                   state (list 'failed
+                               (if (and (pair? args) (string? (car args)))
+                                   (car args)
+                                   (format #f "~a: ~s" key args))))))))
+           (server-state-install-set! state (list 'running))
+           (xml-body '(status (@ (ok "yes") (log "/var/log/gradus-install.log"))))))))
+
+(define (file-tail path bytes)
+  "The last BYTES characters of PATH, or the empty string when it is not
+there.  The size comes from stat on the path — Guile has no fstat — and the
+read starts at the end of it, so a log that grows during an install is read
+once, not in full."
+  (if (file-exists? path)
+      (let ((size (stat:size (stat path))))
+        (call-with-input-file path
+          (lambda (port)
+            (set-port-position! port (max 0 (- size bytes)))
+            (get-string-all port))))
+      ""))
+
+(define (api-progress state)
+  (let ((install (server-state-install state)))
+    (xml-body
+     `(progress (@ (stage ,(cond ((not install) "idle")
+                                 ((eq? (car install) 'running) "installing")
+                                 ((eq? (car install) 'done) "done")
+                                 (else "failed"))))
+                (log ,(file-tail "/var/log/gradus-install.log" 4096))))))
+
+;;; Dispatch.
+
+(define (handle-request state root request body)
+  "One request, one answer.  Refuse a body that declares entities before it
+reaches the parser, then route; nothing else."
+  (let* ((uri (request-uri request))
+         (path (uri-path uri))
+         (method (request-method request))
+         (text (and (eq? method 'POST) (body-text body))))
+    (cond
+     ((and text (declares-entities? text))
+      (error-body 400 "the request body may not declare entities"))
+     ((and (eq? method 'GET) (string=? path "/api/wizard"))
+      (api-wizard state))
+     ((and (eq? method 'POST) (string=? path "/api/wizard/values"))
+      (api-values state body))
+     ((and (eq? method 'POST) (string=? path "/api/wizard/next"))
+      (api-next state))
+     ((and (eq? method 'POST) (string=? path "/api/wizard/back"))
+      (api-back state))
+     ((and (eq? method 'POST) (string=? path "/api/wizard/jump"))
+      (api-jump state body))
+     ((and (eq? method 'GET) (string=? path "/api/review"))
+      (api-review state))
+     ((and (eq? method 'POST) (string=? path "/api/install/begin"))
+      (api-install-begin state))
+     ((and (eq? method 'POST) (string=? path "/api/install/run"))
+      (api-install-run state))
+     ((and (eq? method 'GET) (string=? path "/api/progress"))
+      (api-progress state))
+     ((eq? method 'GET) (serve-static root path))
+     (else (error-body 405 "method not allowed")))))
+
+;;; The listener.  Loopback only, for now: the operator at the machine has
+;;; no network path to attack, and the LAN arrives with TLS.
+
+(define* (run-web #:key (address "127.0.0.1") (port 8443)
+                  (web-root "gradus/web"))
+  "Serve WEB-ROOT and the API on ADDRESS:PORT.  Returns only if the server
+stops; the pairing code is printed for the LAN listener that TLS will add."
+  (let ((state (make-server-state)))
+    (format #t "Web UI:  http://~a:~a/~%" address port)
+    (format #t "pairing code: ~a~%" (pairing-code))
+    (force-output)
+    (run-server (lambda (request body)
+                  (handle-request state web-root request body))
+                #:bind address
+                #:port port)))

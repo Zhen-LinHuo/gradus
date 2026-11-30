@@ -4,6 +4,11 @@
  * what the operator typed. It never decides whether an answer is acceptable:
  * every transition goes through /api/wizard/next, which runs the same
  * validation the console front-end calls.
+ *
+ * The wire is XML, because the core's own language is Guile and a browser
+ * cannot read S-expressions: SXML is what an S-expression looks like once it
+ * has to leave. The DOM is read where it stands rather than copied into a
+ * second object shape — the page is already a tree.
  */
 
 const STYLES = ["apple", "expo", "dell-1996", "opencode"];
@@ -11,6 +16,7 @@ const STORAGE_STYLE = "gradus.style";
 const STORAGE_THEME = "gradus.theme";
 
 let state = null;
+let dirty = false;
 
 /* --- style and theme ------------------------------------------------- */
 
@@ -37,6 +43,63 @@ function initChrome() {
   });
 }
 
+/* --- XML ------------------------------------------------------------- */
+
+function parseXml(text) {
+  return new DOMParser().parseFromString(text, "application/xml");
+}
+
+function escapeXml(text) {
+  return String(text)
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;");
+}
+
+function xmlError(doc) {
+  const root = doc.documentElement;
+  if (!root || root.tagName !== "error") return null;
+  const detail = root.querySelector("detail");
+  const message = root.querySelector("message");
+  return (
+    (detail && detail.textContent) ||
+    (message && message.textContent) ||
+    "refused"
+  );
+}
+
+/* Reading the page the server sent, straight off the DOM. */
+
+function applyPage(doc) {
+  const root = doc.documentElement;
+  const title = root.querySelector("title");
+  const intro = root.querySelector("intro");
+  state = {
+    step: root.getAttribute("step"),
+    index: Number(root.getAttribute("index")),
+    language: Number(root.getAttribute("language")),
+    canBack: root.getAttribute("can-back") === "yes",
+    canNext: root.getAttribute("can-next") === "yes",
+    title: title ? title.textContent : "",
+    intro: intro ? intro.textContent : "",
+    steps: Array.from(root.querySelectorAll("steps > step")).map((step) => ({
+      name: step.getAttribute("name"),
+      index: Number(step.getAttribute("index")),
+      title: step.getAttribute("title"),
+      current: step.getAttribute("current") === "yes",
+    })),
+    fields: Array.from(root.querySelectorAll("fields > field")).map((field) => ({
+      label: field.getAttribute("label"),
+      kind: field.getAttribute("kind"),
+      value: field.getAttribute("value"),
+      options: Array.from(field.querySelectorAll("option")).map(
+        (option) => option.textContent,
+      ),
+    })),
+  };
+}
+
 /* --- rendering ------------------------------------------------------- */
 
 function showNotice(message, kind) {
@@ -59,22 +122,24 @@ function renderSteps() {
     const button = document.createElement("button");
     button.type = "button";
     button.className = "step";
-    button.textContent = `${step.index}. ${step.title}`;
-    button.dataset.state = step.state;
-    if (step.index === state.index) button.setAttribute("aria-current", "step");
+    button.textContent = `${step.index + 1}. ${step.title}`;
+    if (step.current) {
+      button.setAttribute("aria-current", "step");
+      button.dataset.state = "current";
+    }
     button.addEventListener("click", () => goTo(step.index));
     item.append(button);
     list.append(item);
   });
 }
 
-function renderField(field) {
+function renderField(field, index) {
   const wrap = document.createElement("div");
   wrap.className = "field";
 
   const label = document.createElement("label");
   label.textContent = field.label;
-  label.htmlFor = `field-${field.name}`;
+  label.htmlFor = `field-${index}`;
   wrap.append(label);
 
   let control;
@@ -110,54 +175,59 @@ function renderField(field) {
   }
 
   if (field.kind !== "action") {
-    control.id = `field-${field.name}`;
-    control.name = field.name;
+    control.id = `field-${index}`;
     if (field.kind !== "check") control.value = field.value ?? "";
-    if (field.kind === "check") control.checked = Boolean(field.value);
-    control.addEventListener("change", () => setValue(field.name, control));
+    if (field.kind === "check") control.checked = field.value === "yes";
+    control.addEventListener("change", () => {
+      dirty = true;
+    });
   }
   wrap.append(control);
-
-  if (field.hint) {
-    const hint = document.createElement("p");
-    hint.className = "field-hint";
-    hint.textContent = field.hint;
-    wrap.append(hint);
-  }
-
   return wrap;
+}
+
+/* The values travel in the order the fields were sent: the server matches
+ * them by position, exactly as the console does. */
+
+function collectValues() {
+  return Array.from(document.querySelectorAll("#form .field")).map((wrap) => {
+    const control = wrap.querySelector("input, select, button");
+    if (!control) return "";
+    if (control.type === "checkbox") return control.checked ? "yes" : "no";
+    if (control.tagName === "BUTTON") return "";
+    return control.value;
+  });
 }
 
 function render() {
   document.getElementById("page-title").textContent = state.title;
-  document.getElementById("page-intro").textContent = state.intro || "";
+  document.getElementById("page-intro").textContent = state.intro;
 
   const form = document.getElementById("form");
   form.replaceChildren(...state.fields.map(renderField));
 
   document.getElementById("back").disabled = !state.canBack;
   document.getElementById("next").disabled = !state.canNext;
+  dirty = false;
 }
 
 /* --- API ------------------------------------------------------------- */
 
 async function request(path, options) {
-  const response = await fetch(path, {
-    headers: { "Content-Type": "application/json" },
-    ...options,
-  });
-  const body = await response.json();
-  if (!response.ok) {
-    const error = new Error(body.error || response.statusText);
-    error.detail = body.detail;
-    throw error;
+  const response = await fetch(path, options);
+  const doc = parseXml(await response.text());
+  const error = xmlError(doc);
+  if (!response.ok || error) {
+    const failure = new Error(error || response.statusText);
+    failure.detail = error;
+    throw failure;
   }
-  return body;
+  return doc;
 }
 
 async function load() {
   try {
-    state = await request("/api/wizard");
+    applyPage(await request("/api/wizard"));
     showNotice(null);
     renderSteps();
     render();
@@ -170,25 +240,31 @@ async function load() {
   }
 }
 
-async function setValue(name, control) {
-  const value = control.type === "checkbox" ? control.checked : control.value;
-  try {
-    await request("/api/wizard/values", {
-      method: "POST",
-      body: JSON.stringify({ name, value }),
-    });
-    showNotice(null);
-  } catch (error) {
-    showNotice(error.detail || error.message, "error");
-  }
+async function stageValues() {
+  if (!dirty) return;
+  const body =
+    "<values>" +
+    collectValues()
+      .map((value) => `<value>${escapeXml(value)}</value>`)
+      .join("") +
+    "</values>";
+  await request("/api/wizard/values", {
+    method: "POST",
+    headers: { "Content-Type": "application/xml" },
+    body,
+  });
+  dirty = false;
 }
 
 async function goTo(index) {
   try {
-    state = await request("/api/wizard/jump", {
-      method: "POST",
-      body: JSON.stringify({ index }),
-    });
+    applyPage(
+      await request("/api/wizard/jump", {
+        method: "POST",
+        headers: { "Content-Type": "application/xml" },
+        body: `<jump><index>${index}</index></jump>`,
+      }),
+    );
     showNotice(null);
     renderSteps();
     render();
@@ -199,7 +275,8 @@ async function goTo(index) {
 
 async function advance(direction) {
   try {
-    state = await request(`/api/wizard/${direction}`, { method: "POST" });
+    await stageValues();
+    applyPage(await request(`/api/wizard/${direction}`, { method: "POST" }));
     showNotice(null);
     renderSteps();
     render();

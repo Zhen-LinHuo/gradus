@@ -19,6 +19,7 @@ check: check-parens
 	$(GUILE) -L . tests/wizard.scm
 	$(GUILE) -L . tests/wizard-set.scm
 	$(GUILE) -L . tests/pages.scm
+	$(GUILE) -L . tests/server.scm
 	$(GUILE) -L . tests/render.scm
 	$(GUILE) -L . tests/review.scm
 	$(GUILE) -L . tests/serialize.scm

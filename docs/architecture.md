@@ -172,7 +172,7 @@ category and a message:
 | `defect` | the installer itself failed |
 
 Frontends render conditions in their own idiom — the TUI below the form that
-caused them, a web frontend as structured JSON. Categories are not exit
+caused them, a web frontend as an XML `<error>` element. Categories are not exit
 codes: the mapping onto `docs/contract.md` §7 follows the contract, not the
 category. `decision` exits 2; an `environment` refusal before anything is
 written to the target exits 3, one encountered during installation exits 4;
