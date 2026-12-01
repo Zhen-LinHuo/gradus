@@ -36,6 +36,8 @@
             ;; the field model
             make-field field-label field-kind field-value field-options
             make-table field-columns field-actions field-detail
+            make-section make-summary
+            summary-rows summary-page summary-read-only?
             field-with-value
             salt
             ;; the page model
@@ -291,6 +293,34 @@ the detection docs/pages.md asks for before the page is drawn."
 ;; cells first, then the detail cells, so one row is always the whole record.
 (define* (make-table label columns actions rows #:optional (detail '()))
   (vector label 'table rows '() columns actions detail))
+
+;; A section is a heading on a run of controls (docs/pages.md, "Sections").
+;; It carries no setting: its value is its heading, and `page-apply` skips it
+;; the way it skips any control without a value, so the positions of the real
+;; values do not move.
+(define (make-section heading)
+  (make-field heading 'section #f '()))
+
+;; A summary is a block on the settings screen standing for one page
+;; (docs/pages.md, "The summary block").  It carries no value at all: its rows
+;; are a rendering of answers other pages own, and posting them back would be
+;; a second writer for the same setting.
+;;
+;;   (make-summary heading page rows [read-only?])
+;;
+;; ROWS is a list of (key . rendered-value) pairs, in the order the page
+;; decides.  PAGE is the step a front end jumps to for "change…"; an empty
+;; string, or READ-ONLY? true, means the block is shown but not openable.
+;;
+;; The slots are chosen so the generic accessors keep working: the label is
+;; the heading, the kind is `summary`, and the *value* is the rows — a summary
+;; has no value of its own because its rows are the values other pages own.
+(define* (make-summary heading page rows #:optional (read-only? #f))
+  (vector heading 'summary rows page read-only?))
+
+(define (summary-rows s) (vector-ref s 2))
+(define (summary-page s) (vector-ref s 3))
+(define (summary-read-only? s) (vector-ref s 4))
 
 (define (field-label f) (vector-ref f 0))
 (define (field-kind f) (vector-ref f 1))
