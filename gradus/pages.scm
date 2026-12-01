@@ -35,7 +35,7 @@
             %bootloaders %kernels %address-modes %root-ssh-policies
             ;; the field model
             make-field field-label field-kind field-value field-options
-            make-table field-columns field-actions
+            make-table field-columns field-actions field-detail
             field-with-value
             salt
             ;; the page model
@@ -281,13 +281,16 @@ the detection docs/pages.md asks for before the page is drawn."
 ;; docs/pages.md defines it; the extra slots are appended so that every
 ;; existing four-slot field keeps working unchanged.
 ;;
-;;   (make-table label columns actions rows)
+;;   (make-table label columns actions rows [detail])
 ;;
 ;; COLUMNS is a list of (name . kind) where kind is text, menu or check; a
-;; menu column carries its options as (name kind options).  ROWS is a list of
-;; lists of cell strings, in the order the page shows them — order is data.
-(define (make-table label columns actions rows)
-  (vector label 'table rows '() columns actions))
+;; menu column carries its options as (name kind options).  DETAIL is the same
+;; shape for the columns the row's own detail page collects — docs/pages.md,
+;; "Tables": a table shows what identifies a row, and the row's `edit` action
+;; opens a page with everything else.  ROWS is a list of rows: the summary
+;; cells first, then the detail cells, so one row is always the whole record.
+(define* (make-table label columns actions rows #:optional (detail '()))
+  (vector label 'table rows '() columns actions detail))
 
 (define (field-label f) (vector-ref f 0))
 (define (field-kind f) (vector-ref f 1))
@@ -295,17 +298,22 @@ the detection docs/pages.md asks for before the page is drawn."
 (define (field-options f) (vector-ref f 3))
 
 (define (field-columns f)
-  "The columns of a table field, or '() for any other kind."
+  "The summary columns of a table field, or #f for any other kind."
   (and (> (vector-length f) 4) (vector-ref f 4)))
 
 (define (field-actions f)
-  "The row actions a table field allows, or '() for any other kind."
+  "The row actions a table field allows, or #f for any other kind."
   (and (> (vector-length f) 5) (vector-ref f 5)))
+
+(define (field-detail f)
+  "The columns a table row's detail page collects, or '() when the row
+collects everything in its summary columns."
+  (and (> (vector-length f) 6) (vector-ref f 6)))
 
 (define (field-with-value f v)
   (if (eq? (field-kind f) 'table)
       (vector (field-label f) 'table v '()
-              (field-columns f) (field-actions f))
+              (field-columns f) (field-actions f) (field-detail f))
       (make-field (field-label f) (field-kind f) v (field-options f))))
 
 (define (salt)
@@ -483,60 +491,62 @@ differently, never collect differently."
     ((network)
      ;; docs/pages.md page 7.  The probe answers first: the interfaces, their
      ;; kind, whether a carrier is up, and what addressing they already have.
-     ;; The page then collects a connections table, one row per connection,
-     ;; and exactly one row carries the management role, which is the answer
-     ;; contract.md can express.
+     ;;
+     ;; The table is a LIST, not a form: it shows what identifies a connection
+     ;; and lets the operator start from what the machine already has.  The
+     ;; addresses, DNS, credentials and 802.1X settings belong to the row's
+     ;; own detail page, opened by `edit` — docs/pages.md, "Tables".
      (let* ((report (interface-report))
             (marked (let loop ((rows report))
                       (cond ((null? rows) #f)
                             ((equal? (cadddr (car rows)) "yes") (car (car rows)))
                             (else (loop (cdr rows))))))
+            ;; Summary cells: interface, kind, method, role.  Detail cells:
+            ;; security, SSID, address, gateway, DNS, then the row's own EAP.
             (rows (map (lambda (row)
-                         (list (car row)
-                               (cadr row)
-                               "dhcp"
-                               "none"
-                               ""
+                         (list (car row)                      ; summary
+                               (cadr row)                     ; summary
+                               "dhcp"                         ; summary
+                               (if (equal? (car row) marked)  ; summary
+                                   "management" "member")
+                               "none"                         ; detail: security
+                               ""                             ; detail: SSID
                                (if (equal? (cadddr row) "yes")
                                    (car (interface-addresses (car row)))
-                                   "")
+                                   "")                        ; detail: address
                                (if (equal? (cadddr row) "yes")
                                    (read-file-or-default-gateway)
-                                   "")
-                               ""
-                               (if (equal? (car row) marked)
-                                   "management" "member")
-                               ;; 802.1X settings belong to the row that
-                               ;; carries them, not to the page: an operator
-                               ;; may have one Ethernet on DHCP and one
-                               ;; wireless needing EAP (docs/pages.md, page 7).
-                               "PEAP" "MSCHAPv2" "" "" "" "" ""))
+                                   "")                        ; detail: gateway
+                               ""                             ; detail: DNS
+                               "PEAP" "MSCHAPv2" "" "" "" "" "")) ; detail: EAP
                        report)))
        (list (make-field "Host name" 'text
                          (read-file-or "/etc/hostname" "gradus") '())
              (make-table "Connections"
+                         ;; What the operator scans: which interface, what
+                         ;; kind, how it is addressed, whether it is the one
+                         ;; the installer is reachable through.
                          (list (list "Interface" 'menu (map car report))
                                (list "Kind" 'text)
                                (list "Method" 'menu '("dhcp" "static" "disabled"))
-                               (list "Security" 'menu
+                               (list "Role" 'menu '("member" "management")))
+                         '(add edit remove up down test)
+                         rows
+                         ;; Everything else lives on the row's page.
+                         (list (list "Security" 'menu
                                      '("none" "wpa-psk" "wpa-eap"))
                                (list "SSID" 'text)
                                (list "Address" 'text)
                                (list "Gateway" 'text)
                                (list "DNS" 'text)
-                               (list "Role" 'menu '("member" "management"))
-                               ;; The EAP sub-fields ride on the row whose
-                               ;; Security says wpa-eap; a row that says none
-                               ;; ignores them.
-                               (list "EAP method" 'menu '("PEAP" "TTLS" "TLS" "PWD"))
+                               (list "EAP method" 'menu
+                                     '("PEAP" "TTLS" "TLS" "PWD"))
                                (list "EAP inner" 'menu '("MSCHAPv2" "GTC" "PAP"))
                                (list "EAP identity" 'text)
                                (list "EAP anonymous" 'text)
                                (list "EAP password" 'text)
                                (list "EAP client cert" 'text)
-                               (list "EAP CA cert" 'text))
-                         '(add remove up down test)
-                         rows))))
+                               (list "EAP CA cert" 'text))))))
     ((users)
      (list (make-field "User name" 'text "user" '())
            (make-field "User password" 'password "" '())
@@ -630,8 +640,10 @@ one-per-line field."
                      (member erase-raw '("yes" "on" "true"))
                      (and erase-raw #t)))
          (answer (storage-answers mode disk
-                                  #:esp-size (%at values 3 1024)
-                                  #:swap-size (%at values 4 0)
+                                  ;; Numbers stay numbers on this path too:
+                                  ;; the wire carries text.
+                                  #:esp-size (value->integer (%at values 3 1024) 1024)
+                                  #:swap-size (value->integer (%at values 4 0) 0)
                                   #:root-size root-size
                                   #:filesystem filesystem
                                   #:table-type table
@@ -744,6 +756,16 @@ one-per-line field."
      (wizard-set (wizard-set wizard 'software software)
                  'profile (%at values 0 "headless")))))
 
+(define (value->integer value fallback)
+  "VALUE as an integer.  A value that crossed the wire arrives as a string,
+even when the menu offered numbers: the console path kept it an integer, and
+the web path must not hand Guile a string where a number belongs."
+  (cond ((integer? value) value)
+        ((string? value)
+         (or (string->number (string-trim-both value)) fallback))
+        ((number? value) (inexact->exact value))
+        (else fallback)))
+
 (define (page-apply-boot wizard values)
   ;; values: bootloader, kernel package, kernel arguments, menu timeout,
   ;; serial console, NVRAM update, generations kept.  Everything belongs to
@@ -756,9 +778,12 @@ one-per-line field."
                              (%at values 0 (symbol->string (firmware-bootloader)))))
                       (cons 'kernel (string->symbol (%at values 1 "linux-libre")))
                       (cons 'extra-kernel-arguments (%lines (%at values 2 "")))
-                      (cons 'timeout (%at values 3 5))
+                      ;; Numbers stay numbers: the wire carries text, so the
+                      ;; page is where the type is put back.
+                      (cons 'timeout (value->integer (%at values 3 5) 5))
                       (cons 'update-nvram (not (equal? (%at values 5 "yes") "no")))
-                      (cons 'keep-generations (%at values 6 5)))
+                      (cons 'keep-generations
+                            (value->integer (%at values 6 5) 5)))
                 (if serial?
                     (list (cons 'terminal-outputs '(console serial))
                           (cons 'terminal-inputs '(serial)))
@@ -768,31 +793,30 @@ one-per-line field."
 (define (page-apply-network wizard values)
   ;; values: host name, then the connections table (docs/pages.md, page 7).
   ;;
-  ;; The table is a collection surface, not the answer's shape: contract.md
-  ;; keeps one (network ...), so the row marked as the management connection
-  ;; is the one that becomes it.  Nothing here picks "the first row"; that
-  ;; would be choosing a network on the operator's behalf.
+  ;; A row is its summary cells followed by its detail cells: interface,
+  ;; kind, method, role, then security, SSID, address, gateway, DNS and the
+  ;; row's own EAP settings.  The summary is what the table shows; the detail
+  ;; is what the row's page collects.  One row is always the whole record.
   ;;
-  ;; 802.1X belongs to a row, not to the page: the row's Security cell says
-  ;; wpa-eap and the row's own EAP cells carry the method, identity and
-  ;; credentials.  Two connections may therefore authenticate differently.
+  ;; The answer keeps contract.md's single (network ...): the row marked as
+  ;; the management connection becomes it.  Nothing here picks "the first
+  ;; row"; that would be choosing a network on the operator's behalf.
   (let* ((host (or (%at values 0 "gradus") "gradus"))
          (rows (or (%at values 1 '()) '()))
-         (marked (find (lambda (row)
-                         (equal? (%at row 8 "member") "management"))
+         (marked (find (lambda (row) (equal? (%at row 3 "member") "management"))
                        rows)))
     (if (not marked)
         ;; Nothing is marked: stay on this page rather than choosing for the
         ;; operator.  A wizard that does not advance is what "the page
         ;; requires a marked row before it will continue" means.
         wizard
-        (let* ((interface (%at marked 0 "eno1"))
+        (let* ((interface (%at marked 0 "eth0"))
                (method (%at marked 2 "dhcp"))
-               (security (%at marked 3 "none"))
-               (ssid (%at marked 4 ""))
-               (address (%at marked 5 ""))
-               (gateway (%at marked 6 ""))
-               (dns (%at marked 7 ""))
+               (security (%at marked 4 "none"))
+               (ssid (%at marked 5 ""))
+               (address (%at marked 6 ""))
+               (gateway (%at marked 7 ""))
+               (dns (%at marked 8 ""))
                (network
                 (append
                  (list (cons 'management (string->symbol method))
@@ -816,8 +840,7 @@ one-per-line field."
                  (if (member security '("wpa-psk" "wpa-eap"))
                      (list (cons 'security (string->symbol security)))
                      '())))
-               ;; The row's own EAP cells: method, inner, identity, anonymous,
-               ;; password, client certificate, CA certificate.
+               ;; 802.1X belongs to the row that carries it.
                (eap (and (equal? security "wpa-eap")
                          (let ((eap-method (%at marked 9 "PEAP"))
                                (eap-inner (%at marked 10 "MSCHAPv2"))

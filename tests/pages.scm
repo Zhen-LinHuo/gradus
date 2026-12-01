@@ -232,15 +232,17 @@
 ;;; (network …) — one interface, one method (docs/pages.md, page 7).
 
 (define* (network-row interface method
-                      #:key (security "none") (ssid "") (address "")
-                      (gateway "") (dns "") (role "management")
+                      #:key (role "management") (security "none") (ssid "")
+                      (address "") (gateway "") (dns "")
                       (eap-method "PEAP") (eap-inner "MSCHAPv2")
                       (identity "") (anonymous "") (password "")
                       (client-cert "") (ca ""))
-  "A connections-table row: interface, kind, method, security, SSID,
-address, gateway, DNS, role, then the row's own EAP cells — 802.1X belongs
-to the connection, not to the page."
-  (list interface "ethernet" method security ssid address gateway dns role
+  "A connections-table row, in the layout the page produces: the summary
+cells the table shows (interface, kind, method, role) followed by the detail
+cells the row's own page collects (security, SSID, address, gateway, DNS,
+then the row's 802.1X settings)."
+  (list interface "ethernet" method role
+        security ssid address gateway dns
         eap-method eap-inner identity anonymous password client-cert ca))
 
 (define (apply-network rows)
@@ -424,5 +426,32 @@ to the connection, not to the page."
     (string? (assq-ref storage 'filesystem)))
   (test-assert "the erase consent names the disk it applies to"
     (pair? (assq-ref storage 'erase))))
+
+;;; Values that cross the wire arrive as text, even from a menu that offered
+;;; numbers.  The page puts the type back: a string where Guile expects an
+;;; integer fails deep in the declaration, far from the page that caused it.
+
+(let* ((w1 (page-apply 'boot w
+                       (list "grub-efi" "linux-libre" "" "10" "no" "yes" "20")))
+       (boot (assq-ref (wizard-answers w1) 'boot)))
+  (test-equal "the menu timeout is an integer after the round trip" 10
+    (assq-ref boot 'timeout))
+  (test-assert "and it is an integer, not a string that prints the same"
+    (integer? (assq-ref boot 'timeout)))
+  (test-equal "generations kept is an integer too" 20
+    (assq-ref boot 'keep-generations))
+  (test-assert "and likewise" (integer? (assq-ref boot 'keep-generations))))
+
+;; The storage sizes come over the same wire and need the same treatment.
+(let* ((fields (page-fields 'storage w))
+       (values (map field-value fields))
+       (sized (append (list-head values 3) (list "2048" "4096")
+                      (list-tail values 5)))
+       (storage (assq-ref (wizard-answers (page-apply 'storage w sized))
+                          'storage)))
+  (test-assert "the ESP size is a number, not text"
+    (integer? (assq-ref storage 'esp-size)))
+  (test-assert "and so is the swap size"
+    (integer? (assq-ref storage 'swap-size))))
 
 (exit (if (zero? (test-runner-fail-count runner)) 0 1))

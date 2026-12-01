@@ -283,6 +283,11 @@ in order.  A summary table simply has no <actions>."
   `(field (@ (label ,(field-label field))
              (kind "table"))
           ,@(map column->sexp (field-columns field))
+          ;; The row's own page collects these (docs/pages.md, "Tables").
+          ;; A table without them collects everything in its columns.
+          ,@(if (pair? (field-detail field))
+                `((detail ,@(map column->sexp (field-detail field))))
+                '())
           (actions ,@(map (lambda (action)
                             `(action ,(symbol->string action)))
                           (field-actions field)))

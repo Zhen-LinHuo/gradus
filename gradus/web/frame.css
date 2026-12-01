@@ -139,6 +139,66 @@ pre,
   margin-top: var(--space-3);
 }
 
+/* --- the row's own page --------------------------------------------- */
+
+.row-page {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.45);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 100;
+}
+
+.row-page-panel {
+  background: var(--color-bg);
+  color: var(--color-text);
+  border: var(--border-width) solid var(--color-border);
+  border-radius: var(--radius-m, 6px);
+  padding: var(--space-4);
+  max-width: 32rem;
+  width: calc(100% - 2rem);
+  max-height: 85vh;
+  overflow-y: auto;
+  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.35);
+}
+
+.row-page-panel h2 {
+  margin-top: 0;
+  font-size: 1.1rem;
+}
+
+.row-page-fields .field {
+  margin-bottom: var(--space-3);
+}
+
+.row-page-fields label {
+  display: block;
+  color: var(--color-muted);
+  font-size: 0.85em;
+  margin-bottom: 2px;
+}
+
+.row-page-fields input,
+.row-page-fields select {
+  width: 100%;
+  box-sizing: border-box;
+  font: inherit;
+  padding: var(--space-1);
+  background: var(--color-surface);
+  color: var(--color-text);
+  border: var(--border-width) solid var(--color-border);
+  border-radius: var(--radius-s);
+}
+
+.row-page-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--space-2);
+  margin-top: var(--space-3);
+}
+
 /* --- tables ---------------------------------------------------------- */
 
 .table-wrap table {

@@ -125,12 +125,25 @@ function applyPage(doc) {
         return {
           label: field.getAttribute("label"),
           kind: "table",
-          columns: Array.from(field.querySelectorAll("column")).map((column) => ({
-            name: column.getAttribute("name"),
-            kind: column.getAttribute("kind"),
-            options: Array.from(column.querySelectorAll("option")).map(
-              (option) => option.textContent),
-          })),
+          // Only the field's own columns: querySelectorAll would also pick
+          // up the <detail> columns, which belong to the row page.
+          columns: Array.from(field.children)
+            .filter((node) => node.tagName === "column")
+            .map((column) => ({
+              name: column.getAttribute("name"),
+              kind: column.getAttribute("kind"),
+              options: Array.from(column.querySelectorAll("option")).map(
+                (option) => option.textContent),
+            })),
+          // The row page's columns (docs/pages.md, "Tables").  A table
+          // without them collects everything in its summary columns.
+          detail: Array.from(field.querySelectorAll("detail > column")).map(
+            (column) => ({
+              name: column.getAttribute("name"),
+              kind: column.getAttribute("kind"),
+              options: Array.from(column.querySelectorAll("option")).map(
+                (option) => option.textContent),
+            })),
           actions: Array.from(field.querySelectorAll("actions > action")).map(
             (action) => action.textContent),
           rows: Array.from(field.querySelectorAll("row")).map((row) =>
@@ -278,6 +291,9 @@ function renderTable(field, index) {
 
   const table = document.createElement("table");
   const head = document.createElement("tr");
+  // The summary columns only.  Everything else is on the row's own page:
+  // docs/pages.md, "Tables" — a table shows what identifies a row, and a
+  // fifteen-column table is a wall nobody reads.
   field.columns.forEach((column) => {
     const cell = document.createElement("th");
     cell.textContent = column.name;
@@ -286,17 +302,26 @@ function renderTable(field, index) {
   if (field.actions.length) head.append(document.createElement("th"));
   table.append(head);
 
-  field.rows.forEach((row, rowIndex) => {
-    table.append(renderRow(field, index, row, rowIndex));
-  });
+  const fieldsFor = (row, offset) =>
+    field.columns.concat(field.detail || []).map((column, i) => ({
+      label: column.name,
+      kind: column.kind,
+      options: column.options || [],
+      value: row[offset + i] === undefined ? "" : row[offset + i],
+    }));
 
+  field.rows.forEach((row) => {
+    table.append(renderRow(field, index, row, field.rows.indexOf(row)));
+  });
   wrap.append(table);
 
   // The rendered inputs are the source of truth; read them back before any
   // structural change so a half-typed row is not lost.
   const rowsNow = () => Array.from(table.rows).slice(1).map((tr) =>
     Array.from(tr.querySelectorAll("input, select")).map((c) =>
-      c.type === "checkbox" ? c.checked : c.value));
+      c.type === "checkbox" ? c.checked : c.value)
+      // keep the detail cells of the row this row came from
+      .concat(JSON.parse(tr.dataset.detail || "[]")));
 
   const syncSelection = () => {
     Array.from(table.rows).slice(1).forEach((tr, i) => {
@@ -315,20 +340,34 @@ function renderTable(field, index) {
   if (field.actions.length) {
     const bar = document.createElement("div");
     bar.className = "table-actions";
+    const selectedIndex = () => {
+      const i = Number(wrap.dataset.selected);
+      return Number.isNaN(i) ? -1 : i;
+    };
 
     if (field.actions.includes("add")) {
       bar.append(tableButton("Add", () => {
         const rows = rowsNow();
-        rows.push(field.columns.map((c) =>
-          c.kind === "menu" ? (c.options || [""])[0] : ""));
+        const blank = field.columns.map((c) =>
+          c.kind === "menu" ? (c.options || [""])[0] : "");
+        const detail = (field.detail || []).map((c) =>
+          c.kind === "menu" ? (c.options || [""])[0] : "");
+        rows.push(blank.concat(detail));
         commit(rows);
         select(rows.length - 1);
       }));
     }
+    if (field.actions.includes("edit")) {
+      bar.append(tableButton("Edit", () => {
+        const i = selectedIndex();
+        if (i < 0) return;
+        openRowPage(field, index, i, rowsNow, commit, select);
+      }));
+    }
     if (field.actions.includes("remove")) {
       bar.append(tableButton("Remove", () => {
-        const i = Number(wrap.dataset.selected);
-        if (Number.isNaN(i)) return;
+        const i = selectedIndex();
+        if (i < 0) return;
         const rows = rowsNow();
         rows.splice(i, 1);
         commit(rows);
@@ -337,8 +376,8 @@ function renderTable(field, index) {
     }
     if (field.actions.includes("up")) {
       bar.append(tableButton("Up", () => {
-        const i = Number(wrap.dataset.selected);
-        if (Number.isNaN(i) || i === 0) return;
+        const i = selectedIndex();
+        if (i <= 0) return;
         const rows = rowsNow();
         [rows[i - 1], rows[i]] = [rows[i], rows[i - 1]];
         commit(rows);
@@ -347,9 +386,9 @@ function renderTable(field, index) {
     }
     if (field.actions.includes("down")) {
       bar.append(tableButton("Down", () => {
-        const i = Number(wrap.dataset.selected);
+        const i = selectedIndex();
         const rows = rowsNow();
-        if (Number.isNaN(i) || i >= rows.length - 1) return;
+        if (i < 0 || i >= rows.length - 1) return;
         [rows[i + 1], rows[i]] = [rows[i], rows[i + 1]];
         commit(rows);
         select(i + 1);
@@ -357,8 +396,8 @@ function renderTable(field, index) {
     }
     if (field.actions.includes("test")) {
       bar.append(tableButton("Test", () => {
-        const i = Number(wrap.dataset.selected);
-        if (Number.isNaN(i)) return;
+        const i = selectedIndex();
+        if (i < 0) return;
         const url = rowsNow()[i][1] || "";
         showNotice(`testing ${url} ...`, "info");
         fetch(`/api/source/test?url=${encodeURIComponent(url)}`)
@@ -373,6 +412,94 @@ function renderTable(field, index) {
   return wrap;
 }
 
+/* --- the row's own page ------------------------------------------------
+   A row that carries more than the summary columns gets a page of its own,
+   opened by `edit`: the row's detail fields, grouped, with Save and Cancel.
+   Cancel leaves the row as it was.  docs/pages.md, "Tables". */
+
+function openRowPage(field, tableIndex, rowIndex, rowsNow, commit, select) {
+  const row = rowsNow()[rowIndex];
+  // The row page shows the row's own fields: its detail columns.  A table
+  // without detail columns collects everything in its summary, and then the
+  // page is the whole row.  docs/pages.md, "Tables".
+  const hasDetail = (field.detail || []).length > 0;
+  const columns = hasDetail ? field.detail : field.columns;
+  const offset = hasDetail ? field.columns.length : 0;
+
+  const overlay = document.createElement("div");
+  overlay.className = "row-page";
+  overlay.id = "row-page";
+
+  const panel = document.createElement("div");
+  panel.className = "row-page-panel";
+
+  const title = document.createElement("h2");
+  // The first summary column identifies the row: that is the name the
+  // operator used to pick it.
+  const identity = field.columns.length ? row[0] : `row ${rowIndex + 1}`;
+  title.textContent = `${field.label}: ${identity}`;
+  panel.append(title);
+
+  const form = document.createElement("div");
+  form.className = "row-page-fields";
+  const inputs = [];
+  columns.forEach((column, i) => {
+    const wrap = document.createElement("div");
+    wrap.className = "field";
+    const label = document.createElement("label");
+    label.textContent = column.name;
+    wrap.append(label);
+    let control;
+    if (column.kind === "menu") {
+      control = document.createElement("select");
+      (column.options || []).forEach((option) => {
+        const element = document.createElement("option");
+        element.value = option;
+        element.textContent = option;
+        element.selected = option === row[offset + i];
+        control.append(element);
+      });
+    } else if (column.kind === "check") {
+      control = document.createElement("input");
+      control.type = "checkbox";
+      control.checked = row[offset + i] === true || row[offset + i] === "yes";
+    } else {
+      control = document.createElement("input");
+      control.type = "text";
+      control.value = row[offset + i] === undefined ? "" : row[offset + i];
+    }
+    inputs.push(control);
+    wrap.append(control);
+    form.append(wrap);
+  });
+  panel.append(form);
+
+  const bar = document.createElement("div");
+  bar.className = "row-page-actions";
+  const cancel = tableButton("Cancel", () => overlay.remove());
+  const save = tableButton("Save", () => {
+    const rows = rowsNow();
+    const edited = inputs.map((c) =>
+      c.type === "checkbox" ? c.checked : c.value);
+    // Detail cells replace the row's tail; summary cells stay as they were.
+    rows[rowIndex] = hasDetail
+      ? rows[rowIndex].slice(0, offset).concat(edited)
+      : edited;
+    commit(rows);
+    select(rowIndex);
+    overlay.remove();
+  });
+  bar.append(cancel, save);
+  panel.append(bar);
+
+  overlay.append(panel);
+  // Clicking the dimmed background cancels, like any dialog.
+  overlay.addEventListener("click", (event) => {
+    if (event.target === overlay) overlay.remove();
+  });
+  document.body.append(overlay);
+}
+
 function tableButton(label, onClick) {
   const button = document.createElement("button");
   button.type = "button";
@@ -385,6 +512,10 @@ function tableButton(label, onClick) {
 function renderRow(field, index, row, rowIndex) {
   const tr = document.createElement("tr");
   tr.dataset.row = String(rowIndex);
+  // The summary cells are inputs; the detail cells are not drawn here but
+  // must travel with the row (up/down/remove rebuild rows from the DOM), so
+  // they ride on the element.
+  tr.dataset.detail = JSON.stringify(row.slice(field.columns.length));
   // Read the row number from the element, not from the closure: commit()
   // rebuilds rows, and a closure would keep pointing at the old position.
   const select = () => {
@@ -613,12 +744,16 @@ function valueXml(value) {
 }
 
 async function stageValues() {
-  if (!dirty) return;
+  // Always submit what the page holds, not only when a change event was seen:
+  // the operator may have typed into a field, edited a table cell, or the
+  // value may have changed without a change event (a table row reordered by
+  // its buttons sets the data directly).  A dirty flag that misses one of
+  // those silently drops the answer and the page appears to ignore Next.
+  const values = collectValues();
+  if (!values.length) return;
   const body =
     "<values>" +
-    collectValues()
-      .map((value) => `<value>${valueXml(value)}</value>`)
-      .join("") +
+    values.map((value) => `<value>${valueXml(value)}</value>`).join("") +
     "</values>";
   await request("/api/wizard/values", {
     method: "POST",

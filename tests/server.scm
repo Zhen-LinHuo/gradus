@@ -169,15 +169,19 @@ table's rows (docs/webui.md, Tables on the wire)."
                   ;; Role cell is column 9, and leaving every row "member"
                   ;; means the page does not advance — which is the documented
                   ;; behaviour, not a failure.
+                  ;; Mark the first connection as the management one.  A
+                  ;; connection row is its summary cells (interface, kind,
+                  ;; method, role) followed by the row page's detail cells,
+                  ;; so the role is index 3 — leaving every row "member"
+                  ;; means the page does not advance, which is documented.
                   (values (map (lambda (f)
                                  (let ((v (field-value f)))
                                    (if (and (eq? (field-kind f) 'table)
-                                            (> (length (field-columns f)) 9))
-                                       ;; the connections table: mark column 9
+                                            (>= (length (field-columns f)) 4))
                                        (map (lambda (row)
-                                              (append (list-head row 8)
+                                              (append (list-head row 3)
                                                       (list "management")
-                                                      (list-tail row 9)))
+                                                      (list-tail row 4)))
                                             v)
                                        v)))
                                fields)))

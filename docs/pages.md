@@ -49,18 +49,40 @@ Modelling any of them as free text is what this section exists to stop — a
 text blob cannot be validated per row, cannot be reordered, and cannot be
 summarised later.
 
-A `table` control carries:
+**A table is a list, not a form.** It shows the few columns that identify a
+row — the ones an operator scans to decide *which* row they care about — and
+nothing else. Everything that configures the row belongs to the row's
+**detail page**, opened by the row's `edit` action. This is the shape YaST and
+Agama use for the same reason: a connection has ten settings and a partition
+has fifteen, and a fifteen-column table is a wall nobody reads. A table that
+needs a horizontal scrollbar is a table that has absorbed a detail page.
 
-- **columns**, each with a name, a kind (`text`, `menu`, `check`) and, for
-  `menu`, its options — so a cell is edited under the same rules as a field;
+| Where | What belongs there |
+|:--|:--|
+| Table row | identity: the interface, the mount point, the server name — plus at most two or three values an operator compares across rows (method, size, kind) |
+| Detail page | everything else: addresses, gateways, DNS, credentials, EAP method and identity, per-disk consent |
+
+A `table` control therefore carries:
+
+- **columns** — the identifying ones, each with a name, a kind (`text`,
+  `menu`, `check`) and, for `menu`, its options;
+- **detail** — the columns the row's detail page collects, same shape. A table
+  with no detail collects everything in its columns;
 - **rows**, in the order the page shows them, each cell a value shaped as
-  its column's kind;
-- **row-actions**: which of `add`, `remove`, `up`, `down`, `test` the page
-  allows. `add` appends a row of defaults and focus passes to it; `remove`
-  deletes the selected row; `up`/`down` move it one place; `test` runs the
-  page's own check against that row and reports the result on it (the Source
-  page's "does this cache answer?"). A page that does not offer an action
-  does not show its button, and a front end may not invent one.
+  its column's kind — **summary cells first, then detail cells**, so one row
+  is always the whole record;
+- **row-actions**: which of `add`, `remove`, `up`, `down`, `test`, `edit` the
+  page allows. `edit` opens the detail page for the selected row; a table
+  with detail columns offers it, a table without them does not.
+
+The **detail page** behaves like a page inside the page: it shows only that
+row's detail fields, it applies them when the operator is done (not on every
+keystroke), and it has Cancel, which leaves the row as it was. Moving to
+another wizard step from an open detail page is refused by the front end
+rather than silently discarding the edit — the same rule as any other form.
+
+**Row order is data** (see below), so a table's order is never a display
+preference, and a detail page never reorders anything.
 
 The table's **row order is data**. For substitute services and NTP servers
 the order is the order they are tried in; for mount points it is the order
