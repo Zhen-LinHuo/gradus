@@ -491,7 +491,11 @@ a default inherited from the service's own."
   "The network service of a headless target: a static address when the
 answers give one, dhcp otherwise.  A desktop leaves networking to
 NetworkManager, and two network managers on one host is not a
-configuration, so the caller only reaches this for a headless target."
+configuration, so the caller only reaches this for a headless target.
+
+The answers keep contract.md's single (network …) even though the page
+collects a connections table: one interface's addressing is expressible,
+several are not, and the page says so."
   (let ((network (assq-ref answers 'network)))
     (if (eq? (and network (assq-ref network 'management)) 'static)
         (let ((interface (assq-ref network 'interface))

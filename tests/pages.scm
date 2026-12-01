@@ -5,6 +5,7 @@
 
 (use-modules (srfi srfi-1)
              (srfi srfi-13)
+             (srfi srfi-35)
              (srfi srfi-64)
              (ice-9 format)
              (gradus answers)
@@ -227,25 +228,70 @@
                 (page-apply 'source w (list '() '() '() "" "")))
                'proxy))
 
-;;; Network: the mode decides the answer's shape.
+;;; Network: the table collects, the answer converges on contract.md's single
+;;; (network …) — one interface, one method (docs/pages.md, page 7).
 
-(let* ((w1 (page-apply 'network w
-                       (list "nas" "Static" "eno1" "10.0.0.2/24" "10.0.0.1"
-                             "10.0.0.53\n1.1.1.1")))
+(define* (network-row interface method
+                      #:key (security "none") (ssid "") (address "")
+                      (gateway "") (dns "") (role "management"))
+  "A connections-table row: interface, kind, method, security, SSID,
+address, gateway, DNS, role."
+  (list interface "ethernet" method security ssid address gateway dns role))
+
+(define (apply-network rows . eap)
+  (let ((values (append (list "nas" rows)
+                        (if (pair? eap) (car eap)
+                            (list "PEAP" "MSCHAPv2" "" "" "" "" "")))))
+    (page-apply 'network w values)))
+
+(let* ((w1 (apply-network
+            (list (network-row "eno1" "static" #:address "10.0.0.2/24"
+                               #:gateway "10.0.0.1"
+                               #:dns "10.0.0.53 1.1.1.1"))))
        (network (assq-ref (wizard-answers w1) 'network)))
   (test-equal "the host name" "nas" (assq-ref (wizard-answers w1) 'host-name))
   (test-equal "static mode" 'static (assq-ref network 'management))
-  (test-equal "two name servers, split from the line list"
+  (test-equal "the marked row's interface" "eno1" (assq-ref network 'interface))
+  (test-equal "two name servers, split from the cell"
     '("10.0.0.53" "1.1.1.1") (assq-ref network 'name-servers)))
 
-(test-equal "dhcp is the default mode"
-  'dhcp (assq-ref (assq-ref (wizard-answers
-                             (page-apply 'network w
-                                         (map field-value
-                                              (page-fields 'network w))))
-                            'network)
-                   'management))
+;; Only the row marked as the management connection becomes the answer, and a
+;; row that is not marked is not silently promoted.
+(let* ((w1 (apply-network
+            (list (network-row "eno1" "static" #:address "10.0.0.9/24"
+                               #:gateway "10.0.0.1" #:role "member")
+                  (network-row "wlp1" "dhcp" #:role "management"))))
+       (network (assq-ref (wizard-answers w1) 'network)))
+  (test-equal "the marked row wins, not the first one" "wlp1"
+    (assq-ref network 'interface))
+  (test-equal "and dhcp carries no address" #f (assq-ref network 'address)))
 
+;; 802.1X: security and the eap section travel with the answer.
+(let* ((w1 (apply-network
+            (list (network-row "wlp1" "auto" #:security "wpa-eap"
+                               #:ssid "CorpWifi"))
+            (list "PEAP" "MSCHAPv2" "alice" "anonymous@corp" "s3cret" "" "")))
+       (network (assq-ref (wizard-answers w1) 'network))
+       (eap (assq-ref network 'eap)))
+  (test-equal "the security method travels" 'wpa-eap (assq-ref network 'security))
+  (test-equal "the SSID travels" "CorpWifi" (assq-ref network 'ssid))
+  (test-equal "the eap identity travels" "alice" (assq-ref eap 'identity))
+  (test-equal "an empty CA is the value #f, not an omission" #f
+    (assq-ref eap 'ca-certificate)))
+
+;; With no interface marked, the page does not advance: the wizard comes back
+;; with the same step, which is how "mark a row before continuing" is said
+;; without an exception (docs/pages.md, page 7).
+(let* ((at-network (let loop ((x w) (n 0))
+                     (if (or (eq? (wizard-step x) 'network) (> n 12))
+                         x
+                         (loop (wizard-next x) (+ n 1)))))
+       (w1 (page-apply 'network at-network
+                       (list "nas" (list (network-row "eno1" "dhcp"
+                                                      #:role "member"))
+                             "PEAP" "MSCHAPv2" "" "" "" "" ""))))
+  (test-equal "an unmarked table stays on the network page" 'network
+    (wizard-step w1)))
 ;; answers.scm refuses an address or gateway next to dhcp — "set
 ;; (management . static) or drop them" — so the wizard must not write them
 ;; in the default mode.  Rendering reads them only when management is

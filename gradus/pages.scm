@@ -19,11 +19,17 @@
   #:use-module (gradus fs)
   #:use-module (ice-9 format)
   #:use-module (ice-9 rdelim)
+  #:use-module (ice-9 popen)
+  #:use-module (srfi srfi-35)
   #:use-module (srfi srfi-1)
   #:use-module (srfi srfi-13)
   #:export (;; hardware probes
             disk-name disk-size disk-size-label whole-disks mounted-pairs
             disk-mounts ram-mib
+            ;; network probes
+            interface-kind interface-carrier physical-interfaces
+            interface-addresses interface-lease interface-report resolvers
+            read-file-or-default-gateway
             ;; option lists
             %keyboards %timezones %locales %ntp-policies %interface-languages
             %bootloaders %kernels %address-modes %root-ssh-policies
@@ -78,6 +84,112 @@ worse than showing it with a warning."
               ((not (file-exists? (format #f "/sys/block/~a/size" entry)))
                (loop found))
               (else (loop (cons entry found))))))))
+
+;;; Network probing.  Like the disk probes above: the core reads the system so
+;;; no front end can disagree about what this machine has (architecture.md).
+;;; docs/pages.md page 7 says what the page must know: the interfaces, their
+;;; kind, whether a cable is in, and what addressing they already have.
+
+(define (read-file-or path fallback)
+  (if (file-exists? path)
+      (call-with-input-file path
+        (lambda (port) (string-trim-both (read-string port))))
+      fallback))
+
+(define (interface-kind name)
+  "What kind of interface NAME is, from the kernel's own view: a wireless
+device is one with a `wireless' directory in sysfs, a bond or bridge names
+itself in sysfs."
+  (let ((base (format #f "/sys/class/net/~a" name)))
+    (cond ((file-exists? (format #f "~a/wireless" base)) 'wireless)
+          ((file-exists? (format #f "~a/bonding" base)) 'bond)
+          ((file-exists? (format #f "~a/bridge" base)) 'bridge)
+          (else 'ethernet))))
+
+(define (interface-carrier name)
+  "Whether NAME has a carrier: a cable in, or an association.  #f when the
+kernel does not say, which is the case for interfaces that are down."
+  (equal? (read-file-or (format #f "/sys/class/net/~a/carrier" name) "") "1"))
+
+(define (physical-interfaces)
+  "The interfaces an operator could install through: loopback and the
+devices this live environment created for itself (veth, tap, dummy) are not
+installation targets."
+  (let ((dir (opendir "/sys/class/net")))
+    (let loop ((found '()))
+      (let ((entry (readdir dir)))
+        (cond ((eof-object? entry)
+               (closedir dir)
+               (sort (reverse found) string<?))
+              ((member entry '("." ".." "lo"))
+               (loop found))
+              ((or (string-prefix? "veth" entry)
+                   (string-prefix? "tap" entry)
+                   (string-prefix? "dummy" entry))
+               (loop found))
+              (else (loop (cons entry found))))))))
+
+(define (interface-addresses name)
+  "The IPv4 addresses NAME currently has, in CIDR form.  Read from `ip -4
+addr show', because that is the one place the prefix length and the address
+are together."
+  (let* ((port (open-input-pipe
+                (format #f "ip -4 -o addr show dev ~a 2>/dev/null" name)))
+         (text (read-string port)))
+    (close-pipe port)
+    (filter-map (lambda (line)
+                  (let ((at (string-contains line " inet ")))
+                    (and at
+                         (let ((rest (substring line (+ at 6))))
+                           (car (string-tokenize rest))))))
+                (string-split text #\newline))))
+
+(define (interface-lease name)
+  "The address, gateway and DNS a lease gave NAME, when the live environment
+got one.  Empty when the interface has no address yet."
+  (let ((addresses (interface-addresses name)))
+    (and (pair? addresses)
+         (list (cons 'address (car addresses))
+               (cons 'gateway (read-file-or-default-gateway))
+               (cons 'dns (resolvers))))))
+
+(define (read-file-or-default-gateway)
+  "The default gateway from /proc/net/route: the route with destination
+00000000, whose gateway is little-endian hex."
+  (let ((lines (string-split
+                (read-file-or "/proc/net/route" "") #\newline)))
+    (let loop ((lines (if (pair? lines) (cdr lines) '())))
+      (if (null? lines)
+          ""
+          (let ((fields (string-tokenize (car lines))))
+            (if (and (>= (length fields) 3)
+                     (string=? (list-ref fields 1) "00000000"))
+                (let ((hex (list-ref fields 2)))
+                  (format #f "~a.~a.~a.~a"
+                          (string->number (substring hex 6 8) 16)
+                          (string->number (substring hex 4 6) 16)
+                          (string->number (substring hex 2 4) 16)
+                          (string->number (substring hex 0 2) 16)))
+                (loop (cdr lines))))))))
+
+(define (resolvers)
+  "The name servers the live environment is using."
+  (let ((lines (string-split (read-file-or "/etc/resolv.conf" "") #\newline)))
+    (filter-map (lambda (line)
+                  (let ((fields (string-tokenize line)))
+                    (and (pair? fields) (string=? (car fields) "nameserver")
+                         (cadr fields))))
+                lines)))
+
+(define (interface-report)
+  "One row per interface the page shows: (name kind carrier lease?).  This is
+the detection docs/pages.md asks for before the page is drawn."
+  (map (lambda (name)
+         (list name
+               (symbol->string (interface-kind name))
+               (if (interface-carrier name) "yes" "no")
+               (if (interface-lease name) "yes" "no")))
+       (physical-interfaces)))
 
 (define (mounted-pairs)
   "The (device . mount-point) pairs currently mounted."
@@ -333,12 +445,57 @@ differently, never collect differently."
            (make-field "Update firmware NVRAM" 'menu "yes" '("yes" "no"))
            (make-field "Keep N generations" 'menu 5 '(1 5 10 20))))
     ((network)
-     (list (make-field "Host name" 'text "gradus" '())
-           (make-field "Address" 'menu "Automatic (DHCP)" %address-modes)
-           (make-field "Interface" 'text "eno1" '())
-           (make-field "Address/prefix" 'text "192.168.1.10/24" '())
-           (make-field "Gateway" 'text "192.168.1.1" '())
-           (make-field "DNS servers (one per line)" 'text "1.1.1.1" '())))
+     ;; The connections table (docs/pages.md, page 7).  Rows come from the
+     ;; probe, not from a default interface name: an interface with a lease
+     ;; already is shown with it, and the address cells of an `auto' row are
+     ;; what DHCP gave rather than fields to type in.
+     (let* ((report (interface-report))
+            (rows (map (lambda (row)
+                         (list (car row)          ; interface
+                               (cadr row)         ; kind
+                               "dhcp"             ; method
+                               "none"             ; security
+                               ""                 ; SSID
+                               (if (equal? (cadddr row) "yes")
+                                   (car (interface-addresses (car row)))
+                                   "")
+                               (if (equal? (cadddr row) "yes")
+                                   (read-file-or-default-gateway)
+                                   "")
+                               ""                  ; DNS
+                               ;; The first row with a lease is the one the
+                               ;; installer itself is reachable through; the
+                               ;; operator can move the mark.
+                               (if (equal? (cadddr row) "yes")
+                                   "management" "member")))
+                       report)))
+       (list (make-field "Host name" 'text
+                         (read-file-or "/etc/hostname" "gradus") '())
+             (make-table "Connections"
+                         (list (list "Interface" 'menu (map car report))
+                               (list "Kind" 'text)
+                               (list "Method" 'menu
+                                     '("dhcp" "static" "disabled"))
+                               (list "Security" 'menu
+                                     '("none" "wpa-psk" "wpa-eap"))
+                               (list "SSID" 'text)
+                               (list "Address" 'text)
+                               (list "Gateway" 'text)
+                               (list "DNS" 'text)
+                               (list "Role" 'menu '("member" "management")))
+                         '(add remove up down test)
+                         rows)
+             (make-field "EAP method (802.1X rows)" 'menu "PEAP"
+                         '("PEAP" "TTLS" "TLS" "PWD"))
+             (make-field "EAP inner method (PEAP/TTLS)" 'menu "MSCHAPv2"
+                         '("MSCHAPv2" "GTC" "PAP"))
+             (make-field "EAP identity" 'text "" '())
+             (make-field "EAP anonymous identity" 'text "" '())
+             (make-field "EAP password" 'secret "" '())
+             (make-field "EAP client certificate" 'menu ""
+                         (cons "" (map (lambda (row) (car row)) '())))
+             (make-field "EAP CA certificate (empty = unverified)" 'menu ""
+                         '("")))))
     ((users)
      (list (make-field "User name" 'text "user" '())
            (make-field "User password" 'password "" '())
@@ -519,22 +676,87 @@ one-per-line field."
     (wizard-next (wizard-set wizard 'boot boot))))
 
 (define (page-apply-network wizard values)
-  ;; Address and gateway belong to static networking: answers.scm refuses
-  ;; them next to dhcp, and answer-network reads them only when management
-  ;; is static — so dhcp has to leave the pair out, not merely ignore it.
-  (let* ((static? (equal? (%at values 1 "Automatic (DHCP)") "Static"))
-         (w (wizard-set (wizard-set wizard 'host-name (%at values 0 "gradus"))
-                        'network
-                        (append
-                         (list (cons 'management (if static? 'static 'dhcp))
-                               (cons 'interface (%at values 2 "eno1")))
-                         (if static?
-                             (list (cons 'address (%at values 3 "192.168.1.10/24"))
-                                   (cons 'gateway (%at values 4 "192.168.1.1")))
-                             '())
-                         (list (cons 'name-servers
-                                     (%lines (%at values 5 "1.1.1.1"))))))))
-    (wizard-next w)))
+  ;; values: host name, the connections table, then the EAP scalars — in the
+  ;; order page-fields emits them (docs/pages.md, page 7).
+  ;;
+  ;; The table is a collection surface, not the answer's shape: contract.md
+  ;; keeps one (network …), so the row marked as the management connection is
+  ;; the one that becomes it.  Nothing here picks "the first row" — that would
+  ;; be choosing a network on the operator's behalf.
+  (let* ((host (or (%at values 0 "gradus") "gradus"))
+         (rows (or (%at values 1 '()) '()))
+         (marked (find (lambda (row)
+                         (equal? (%at row 8 "member") "management"))
+                       rows))
+         ;; No fallback to "the first row": the page requires one row to be
+         ;; marked before it will continue (docs/pages.md, page 7).
+         (chosen marked))
+    (if (not chosen)
+        ;; Nothing is marked: stay on this page rather than choosing for the
+        ;; operator.  A wizard that does not advance is what "the page
+        ;; requires a marked row before it will continue" means, and it needs
+        ;; no exception to say so.
+        wizard
+        (let* ((interface (%at chosen 0 "eno1"))
+               (method (%at chosen 2 "dhcp"))
+               (security (%at chosen 3 "none"))
+               (ssid (%at chosen 4 ""))
+               (address (%at chosen 5 ""))
+               (gateway (%at chosen 6 ""))
+               (dns (%at chosen 7 ""))
+               (network
+                (append
+                 (list (cons 'management (string->symbol method))
+                       (cons 'interface interface))
+                 ;; Address and gateway belong to static networking and to
+                 ;; nothing else: answers.scm refuses them next to dhcp.
+                 (if (equal? method "static")
+                     (list (cons 'address address)
+                           (cons 'gateway gateway))
+                     '())
+                 (if (string-null? dns)
+                     '()
+                     (list (cons 'name-servers
+                                 (filter (lambda (s) (not (string-null? s)))
+                                         (map string-trim-both
+                                              (string-split dns #\space))))))
+                 (if (and (equal? security "wpa-eap")
+                          (not (string-null? ssid)))
+                     (list (cons 'ssid ssid))
+                     '())
+                 (if (and (member security '("wpa-psk" "wpa-eap"))
+                          (not (string-null? ssid)))
+                     (list (cons 'security (string->symbol security)))
+                     '())))
+               (eap (and (equal? security "wpa-eap")
+                         (let ((method (%at values 2 "PEAP"))
+                               (inner (%at values 3 "MSCHAPv2"))
+                               (identity (%at values 4 ""))
+                               (anonymous (%at values 5 ""))
+                               (password (%at values 6 ""))
+                               (client-cert (%at values 7 ""))
+                               (ca (%at values 8 "")))
+                           (append
+                            (list (cons 'eap-method (string->symbol method))
+                                  (cons 'eap-inner (string->symbol inner))
+                                  (cons 'identity identity))
+                            (if (string-null? anonymous) '()
+                                (list (cons 'anonymous-identity anonymous)))
+                            (if (string-null? password) '()
+                                (list (cons 'password password)))
+                            (if (string-null? client-cert) '()
+                                (list (cons 'client-certificate client-cert)))
+                            ;; An empty CA means "the server is not verified",
+                            ;; which the page states.  It is a value.
+                            (list (cons 'ca-certificate
+                                        (if (string-null? ca) #f ca))))))))
+          (wizard-next
+           (wizard-set
+            (wizard-set wizard 'host-name host)
+            'network
+            (if eap
+                (append network (list (cons 'eap eap)))
+                network)))))))
 
 (define (page-apply-users wizard values)
   ;; values: name, password, password again, root password, root password

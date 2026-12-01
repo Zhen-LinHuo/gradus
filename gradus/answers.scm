@@ -306,7 +306,7 @@ the profile agrees with whether any are chosen."
 (define %v2-top-level '(files scripts root-ssh root-ssh-keys))
 (define %v2-source '(tls-certificates))
 (define %v2-storage '(table-type options mounts))
-(define %v2-network '(address gateway name-servers))
+(define %v2-network '(address gateway name-servers security ssid eap))
 
 (define (answer-alist? value)
   "True when VALUE has the shape of an answer section: a list of pairs."
@@ -409,7 +409,40 @@ rather than dropped."
            "address and gateway belong to static networking; set (management . static) or drop them"))
         (when servers
           (unless (and (list? servers) (every non-empty-string? servers))
-            (answers-error "network name-servers must be a list of host names")))))))
+            (answers-error "network name-servers must be a list of host names")))
+
+        ;; 802.1X: the page collects it, the answer carries it.  An EAP
+        ;; connection without an identity cannot authenticate, and `TLS'
+        ;; without a client certificate cannot either — refused here rather
+        ;; than discovered at boot.
+        (let ((security (assq-ref network 'security))
+              (eap (assq-ref network 'eap)))
+          (when security
+            (unless (memq security '(none wpa-psk wpa-eap))
+              (answers-error
+               (format #f "unknown network security: ~a (expected none, wpa-psk or wpa-eap)"
+                       security))))
+          (when (eq? security 'wpa-eap)
+            (unless (and (list? eap) (pair? eap))
+              (answers-error "wpa-eap networking needs an (eap …) section"))
+            (let ((method (assq-ref eap 'eap-method))
+                  (identity (assq-ref eap 'identity))
+                  (certificate (assq-ref eap 'client-certificate)))
+              (unless (memq method '(PEAP TTLS TLS PWD))
+                (answers-error
+                 (format #f "unknown EAP method: ~a (expected PEAP, TTLS, TLS or PWD)"
+                         method)))
+              (unless (and identity (non-empty-string? identity))
+                (answers-error "802.1X needs an identity"))
+              (when (and (eq? method 'TLS) (not certificate))
+                (answers-error "EAP-TLS needs a client certificate"))
+              ;; ca-certificate = #f is a value: the operator chose not to
+              ;; verify the server, and the page said what that costs.
+              (when (and (assq 'ca-certificate eap)
+                         (assq-ref eap 'ca-certificate)
+                         (not (non-empty-string?
+                               (assq-ref eap 'ca-certificate))))
+                (answers-error "the CA certificate must be a file name or #f")))))))))
 
 (define %ssh-key-types
   '("ssh-ed25519" "ssh-rsa" "ssh-dss"

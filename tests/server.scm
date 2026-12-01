@@ -10,6 +10,7 @@
              (web request)
              (web response)
              (gradus server)
+             (gradus pages)
              (gradus wizard))
 
 (define runner (test-runner-simple))
@@ -49,11 +50,27 @@ a cookie, and the test has to read it back."
   (respond handle-lan state method path headers
            (and (pair? body) (car body))))
 
+(define (value->xml value)
+  "A value as the wire wants it: text for a plain value, <row><cell> for a
+table's rows (docs/webui.md, Tables on the wire)."
+  (cond ((string? value) value)
+        ((list? value)
+         (string-concatenate
+          (map (lambda (row)
+                 (string-append "<row>"
+                                (string-concatenate
+                                 (map (lambda (cell)
+                                        (string-append "<cell>" cell "</cell>"))
+                                      row))
+                                "</row>"))
+               value)))
+        (else (format #f "~a" value))))
+
 (define (values-body values)
   (string-append "<values>"
                  (string-concatenate
                   (map (lambda (value)
-                         (string-append "<value>" value "</value>"))
+                         (string-append "<value>" (value->xml value) "</value>"))
                        values))
                  "</values>"))
 
@@ -96,13 +113,17 @@ a cookie, and the test has to read it back."
 
 ;;; Jumping, and the password check the console also runs.
 
+;; Jumping forward answers pages on the way; a page that needs an answer
+;; refuses rather than being skipped (docs/pages.md Rule 3, and page 7's
+;; marked connection).  Jumping back never needs an answer.
 (let ((state (make-server-state)))
-  (let ((jump (call state 'POST "/api/wizard/jump"
-                    (format #f "<jump><index>~a</index></jump>"
-                            (- (length %wizard-steps) 3)))))
-    (test-equal "jump to users is accepted" 200 (car jump))
-    (test-assert "users is the step"
-      (contains? (cdr jump) "step=\"users\""))))
+  (let ((forward (call state 'POST "/api/wizard/jump"
+                       (format #f "<jump><index>~a</index></jump>"
+                               (- (length %wizard-steps) 3)))))
+    (test-equal "jumping past an unanswered network page is refused" 409
+      (car forward)))
+  (let ((down (call state 'POST "/api/wizard/jump" "<jump><index>0</index></jump>")))
+    (test-equal "but going back to the first page is allowed" 200 (car down))))
 
 ;;; Going down needs no answers; going over Review needs the confirm.
 
@@ -126,10 +147,32 @@ a cookie, and the test has to read it back."
     (test-assert "and reports the idle stage before any run"
       (contains? (cdr progress) "stage=\"idle\""))))
 
+;; Walk to the users page the way a front end does: read the page, submit its
+;; own values, advance.  Pages that need a marked row (network) get one.
+(define (walk-to-users state)
+  (let loop ((n 0))
+    (cond ((>= n 20) state)
+          ((eq? (server-state-step state) 'users) state)
+          (else
+           (let* ((step (server-state-step state))
+                  (fields (page-fields step (make-wizard)))
+                  (values (map (lambda (f)
+                                 (let ((v (field-value f)))
+                                   (if (eq? (field-kind f) 'table)
+                                       (map (lambda (row)
+                                              (append (list-head row
+                                                                 (- (length row) 1))
+                                                      (list "management")))
+                                            v)
+                                       v)))
+                               fields)))
+             (call state 'POST "/api/wizard/values" (values-body values))
+             (call state 'POST "/api/wizard/next" "")
+             (loop (+ n 1)))))))
+
 (let ((state (make-server-state)))
-  (call state 'POST "/api/wizard/jump"
-        (format #f "<jump><index>~a</index></jump>"
-                (- (length %wizard-steps) 3)))
+  (walk-to-users state)
+  (test-equal "the walk reaches the users page" 'users (server-state-step state))
   (let* ((page (call state 'GET "/api/wizard"))
          (fields (let loop ((text (cdr page)) (count 0))
                    (let ((at (string-contains text "<field ")))

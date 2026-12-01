@@ -500,6 +500,28 @@ The **resulting configuration is shown before it is written** — for each
 connection, the interface configuration the target will receive — as a
 read-only table below the editable one.
 
+**The table is a collection surface, not the answer's shape.** The answer file
+and the declaration keep `contract.md`'s single `(network …)`: one management
+interface, one method. The table therefore has to say which row *is* that
+answer, and it says so explicitly rather than by taking the first one:
+
+- exactly one row carries the management role — the connection the installer
+  itself is reachable through, marked in its `Role` cell;
+- when the operator changes the role, or removes the marked row, the page
+  requires a new row to be marked **before it will continue**. A page that
+  silently promoted row two would be choosing a network on the operator's
+  behalf;
+- rows that are not the management connection are still collected, and are
+  written to the target as additional `static-networking` entries when their
+  method is `static`. A row with `method = auto` that is not the management
+  connection contributes **nothing** to the declaration: `dhcpcd` in the
+  target handles every interface with a carrier, and naming one would be a
+  value the declaration cannot carry.
+
+That last point is the honest limit of the current schema, and the page states
+it: one interface's addressing is expressible, several are not. An operator
+who needs two static interfaces is told so on the page, not after the install.
+
 **Host name** is collected here, defaulting to what the live environment has,
 and the page states plainly that a host name that was already registered (see
 a registration step, when the product has one) cannot be changed afterwards.
