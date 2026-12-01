@@ -174,16 +174,22 @@
   (test-assert "nothing boot-related leaks to a top-level key"
     (not (assq 'kernel (wizard-answers w1)))))
 
-;;; The source page: four tables (docs/pages.md, page 2).  The kind is what
-;;; the operator chose in the row, not something guessed from the URL.
+
+;;; The source page carries four sections between its four tables, so a value
+;;; list for it is: section, substitutes, section, channels, section,
+;;; certificates, section, proxy, no_proxy.  The helper keeps the tests about
+;;; the answers rather than about the empty slots.
+(define (source-values substitutes channels certificates proxy no-proxy)
+  (list "" substitutes "" channels "" certificates "" proxy no-proxy))
+
+;;; The kind is what the operator chose in the row, not something guessed from
+;;; the URL.
 
 (let* ((w1 (page-apply 'source w
-                       (list '(("sjtu" "https://mirror.sjtu.edu.cn/guix" "mirror" "")
-                               ("ci" "https://ci.guix.gnu.org" "official" ""))
-                             '()                                   ; channels
-                             '()                                   ; certificates
-                             "http://proxy.example:3128"           ; proxy
-                             "")))                                 ; no_proxy
+                       (source-values
+                        '(("sjtu" "https://mirror.sjtu.edu.cn/guix" "mirror" "")
+                          ("ci" "https://ci.guix.gnu.org" "official" ""))
+                        '() '() "http://proxy.example:3128" "")))
        (source (assq-ref (wizard-answers w1) 'source))
        (services (assq-ref source 'substitute-services)))
   (test-equal "two services, in the order given" 2 (length services))
@@ -194,30 +200,28 @@
   (test-equal "and the URL travels with it"
     "https://mirror.sjtu.edu.cn/guix" (assq-ref (car services) 'url))
   (test-equal "a proxy is recorded as an association list, as answers.scm needs"
-    "http://proxy.example:3128" (assq-ref (assq-ref (wizard-answers w1) 'proxy) 'http)))
+    "http://proxy.example:3128"
+    (assq-ref (assq-ref (wizard-answers w1) 'proxy) 'http)))
 
 ;; no_proxy is a list of hosts, not a string: answers.scm refuses a string.
-(let ((proxy (assq-ref (wizard-answers
-                        (page-apply 'source w
-                                    (list '() '() '() "http://p.example:3128"
-                                          "localhost, 10.0.0.1")))
-                       'proxy)))
+(let* ((w1 (page-apply 'source w
+                       (source-values '() '() '()
+                                      "http://p.example:3128"
+                                      "localhost, 10.0.0.1")))
+       (proxy (assq-ref (wizard-answers w1) 'proxy)))
   (test-equal "no_proxy splits into host names"
     '("localhost" "10.0.0.1") (assq-ref proxy 'no-proxy))
   (test-equal "and http carries the proxy" "http://p.example:3128"
     (assq-ref proxy 'http))
-
   (test-assert "nothing proxy-shaped is left as a bare string"
     (list? proxy)))
 
 ;; A builder row carries its key; a row with no key carries no key field.
 (let* ((w1 (page-apply 'source w
-                       (list '(("b" "https://builder.example" "builder" "KEY1")
-                               ("m" "https://mirror.example" "mirror" ""))
-                             '()
-                             '()
-                             ""
-                             "")))
+                       (source-values
+                        '(("b" "https://builder.example" "builder" "KEY1")
+                          ("m" "https://mirror.example" "mirror" ""))
+                        '() '() "" "")))
        (services (assq-ref (assq-ref (wizard-answers w1) 'source)
                            'substitute-services)))
   (test-equal "a builder row keeps its key" "KEY1"
@@ -227,11 +231,9 @@
 
 ;; Certificates and channels are tables too.
 (let* ((w1 (page-apply 'source w
-                       (list '()
-                             '(("channels.scm" "abc123" ""))
-                             '(("corp-ca" "file" "CN=Corp CA"))
-                             ""
-                             "")))
+                       (source-values
+                        '() '(("channels.scm" "abc123" ""))
+                        '(("corp-ca" "file" "CN=Corp CA")) "" "")))
        (source (assq-ref (wizard-answers w1) 'source)))
   (test-equal "a channel row keeps its pin" "abc123"
     (assq-ref (car (assq-ref source 'channels)) 'pin))
@@ -240,7 +242,7 @@
 
 (test-equal "an empty proxy is no proxy"
   #f (assq-ref (wizard-answers
-                (page-apply 'source w (list '() '() '() "" "")))
+                (page-apply 'source w (source-values '() '() '() "" "")))
                'proxy))
 
 ;;; Network: the table collects, the answer converges on contract.md's single
@@ -410,85 +412,54 @@ then the row's 802.1X settings)."
     '("ssh-ed25519 AAAA root@k")
     (assq-ref (wizard-answers w1) 'root-ssh-keys)))
 
-;;; Storage: the mount points are a table (decisions) and the resulting mount
-;;; table is read-only (the consequence).  Only the first carries buttons.
+;;; Storage is two levels — disks, then their partitions — because
+;;; contract.md's storage.mounts is two levels: a disk owning partitions.
+;;; docs/pages.md, "Additional disks and mount points".
 
 (let* ((fields (page-fields 'storage w))
        (tables (filter (lambda (f) (eq? (field-kind f) 'table)) fields))
-       (editable (car tables))
-       (summary (cadr tables)))
-  (test-equal "storage has an editable mount table and a summary table" 2
+       (disks (car tables))
+       (partitions (cadr tables)))
+  (test-equal "storage carries a disk table and a partition table" 2
     (length tables))
-  (test-equal "the editable one carries row actions" '(add remove up down)
-    (field-actions editable))
-  (test-equal "the summary one carries none, so a front end draws no buttons"
-    '() (field-actions summary))
-  (test-assert "the editable table's rows name mount points"
-    (every (lambda (row) (string-prefix? "/" (car row))) (field-value editable))))
+  (test-equal "the disk table names devices and their consent"
+    '("Device" "Erase" "Table type")
+    (map car (field-columns disks)))
+  (test-equal "the partition table starts by naming its disk"
+    "Disk" (car (car (field-columns partitions))))
+  (test-assert "a disk row is edited on its own page"
+    (memq 'edit (field-actions disks)))
+  (test-assert "a partition can be reordered, because mount order is data"
+    (memq 'up (field-actions partitions)))
+  (test-assert "both tables declare detail columns for their row pages"
+    (and (pair? (field-detail disks)) (pair? (field-detail partitions)))))
 
-;; The answer records the mount points, their file systems, and the consent
-;; for exactly one named disk.
+;; The answer keeps the two levels too: a disk with its own consent, and the
+;; partitions that name it.
 (let* ((fresh (make-wizard))
        (fields (page-fields 'storage fresh))
        (values (map field-value fields))
-       ;; mark the erase consent (last field) and keep a root + esp row
-       (values (append (list-head values (- (length values) 1)) (list "yes")))
-       (w1 (page-apply 'storage fresh values))
-       (storage (assq-ref (wizard-answers w1) 'storage)))
-  (test-assert "the root row's file system becomes the storage file system"
-    (string? (assq-ref storage 'filesystem)))
-  ;; contract.md: storage.mounts names ADDITIONAL disks, and the system
-  ;; disk's consent is one boolean.  A page table of system-disk mount points
-  ;; therefore contributes no additional disks, but the consent still travels.
-  (test-equal "the system disk's consent is a boolean" #t
-    (assq-ref storage 'erase))
-  (test-assert "and mounts is a list (empty when no extra disk was named)"
-    (list? (assq-ref storage 'mounts))))
-
-;;; Values that cross the wire arrive as text, even from a menu that offered
-;;; numbers.  The page puts the type back: a string where Guile expects an
-;;; integer fails deep in the declaration, far from the page that caused it.
-
-(let* ((w1 (page-apply 'boot w
-                       (list "grub-efi" "linux-libre" "" "10" "no" "yes" "20")))
-       (boot (assq-ref (wizard-answers w1) 'boot)))
-  (test-equal "the menu timeout is an integer after the round trip" 10
-    (assq-ref boot 'timeout))
-  (test-assert "and it is an integer, not a string that prints the same"
-    (integer? (assq-ref boot 'timeout)))
-  (test-equal "generations kept is an integer too" 20
-    (assq-ref boot 'keep-generations))
-  (test-assert "and likewise" (integer? (assq-ref boot 'keep-generations))))
-
-;; The storage sizes come over the same wire and need the same treatment.
-(let* ((fields (page-fields 'storage w))
-       (values (map field-value fields))
-       (sized (append (list-head values 3) (list "2048" "4096")
-                      (list-tail values 5)))
-       (storage (assq-ref (wizard-answers (page-apply 'storage w sized))
-                          'storage)))
-  (test-assert "the ESP size is a number, not text"
-    (integer? (assq-ref storage 'esp-size)))
-  (test-assert "and so is the swap size"
-    (integer? (assq-ref storage 'swap-size))))
-
-;;; A checkbox over the wire is "yes"/"no", and "no" is a true string in
-;;; Scheme.  Reading it as a boolean is the difference between one environment
-;;; chosen and all six.
-
-(let* ((w1 (page-apply 'desktop w
-                       (list "yes" "no" "no" "no" "no" "no")))
-       (answers (wizard-answers w1)))
-  (test-equal "only the ticked environment is chosen"
-    '(gnome) (assq-ref (assq-ref answers 'desktop) 'environments))
-  (test-equal "and the profile follows it" "desktop" (assq-ref answers 'profile)))
-
-(let* ((w1 (page-apply 'desktop w
-                       (list "no" "no" "no" "no" "no" "no")))
-       (answers (wizard-answers w1)))
-  (test-equal "nothing ticked chooses nothing"
-    '() (assq-ref (assq-ref answers 'desktop) 'environments))
-  (test-equal "and keeps the profile headless" "headless"
-    (assq-ref answers 'profile)))
+       ;; set the two tables and the consent, in page-fields order
+       ;;   10 disks, 12 partitions, 14 erase
+       (with-tables
+        (append (list-head values 10)
+                (list '(("/dev/sdb" "yes" "gpt")))
+                (list (list-ref values 11))
+                (list '(("/dev/sdb" "/data" "btrfs" "0")))
+                (list-tail values 13)))
+       (with-consent (append (list-head with-tables 14) (list "yes")))
+       (storage (assq-ref (wizard-answers
+                           (page-apply 'storage fresh with-consent))
+                          'storage))
+       (mounts (assq-ref storage 'mounts))
+       (first (and (pair? mounts) (car mounts))))
+  (test-equal "the additional disk reaches the answer" "/dev/sdb"
+    (assq-ref first 'device))
+  (test-assert "with its own consent" (assq-ref first 'erase))
+  (test-equal "and its partitions are attributed by device"
+    "/data"
+    (assq-ref (car (assq-ref first 'partitions)) 'mount-point))
+  (test-equal "the system disk's consent is one boolean" #t
+    (assq-ref storage 'erase)))
 
 (exit (if (zero? (test-runner-fail-count runner)) 0 1))

@@ -432,75 +432,94 @@ differently, never collect differently."
                        '(("0.pool.ntp.org")
                          ("1.pool.ntp.org")))))
     ((storage)
-     ;; docs/pages.md page 4: which disk may be written, what is created on it,
-     ;; and what is left alone.  The mount points are a table — decisions —
-     ;; and the resulting mount table is a read-only table below them, which
-     ;; is the consequence.  Only the first carries buttons.
+     ;; docs/pages.md page 4.  Sections carry the operator's mental model:
+     ;; the system disk, then additional disks, then their partitions, then
+     ;; consent.  Additional disks and their partitions are two tables because
+     ;; contract.md's storage.mounts is two levels — a disk owning partitions —
+     ;; and a flat table cannot say which disk a partition belongs to.
      (let* ((labels (disk-labels))
-            (default-disk (if (pair? labels) (car labels) "no disk found"))
-            (rows (map (lambda (label)
-                         (list label "part" (fs-default)
-                               (if (string=? label default-disk) "0" "0")))
-                       labels)))
-       (list (make-field "Target disk" 'menu default-disk labels)
+            (default-disk (if (pair? labels) (car labels) "no disk found")))
+       (list (make-section "System disk")
+             (make-field "Target disk" 'menu default-disk labels)
              (make-field "Layout" 'menu "standard partitions"
                          '("standard partitions" "LVM"))
              (make-field "Partition table" 'menu "gpt" '("gpt" "msdos"))
+             (make-field "Root filesystem" 'menu (fs-default) (fs-names))
              (make-field "ESP size (MiB, EFI only)" 'menu 1024
                          '(512 1024 2048 "custom (type a value)"))
              (make-field "Swap size (MiB, 0 = none)" 'menu 0
                          (list 0 1024 2048 4096 8192 "custom (type a value)"))
              (make-field "Encrypt root" 'menu "no" '("no" "yes (LUKS1)"))
              (make-field "Root mount options" 'text "" '())
-             ;; The editable table: one row per mount point this install will
-             ;; create, in mount order.
-             (make-table "Mount points"
-                         (list (list "Mount point" 'text)
-                               (list "File system" 'menu (fs-names))
-                               (list "Size (MiB, 0 = rest)" 'text)
-                               (list "Encrypt" 'check))
-                         '(add remove up down)
-                         (list (list "/" (fs-default) "0" #f)
-                               (list "/boot/efi" "vfat" "1024" #f)))
-             ;; The read-only consequence: what those rows will actually
-             ;; produce.  No actions, so no buttons (docs/pages.md, Tables).
-             (make-table "Resulting mount table"
+
+             (make-section "Additional disks")
+             (make-table "Disks"
                          (list (list "Device" 'text)
-                               (list "Mount point" 'text)
-                               (list "File system" 'text)
-                               (list "Size (MiB)" 'text))
+                               (list "Erase" 'check)
+                               (list "Table type" 'menu '("gpt" "msdos")))
+                         '(add edit remove)
                          '()
-                         (list (list (car (string-tokenize default-disk)) "/"
-                                     (fs-default) "rest")))
-             ;; Per-disk consent: the confirmation names the disk, because
-             ;; /dev/sdb and /dev/sdc are indistinguishable in a hurry.
-             (make-field "Erase the target disk"
-                         'check #f '()))))
+                         ;; The row page: what a disk owns besides its identity.
+                         (list (list "Device" 'text)
+                               (list "Erase" 'check)
+                               (list "Table type" 'menu '("gpt" "msdos"))))
+
+             (make-section "Partitions on additional disks")
+             (make-table "Partitions"
+                         (list (list "Disk" 'text)
+                               (list "Mount point" 'text)
+                               (list "Filesystem" 'menu (fs-names))
+                               (list "Size (MiB, 0 = rest)" 'text))
+                         '(add edit remove up down)
+                         '()
+                         (list (list "Disk" 'text)
+                               (list "Mount point" 'text)
+                               (list "Filesystem" 'menu (fs-names))
+                               (list "Size (MiB, 0 = rest)" 'text)
+                               (list "Options" 'text)
+                               (list "Encrypt" 'check)))
+
+             (make-section "Consent")
+             ;; Erase is one consent naming one disk: contract.md carries a
+             ;; single boolean for `disk', and a consent that covers several
+             ;; disks is an accident waiting to happen.
+             (make-field "Erase the target disk" 'check #f '()))))
     ((source)
      ;; Four tables, the shape YaST gives its software repositories
-     ;; (docs/pages.md, page 2).  Order is data: substitutes and channels are
-     ;; tried top to bottom.
-     (list (make-table "Substitute services"
+     ;; (docs/pages.md, page 2), grouped the way an operator thinks about them:
+     ;; where packages come from, which channels pin the distribution, what is
+     ;; trusted, and what gets in the way of reaching any of it.
+     (list (make-section "Where packages come from")
+           (make-table "Substitute services"
                        (list (list "Name" 'text)
                              (list "URL" 'text)
                              (list "Kind" 'menu
                                    '("official" "mirror" "builder"))
                              (list "Key" 'text))
-                       '(add remove up down test)
+                       '(add edit remove up down test)
                        '(("sjtu" "https://mirror.sjtu.edu.cn/guix" "mirror" "")
-                         ("ci" "https://ci.guix.gnu.org" "official" "")))
+                         ("ci" "https://ci.guix.gnu.org" "official" ""))
+                       ;; The row page: the key, which only a builder needs.
+                       (list (list "Name" 'text)
+                             (list "URL" 'text)
+                             (list "Kind" 'menu
+                                   '("official" "mirror" "builder"))
+                             (list "Key" 'text)))
+           (make-section "Channels")
            (make-table "Channels"
                        (list (list "Channel" 'text)
                              (list "Pin" 'text)
                              (list "Resolved" 'text))
-                       '(add remove up down)
+                       '(add remove)
                        '())
-           (make-table "TLS certificates to trust"
+           (make-section "What is trusted")
+           (make-table "TLS certificates"
                        (list (list "Name" 'text)
                              (list "Source" 'menu '("file" "url" "media"))
                              (list "Subject" 'text))
                        '(add remove)
                        '())
+           (make-section "Proxy")
            (make-field "HTTP proxy (empty for none)" 'text "" '())
            (make-field "no_proxy (comma separated)" 'text "" '())))
     ((desktop)
@@ -695,45 +714,44 @@ path is a mount point on the system disk and adds nothing."
      by-device)))
 
 (define (page-apply-storage wizard values)
-  ;; values: target disk, layout, partition table, ESP, swap, encrypt, root
-  ;; mount options, the mount-points table, erase consent — in page-fields
-  ;; order (docs/pages.md, page 4).
+  ;; Values are in page-fields order, sections included.  A section occupies
+  ;; its slot with an empty value, so the offsets below are the positions the
+  ;; page actually emits (docs/pages.md, "Sections"):
+  ;;
+  ;;   0 section "System disk"
+  ;;   1 disk   2 layout   3 table   4 filesystem   5 esp   6 swap
+  ;;   7 encrypt          8 root mount options
+  ;;   9 section "Additional disks"         10 disks table
+  ;;  11 section "Partitions on additional disks"  12 partitions table
+  ;;  13 section "Consent"                  14 erase
   (let* ((labels (disk-labels))
-         (chosen (%at values 0 (if (pair? labels) (car labels) "")))
+         (chosen (%at values 1 (if (pair? labels) (car labels) "")))
          (index (or (list-index (lambda (l) (equal? l chosen)) labels) 0))
          (entries (whole-disks))
          (disk (if (< index (length entries))
                    (disk-name (list-ref entries index))
                    ""))
-         (mode (if (equal? (%at values 1 "standard partitions") "LVM")
+         (mode (if (equal? (%at values 2 "standard partitions") "LVM")
                    'lvm 'simple))
-         (table (if (equal? (%at values 2 "gpt") "msdos") 'msdos 'gpt))
-         (encrypt? (equal? (%at values 5 "no") "yes (LUKS1)"))
-         ;; The mount points the operator listed, in mount order.  The root
-         ;; row decides the file system; a size of 0 means "the rest".
-         (mount-rows (or (%at values 7 '()) '()))
-         (root-row (find (lambda (row) (equal? (%at row 0 "/") "/"))
-                         mount-rows))
-         (filesystem (if root-row (%at root-row 1 (fs-default)) (fs-default)))
-         (root-size (if root-row
-                        (let ((size (string->number
-                                     (or (%at root-row 2 "0") "0"))))
-                          (or size 0))
-                        0))
-         ;; Erase is consent for one named disk, and the answer records which.
-         (erase-raw (%at values 9 #f))
+         (table (if (equal? (%at values 3 "gpt") "msdos") 'msdos 'gpt))
+         (filesystem (%at values 4 (fs-default)))
+         (encrypt? (equal? (%at values 7 "no") "yes (LUKS1)"))
+         (disks (or (%at values 10 '()) '()))
+         (partitions (or (%at values 12 '()) '()))
+         (erase-raw (%at values 14 #f))
          (erase? (if (string? erase-raw)
                      (member erase-raw '("yes" "on" "true"))
                      (and erase-raw #t)))
          (answer (storage-answers mode disk
-                                  ;; Numbers stay numbers on this path too:
-                                  ;; the wire carries text.
-                                  #:esp-size (value->integer (%at values 3 1024) 1024)
-                                  #:swap-size (value->integer (%at values 4 0) 0)
-                                  #:root-size root-size
+                                  #:esp-size (value->integer (%at values 5 1024) 1024)
+                                  #:swap-size (value->integer (%at values 6 0) 0)
+                                  ;; The root's size is no longer a field of its
+                                  ;; own: the system disk takes the rest, which
+                                  ;; is what contract.md means by 0.
+                                  #:root-size 0
                                   #:filesystem filesystem
                                   #:table-type table
-                                  #:options (%at values 6 ""))))
+                                  #:options (%at values 8 ""))))
     (wizard-next
      (wizard-set wizard 'storage
                  (append answer
@@ -742,26 +760,68 @@ path is a mount point on the system disk and adds nothing."
                                          (list (cons 'mode 'luks)
                                                (cons 'name "cryptroot"))))
                              '())
-                         ;; contract.md: storage.mounts names ADDITIONAL
-                         ;; DISKS, each with its own consent and partitions.
-                         ;; The system disk's own layout lives in
-                         ;; disk/root-size/filesystem/swap-size above, so a row
-                         ;; that names the system disk's root or ESP adds
-                         ;; nothing here.
+                         ;; Two tables, two levels: a disk carries its own
+                         ;; consent and table type, and the partitions that
+                         ;; name it are its own (contract.md, storage.mounts).
                          (list (cons 'mounts
-                                     (additional-disks mount-rows disk)))
-                         ;; The system disk's consent is one boolean:
-                         ;; contract.md carries (erase . #t|#f) for `disk'.
+                                     (disks->mounts disks partitions
+                                                    (%at values 1 ""))))
+                         ;; One consent, one disk.
                          (list (cons 'erase (if erase? #t #f))))))))
 
+(define (disks->mounts disks partitions system-disk)
+  "DISKS and PARTITIONS as contract.md's storage.mounts: one entry per disk,
+each with its erase flag, table type and the partitions that name it.
+
+A disk row is (Device Erase Table-type); a partition row is (Disk Mount-point
+Filesystem Size) followed by its detail cells.  A partition whose Disk cell
+names no disk row is dropped rather than invented — the page reports it, the
+answer does not guess."
+  (map (lambda (disk-row)
+         (let* ((device (%at disk-row 0 ""))
+                (erase-raw (%at disk-row 1 #f))
+                (erase? (if (string? erase-raw)
+                            (and (member erase-raw '("yes" "on" "true")) #t)
+                            (and erase-raw #t)))
+                (table-type (if (equal? (%at disk-row 2 "gpt") "msdos")
+                                'msdos 'gpt))
+                (mine (filter (lambda (row) (equal? (%at row 0 "") device))
+                              partitions)))
+           (list (cons 'device device)
+                 (cons 'erase erase?)
+                 (cons 'table-type table-type)
+                 (cons 'partitions
+                       (map (lambda (row)
+                              (append
+                               (list (cons 'mount-point (%at row 1 "/"))
+                                     (cons 'filesystem (%at row 2 (fs-default))))
+                               (let ((size (value->integer (%at row 3 0) 0)))
+                                 (if (positive? size)
+                                     (list (cons 'size size))
+                                     '()))
+                               (let ((options (%at row 4 "")))
+                                 (if (string-null? options)
+                                     '()
+                                     (list (cons 'options options))))
+                               (let ((enc (%at row 5 #f)))
+                                 (if (if (string? enc)
+                                         (member enc '("yes" "on" "true"))
+                                         (and enc #t))
+                                     (list (cons 'encrypt #t))
+                                     '()))))
+                            mine)))))
+       disks))
+
 (define (page-apply-source wizard values)
-  ;; values: the four tables' rows, then the proxy and no_proxy strings — in
-  ;; the order page-fields emits them (docs/pages.md, page 2).
-  (let* ((service-rows (%at values 0 '()))
-         (channel-rows (%at values 1 '()))
-         (certificate-rows (%at values 2 '()))
-         (proxy (%at values 3 ""))
-         (no-proxy (%at values 4 ""))
+  ;; Values are in page-fields order, sections included (docs/pages.md,
+  ;; "Sections"):
+  ;;   0 section   1 substitutes   2 section   3 channels
+  ;;   4 section   5 certificates  6 section   7 proxy   8 no_proxy
+  (let* ((service-rows (%at values 1 '()))
+         (channel-rows (%at values 3 '()))
+         (certificate-rows (%at values 5 '()))
+         (proxy (%at values 7 ""))
+         (no-proxy (%at values 8 ""))
          ;; Each row is (Name URL Kind Key) as the table collected it.  The
          ;; kind the operator chose is what they said it was; nothing is
          ;; guessed from the URL.
