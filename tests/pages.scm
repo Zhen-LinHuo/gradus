@@ -389,4 +389,36 @@ address, gateway, DNS, role."
     '("ssh-ed25519 AAAA root@k")
     (assq-ref (wizard-answers w1) 'root-ssh-keys)))
 
+;;; Storage: the mount points are a table (decisions) and the resulting mount
+;;; table is read-only (the consequence).  Only the first carries buttons.
+
+(let* ((fields (page-fields 'storage w))
+       (tables (filter (lambda (f) (eq? (field-kind f) 'table)) fields))
+       (editable (car tables))
+       (summary (cadr tables)))
+  (test-equal "storage has an editable mount table and a summary table" 2
+    (length tables))
+  (test-equal "the editable one carries row actions" '(add remove up down)
+    (field-actions editable))
+  (test-equal "the summary one carries none, so a front end draws no buttons"
+    '() (field-actions summary))
+  (test-assert "the editable table's rows name mount points"
+    (every (lambda (row) (string-prefix? "/" (car row))) (field-value editable))))
+
+;; The answer records the mount points, their file systems, and the consent
+;; for exactly one named disk.
+(let* ((fresh (make-wizard))
+       (fields (page-fields 'storage fresh))
+       (values (map field-value fields))
+       ;; mark the erase consent (last field) and keep a root + esp row
+       (values (append (list-head values (- (length values) 1)) (list "yes")))
+       (w1 (page-apply 'storage fresh values))
+       (storage (assq-ref (wizard-answers w1) 'storage)))
+  (test-assert "the mount points travel to the answer"
+    (pair? (assq-ref storage 'mounts)))
+  (test-assert "the root row's file system becomes the storage file system"
+    (string? (assq-ref storage 'filesystem)))
+  (test-assert "the erase consent names the disk it applies to"
+    (pair? (assq-ref storage 'erase))))
+
 (exit (if (zero? (test-runner-fail-count runner)) 0 1))

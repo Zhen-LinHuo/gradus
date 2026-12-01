@@ -386,23 +386,50 @@ differently, never collect differently."
                        '(("0.pool.ntp.org")
                          ("1.pool.ntp.org")))))
     ((storage)
-     (let ((labels (disk-labels)))
-       (list (make-field "Target disk" 'menu
-                         (if (pair? labels) (car labels) "no disk found")
-                         labels)
+     ;; docs/pages.md page 4: which disk may be written, what is created on it,
+     ;; and what is left alone.  The mount points are a table — decisions —
+     ;; and the resulting mount table is a read-only table below them, which
+     ;; is the consequence.  Only the first carries buttons.
+     (let* ((labels (disk-labels))
+            (default-disk (if (pair? labels) (car labels) "no disk found"))
+            (rows (map (lambda (label)
+                         (list label "part" (fs-default)
+                               (if (string=? label default-disk) "0" "0")))
+                       labels)))
+       (list (make-field "Target disk" 'menu default-disk labels)
              (make-field "Layout" 'menu "standard partitions"
                          '("standard partitions" "LVM"))
-             (make-field "Root filesystem" 'menu (fs-default) (fs-names))
+             (make-field "Partition table" 'menu "gpt" '("gpt" "msdos"))
              (make-field "ESP size (MiB, EFI only)" 'menu 1024
                          '(512 1024 2048 "custom (type a value)"))
              (make-field "Swap size (MiB, 0 = none)" 'menu 0
                          (list 0 1024 2048 4096 8192 "custom (type a value)"))
-             (make-field "Root size (MiB, 0 = rest of disk)" 'menu 0
-                         (list 0 8192 16384 32768 "custom (type a value)"))
              (make-field "Encrypt root" 'menu "no" '("no" "yes (LUKS1)"))
-             (make-field "Partition table" 'menu "gpt" '("gpt" "msdos"))
              (make-field "Root mount options" 'text "" '())
-             (make-field "Extra disks and mounts (one per line)" 'text "" '()))))
+             ;; The editable table: one row per mount point this install will
+             ;; create, in mount order.
+             (make-table "Mount points"
+                         (list (list "Mount point" 'text)
+                               (list "File system" 'menu (fs-names))
+                               (list "Size (MiB, 0 = rest)" 'text)
+                               (list "Encrypt" 'check))
+                         '(add remove up down)
+                         (list (list "/" (fs-default) "0" #f)
+                               (list "/boot/efi" "vfat" "1024" #f)))
+             ;; The read-only consequence: what those rows will actually
+             ;; produce.  No actions, so no buttons (docs/pages.md, Tables).
+             (make-table "Resulting mount table"
+                         (list (list "Device" 'text)
+                               (list "Mount point" 'text)
+                               (list "File system" 'text)
+                               (list "Size (MiB)" 'text))
+                         '()
+                         (list (list (car (string-tokenize default-disk)) "/"
+                                     (fs-default) "rest")))
+             ;; Per-disk consent: the confirmation names the disk, because
+             ;; /dev/sdb and /dev/sdc are indistinguishable in a hurry.
+             (make-field "Erase the target disk"
+                         'check #f '()))))
     ((source)
      ;; Four tables, the shape YaST gives its software repositories
      ;; (docs/pages.md, page 2).  Order is data: substitutes and channels are
@@ -564,6 +591,9 @@ one-per-line field."
                        '()))))))
 
 (define (page-apply-storage wizard values)
+  ;; values: target disk, layout, partition table, ESP, swap, encrypt, root
+  ;; mount options, the mount-points table, erase consent — in page-fields
+  ;; order (docs/pages.md, page 4).
   (let* ((labels (disk-labels))
          (chosen (%at values 0 (if (pair? labels) (car labels) "")))
          (index (or (list-index (lambda (l) (equal? l chosen)) labels) 0))
@@ -573,25 +603,59 @@ one-per-line field."
                    ""))
          (mode (if (equal? (%at values 1 "standard partitions") "LVM")
                    'lvm 'simple))
-         (encrypt? (equal? (%at values 6 "no") "yes (LUKS1)"))
-         (table (if (equal? (%at values 7 "gpt") "msdos") 'msdos 'gpt))
+         (table (if (equal? (%at values 2 "gpt") "msdos") 'msdos 'gpt))
+         (encrypt? (equal? (%at values 5 "no") "yes (LUKS1)"))
+         ;; The mount points the operator listed, in mount order.  The root
+         ;; row decides the file system; a size of 0 means "the rest".
+         (mount-rows (or (%at values 7 '()) '()))
+         (root-row (find (lambda (row) (equal? (%at row 0 "/") "/"))
+                         mount-rows))
+         (filesystem (if root-row (%at root-row 1 (fs-default)) (fs-default)))
+         (root-size (if root-row
+                        (let ((size (string->number
+                                     (or (%at root-row 2 "0") "0"))))
+                          (or size 0))
+                        0))
+         ;; Erase is consent for one named disk, and the answer records which.
+         (erase-raw (%at values 9 #f))
+         (erase? (if (string? erase-raw)
+                     (member erase-raw '("yes" "on" "true"))
+                     (and erase-raw #t)))
          (answer (storage-answers mode disk
                                   #:esp-size (%at values 3 1024)
                                   #:swap-size (%at values 4 0)
-                                  #:root-size (%at values 5 0)
-                                  #:filesystem (%at values 2 (fs-default))
+                                  #:root-size root-size
+                                  #:filesystem filesystem
                                   #:table-type table
-                                  #:options (%at values 8 ""))))
+                                  #:options (%at values 6 ""))))
     (wizard-next
-     (if (not encrypt?)
-         (wizard-set wizard 'storage answer)
-         (wizard-set wizard 'storage
-                     (append answer
+     (wizard-set wizard 'storage
+                 (append answer
+                         (if encrypt?
                              (list (cons 'encryption
                                          (list (cons 'mode 'luks)
-                                               (cons 'name "cryptroot")
-                                               (cons 'passphrase
-                                                     (%at values 9 "")))))))))))
+                                               (cons 'name "cryptroot"))))
+                             '())
+                         (list (cons 'mounts
+                                     (map (lambda (row)
+                                            (append
+                                             (list (cons 'mount-point (%at row 0 "/"))
+                                                   (cons 'filesystem (%at row 1 (fs-default))))
+                                             (let ((size (string->number
+                                                          (or (%at row 2 "0") "0"))))
+                                               (if (and size (positive? size))
+                                                   (list (cons 'size size))
+                                                   '()))
+                                             (if (member (%at row 3 #f)
+                                                         '(#t "yes" "on" #\x01))
+                                                 (list (cons 'encrypt #t))
+                                                 '())))
+                                          mount-rows)))
+                         ;; The consent names the disk it applies to: one
+                         ;; alist entry, (erase . ("/dev/sda")).
+                         (if erase?
+                             (list (cons 'erase (list disk)))
+                             '()))))))
 
 (define (page-apply-source wizard values)
   ;; values: the four tables' rows, then the proxy and no_proxy strings — in
