@@ -115,8 +115,10 @@
                               (and (eq? (field-kind f) 'check)
                                    (string=? (field-label f) "GNOME")))
                             checks))))
+  ;; contract.md: (desktop (environments . (gnome))) — the same shape the
+  ;; console writes.
   (test-equal "one ticked environment becomes a Guix name"
-    '(gnome) (assq-ref (wizard-answers w1) 'desktop))
+    '(gnome) (assq-ref (assq-ref (wizard-answers w1) 'desktop) 'environments))
   (test-equal "tickling anything turns the profile into desktop"
     "desktop" (assq-ref (wizard-answers w1) 'profile)))
 
@@ -420,12 +422,15 @@ then the row's 802.1X settings)."
        (values (append (list-head values (- (length values) 1)) (list "yes")))
        (w1 (page-apply 'storage fresh values))
        (storage (assq-ref (wizard-answers w1) 'storage)))
-  (test-assert "the mount points travel to the answer"
-    (pair? (assq-ref storage 'mounts)))
   (test-assert "the root row's file system becomes the storage file system"
     (string? (assq-ref storage 'filesystem)))
-  (test-assert "the erase consent names the disk it applies to"
-    (pair? (assq-ref storage 'erase))))
+  ;; contract.md: storage.mounts names ADDITIONAL disks, and the system
+  ;; disk's consent is one boolean.  A page table of system-disk mount points
+  ;; therefore contributes no additional disks, but the consent still travels.
+  (test-equal "the system disk's consent is a boolean" #t
+    (assq-ref storage 'erase))
+  (test-assert "and mounts is a list (empty when no extra disk was named)"
+    (list? (assq-ref storage 'mounts))))
 
 ;;; Values that cross the wire arrive as text, even from a menu that offered
 ;;; numbers.  The page puts the type back: a string where Guile expects an

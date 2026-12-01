@@ -608,6 +608,45 @@ one-per-line field."
                        (list (cons 'servers servers))
                        '()))))))
 
+(define (additional-disks mount-rows system-disk)
+  "The mount table's rows as contract.md's storage.mounts: additional disks,
+each with its own consent and its partitions.
+
+The page's table collects mount points, and the system disk's own mount points
+are already described by disk/root-size/filesystem/swap-size, so only rows
+naming a different device contribute.  A row whose first cell is not a device
+path is a mount point on the system disk and adds nothing."
+  (let ((by-device (make-hash-table)))
+    (for-each
+     (lambda (row)
+       (let* ((device (%at row 0 ""))
+              (mount-point (%at row 1 ""))
+              (filesystem (%at row 2 (fs-default)))
+              (size (value->integer (%at row 3 0) 0)))
+         ;; Only a row that names a device can become an additional disk.
+         (when (and (string? device)
+                    (string-prefix? "/dev/" device)
+                    (not (equal? device system-disk))
+                    (not (string-null? device)))
+           (let ((entry (assoc-ref by-device device)))
+             (hashq-set!
+              by-device device
+              (cons (cons 'mount-point
+                          (if (string-null? mount-point) "/" mount-point))
+                    (append (list (cons 'size size)
+                                  (cons 'filesystem filesystem))
+                            entry)))))))
+     mount-rows)
+    (hash-map->list
+     (lambda (device partitions)
+       (list (cons 'device device)
+             ;; Consent is per disk: a disk the operator listed is a disk
+             ;; they asked to be written.
+             (cons 'erase #t)
+             (cons 'table-type 'gpt)
+             (cons 'partitions (reverse partitions))))
+     by-device)))
+
 (define (page-apply-storage wizard values)
   ;; values: target disk, layout, partition table, ESP, swap, encrypt, root
   ;; mount options, the mount-points table, erase consent — in page-fields
@@ -656,26 +695,17 @@ one-per-line field."
                                          (list (cons 'mode 'luks)
                                                (cons 'name "cryptroot"))))
                              '())
+                         ;; contract.md: storage.mounts names ADDITIONAL
+                         ;; DISKS, each with its own consent and partitions.
+                         ;; The system disk's own layout lives in
+                         ;; disk/root-size/filesystem/swap-size above, so a row
+                         ;; that names the system disk's root or ESP adds
+                         ;; nothing here.
                          (list (cons 'mounts
-                                     (map (lambda (row)
-                                            (append
-                                             (list (cons 'mount-point (%at row 0 "/"))
-                                                   (cons 'filesystem (%at row 1 (fs-default))))
-                                             (let ((size (string->number
-                                                          (or (%at row 2 "0") "0"))))
-                                               (if (and size (positive? size))
-                                                   (list (cons 'size size))
-                                                   '()))
-                                             (if (member (%at row 3 #f)
-                                                         '(#t "yes" "on" #\x01))
-                                                 (list (cons 'encrypt #t))
-                                                 '())))
-                                          mount-rows)))
-                         ;; The consent names the disk it applies to: one
-                         ;; alist entry, (erase . ("/dev/sda")).
-                         (if erase?
-                             (list (cons 'erase (list disk)))
-                             '()))))))
+                                     (additional-disks mount-rows disk)))
+                         ;; The system disk's consent is one boolean:
+                         ;; contract.md carries (erase . #t|#f) for `disk'.
+                         (list (cons 'erase (if erase? #t #f))))))))
 
 (define (page-apply-source wizard values)
   ;; values: the four tables' rows, then the proxy and no_proxy strings — in
@@ -732,15 +762,20 @@ one-per-line field."
                             (cons 'no-proxy hosts)))))))))
 
 (define (page-apply-desktop wizard values)
-  ;; values: one flag per environment in `page-fields' order, then the
-  ;; action the list ends with.
+  ;; values: one flag per environment in `page-fields' order.
+  ;;
+  ;; The answer shape is contract.md's (desktop (environments . (...))), the
+  ;; same shape the console path writes.  A bare list here made answers.scm
+  ;; refuse the whole install with "desktop must be an association list" —
+  ;; at the Confirm button, long after the page was left.
   (let* ((symbols '(gnome xfce mate plasma sway i3))
          (flags (take (append values (make-list (length symbols) #f))
                       (length symbols)))
          (chosen (filter-map (lambda (pair) (and (car pair) (cadr pair)))
                              (zip flags symbols))))
     (wizard-next
-     (let ((w (wizard-set wizard 'desktop chosen)))
+     (let ((w (wizard-set wizard 'desktop
+                          (list (cons 'environments chosen)))))
        (wizard-set w 'profile (if (null? chosen) "headless" "desktop"))))))
 
 (define (page-apply-software wizard values)
