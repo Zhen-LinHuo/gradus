@@ -117,14 +117,36 @@ function applyPage(doc) {
       title: step.getAttribute("title"),
       current: step.getAttribute("current") === "yes",
     })),
-    fields: Array.from(root.querySelectorAll("fields > field")).map((field) => ({
-      label: field.getAttribute("label"),
-      kind: field.getAttribute("kind"),
-      value: field.getAttribute("value"),
-      options: Array.from(field.querySelectorAll("option")).map(
-        (option) => option.textContent,
-      ),
-    })),
+    fields: Array.from(root.querySelectorAll("fields > field")).map((field) => {
+      const kind = field.getAttribute("kind");
+      if (kind === "table") {
+        // docs/webui.md, "Tables on the wire": columns, the actions the page
+        // allows, then rows in order.  A summary table has no <action>.
+        return {
+          label: field.getAttribute("label"),
+          kind: "table",
+          columns: Array.from(field.querySelectorAll("column")).map((column) => ({
+            name: column.getAttribute("name"),
+            kind: column.getAttribute("kind"),
+            options: Array.from(column.querySelectorAll("option")).map(
+              (option) => option.textContent),
+          })),
+          actions: Array.from(field.querySelectorAll("actions > action")).map(
+            (action) => action.textContent),
+          rows: Array.from(field.querySelectorAll("row")).map((row) =>
+            Array.from(row.querySelectorAll("cell")).map((cell) =>
+              cell.textContent)),
+        };
+      }
+      return {
+        label: field.getAttribute("label"),
+        kind,
+        value: field.getAttribute("value"),
+        options: Array.from(field.querySelectorAll("option")).map(
+          (option) => option.textContent,
+        ),
+      };
+    }),
   };
 }
 
@@ -164,14 +186,21 @@ function renderSteps() {
 function renderField(field, index) {
   const wrap = document.createElement("div");
   wrap.className = "field";
+  wrap.dataset.kind = field.kind;
 
   const label = document.createElement("label");
   label.textContent = field.label;
   label.htmlFor = `field-${index}`;
   wrap.append(label);
 
+  if (field.kind === "table") {
+    wrap.append(renderTable(field, index));
+    return wrap;
+  }
+
   let control;
   switch (field.kind) {
+    case "secret":
     case "password":
       control = document.createElement("input");
       control.type = "password";
@@ -219,12 +248,181 @@ function renderField(field, index) {
 
 function collectValues() {
   return Array.from(document.querySelectorAll("#form .field")).map((wrap) => {
+    if (wrap.dataset.kind === "table") {
+      // A table's value is its rows, in the order shown — read back from the
+      // inputs, so a row edited since the last structural change is included.
+      const table = wrap.querySelector("table");
+      if (!table) return [];
+      return Array.from(table.rows).slice(1).map((tr) =>
+        Array.from(tr.querySelectorAll("input, select")).map((c) =>
+          c.type === "checkbox" ? c.checked : c.value));
+    }
     const control = wrap.querySelector("input, select, button");
     if (!control) return "";
     if (control.type === "checkbox") return control.checked ? "yes" : "no";
     if (control.tagName === "BUTTON") return "";
     return control.value;
   });
+}
+
+/* --- Tables ---------------------------------------------------------
+   A table is a control like any other: it carries its columns, its rows and
+   the row actions the page allows (docs/pages.md, "Tables").  A summary
+   table arrives with no actions, so no buttons are drawn — the row order is
+   the answer's order, so up/down edit the answer rather than the view. */
+
+function renderTable(field, index) {
+  const wrap = document.createElement("div");
+  wrap.className = "table-wrap";
+  wrap.dataset.table = String(index);
+
+  const table = document.createElement("table");
+  const head = document.createElement("tr");
+  field.columns.forEach((column) => {
+    const cell = document.createElement("th");
+    cell.textContent = column.name;
+    head.append(cell);
+  });
+  if (field.actions.length) head.append(document.createElement("th"));
+  table.append(head);
+
+  field.rows.forEach((row, rowIndex) => {
+    table.append(renderRow(field, index, row, rowIndex));
+  });
+
+  wrap.append(table);
+
+  // The rendered inputs are the source of truth; read them back before any
+  // structural change so a half-typed row is not lost.
+  const rowsNow = () => Array.from(table.rows).slice(1).map((tr) =>
+    Array.from(tr.querySelectorAll("input, select")).map((c) =>
+      c.type === "checkbox" ? c.checked : c.value));
+
+  const syncSelection = () => {
+    Array.from(table.rows).slice(1).forEach((tr, i) => {
+      tr.classList.toggle("selected", String(i) === wrap.dataset.selected);
+    });
+  };
+  const select = (i) => { wrap.dataset.selected = String(i); syncSelection(); };
+  const commit = (rows) => {
+    // Append, do not insert at rows[1]: inserting at a fixed index reverses
+    // the list, because each new row lands before the previously inserted one.
+    while (table.rows.length > 1) table.deleteRow(1);
+    rows.forEach((row, i) => table.appendChild(renderRow(field, index, row, i)));
+    syncSelection();
+  };
+
+  if (field.actions.length) {
+    const bar = document.createElement("div");
+    bar.className = "table-actions";
+
+    if (field.actions.includes("add")) {
+      bar.append(tableButton("Add", () => {
+        const rows = rowsNow();
+        rows.push(field.columns.map((c) =>
+          c.kind === "menu" ? (c.options || [""])[0] : ""));
+        commit(rows);
+        select(rows.length - 1);
+      }));
+    }
+    if (field.actions.includes("remove")) {
+      bar.append(tableButton("Remove", () => {
+        const i = Number(wrap.dataset.selected);
+        if (Number.isNaN(i)) return;
+        const rows = rowsNow();
+        rows.splice(i, 1);
+        commit(rows);
+        select(-1);
+      }));
+    }
+    if (field.actions.includes("up")) {
+      bar.append(tableButton("Up", () => {
+        const i = Number(wrap.dataset.selected);
+        if (Number.isNaN(i) || i === 0) return;
+        const rows = rowsNow();
+        [rows[i - 1], rows[i]] = [rows[i], rows[i - 1]];
+        commit(rows);
+        select(i - 1);
+      }));
+    }
+    if (field.actions.includes("down")) {
+      bar.append(tableButton("Down", () => {
+        const i = Number(wrap.dataset.selected);
+        const rows = rowsNow();
+        if (Number.isNaN(i) || i >= rows.length - 1) return;
+        [rows[i + 1], rows[i]] = [rows[i], rows[i + 1]];
+        commit(rows);
+        select(i + 1);
+      }));
+    }
+    if (field.actions.includes("test")) {
+      bar.append(tableButton("Test", () => {
+        const i = Number(wrap.dataset.selected);
+        if (Number.isNaN(i)) return;
+        const url = rowsNow()[i][1] || "";
+        showNotice(`testing ${url} ...`, "info");
+        fetch(`/api/source/test?url=${encodeURIComponent(url)}`)
+          .then((r) => r.text())
+          .then((text) => showNotice(text.trim() || "no answer", "info"))
+          .catch((e) => showNotice(e.message, "error"));
+      }));
+    }
+    wrap.append(bar);
+  }
+
+  return wrap;
+}
+
+function tableButton(label, onClick) {
+  const button = document.createElement("button");
+  button.type = "button";
+  button.className = "table-action";
+  button.textContent = label;
+  button.addEventListener("click", onClick);
+  return button;
+}
+
+function renderRow(field, index, row, rowIndex) {
+  const tr = document.createElement("tr");
+  tr.dataset.row = String(rowIndex);
+  // Read the row number from the element, not from the closure: commit()
+  // rebuilds rows, and a closure would keep pointing at the old position.
+  const select = () => {
+    const wrap = tr.closest(".table-wrap");
+    if (!wrap || !wrap.querySelector(".table-actions")) return;
+    wrap.dataset.selected = tr.dataset.row;
+    Array.from(wrap.querySelectorAll("tr")).forEach((r) =>
+      r.classList.toggle("selected", r === tr));
+  };
+  tr.addEventListener("mousedown", select, true);
+  tr.addEventListener("click", select);
+
+  field.columns.forEach((column, columnIndex) => {
+    const td = document.createElement("td");
+    const value = row[columnIndex] === undefined ? "" : row[columnIndex];
+    let control;
+    if (column.kind === "menu") {
+      control = document.createElement("select");
+      (column.options || []).forEach((option) => {
+        const element = document.createElement("option");
+        element.value = option;
+        element.textContent = option;
+        element.selected = option === value;
+        control.append(element);
+      });
+    } else if (column.kind === "check") {
+      control = document.createElement("input");
+      control.type = "checkbox";
+      control.checked = value === true || value === "yes";
+    } else {
+      control = document.createElement("input");
+      control.type = "text";
+      control.value = value;
+    }
+    td.append(control);
+    tr.append(td);
+  });
+  return tr;
 }
 
 function render() {
@@ -347,12 +545,26 @@ async function load() {
   }
 }
 
+function valueXml(value) {
+  // A plain value is its text; a table's value is its rows (docs/webui.md,
+  // "Tables on the wire"), so the server never has to guess which it got.
+  if (Array.isArray(value)) {
+    return value
+      .map((row) =>
+        "<row>" +
+        row.map((cell) => `<cell>${escapeXml(cell)}</cell>`).join("") +
+        "</row>")
+      .join("");
+  }
+  return escapeXml(value);
+}
+
 async function stageValues() {
   if (!dirty) return;
   const body =
     "<values>" +
     collectValues()
-      .map((value) => `<value>${escapeXml(value)}</value>`)
+      .map((value) => `<value>${valueXml(value)}</value>`)
       .join("") +
     "</values>";
   await request("/api/wizard/values", {

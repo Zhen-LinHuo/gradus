@@ -98,6 +98,60 @@ pre,
 
 /* --- theme picker --- */
 
+/* --- tables ---------------------------------------------------------- */
+
+.table-wrap table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.9em;
+}
+
+.table-wrap th {
+  text-align: left;
+  padding: var(--space-1) var(--space-2);
+  border-bottom: var(--border-width) solid var(--color-border);
+  color: var(--color-muted);
+  font-weight: 600;
+}
+
+.table-wrap td {
+  padding: 2px var(--space-2);
+  border-bottom: var(--border-width) solid var(--color-border);
+}
+
+.table-wrap td input,
+.table-wrap td select {
+  width: 100%;
+  box-sizing: border-box;
+  font: inherit;
+  padding: 2px 4px;
+  background: var(--color-surface);
+  color: var(--color-text);
+  border: var(--border-width) solid var(--color-border);
+  border-radius: var(--radius-s);
+}
+
+.table-wrap tr.selected td {
+  background: var(--color-surface-alt);
+}
+
+.table-actions {
+  display: flex;
+  gap: var(--space-1);
+  margin-top: var(--space-1);
+}
+
+.table-action {
+  font: inherit;
+  font-size: 0.85em;
+  padding: 2px var(--space-2);
+  background: var(--color-surface-alt);
+  color: var(--color-text);
+  border: var(--border-width) solid var(--color-border);
+  border-radius: var(--radius-s);
+  cursor: pointer;
+}
+
 /* --- controls: at the bottom of the sidebar, so the top of the page never
    has to carry them and no grid row has to make room for them --- */
 
