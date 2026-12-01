@@ -530,8 +530,17 @@ differently, never collect differently."
      (map (lambda (name) (make-field name 'check #f '()))
           '("GNOME" "Xfce" "MATE" "KDE Plasma" "Sway" "i3")))
     ((software)
-     (list (make-field "Base profile" 'menu "headless"
-                       '("headless" "desktop" "custom"))
+     ;; docs/pages.md page 6: the profile is DERIVED, not chosen.  The desktop
+     ;; page already decides it (an environment chosen means desktop), so this
+     ;; page shows that decision read-only and offers one escape hatch —
+     ;; custom, for an operator who wants to control the package list by hand.
+     ;; Two places writing `profile` is exactly how the two came to disagree.
+     (list (make-field "Profile (from the Desktop page)" 'note
+                       (string-append
+                        (if (zero? (wizard-language wizard)) "" "")
+                        (profile-from-answers (wizard-answers wizard)))
+                       '())
+           (make-field "Custom package set" 'check #f '())
            (make-field "Package groups (one per line)" 'text "" '())
            (make-field "Extra packages (one per line)" 'text "" '())
            (make-field "Manifest file (empty for none)" 'text "" '())))
@@ -894,18 +903,56 @@ answer does not guess."
                           (list (cons 'environments chosen)))))
        (wizard-set w 'profile (if (null? chosen) "headless" "desktop"))))))
 
+(define (profile-from-answers answers)
+  "The profile the answers imply (docs/pages.md, page 6).
+
+`desktop` when the Desktop page chose an environment, `headless` when it chose
+none.  This is the ONE place the profile is decided: the desktop page records
+the environments and this function reads them.  Two pages writing `profile` is
+how they came to disagree.
+
+`custom` is a value of the contract, not a state this derivation invents: an
+answer file may say it, and the page shows it as such, but choosing it in the
+browser is a decision about the package list, which that page expresses
+through the groups and the extra names themselves."
+  (let* ((declared (assq-ref answers 'profile))
+         (envs (let ((desktop (assq-ref answers 'desktop)))
+                 (and desktop (assq-ref desktop 'environments)))))
+    (if (equal? declared "custom")
+        "custom"
+        (if (pair? envs) "desktop" "headless"))))
+
 (define (page-apply-software wizard values)
-  ;; values: base profile, package groups, extra packages, manifest.  The
-  ;; manifest belongs to the software answer — %known-keys admits no
-  ;; top-level manifest, and check-software validates it inside.
-  (let ((software (list (cons 'package-groups (%lines (%at values 1 "")))
-                        (cons 'extra-packages (%lines (%at values 2 "")))
-                        (cons 'manifest
-                              (let ((m (%at values 3 "")))
-                                (if (string-null? m) #f m))))))
+  ;; Values in page-fields order (docs/pages.md, page 6):
+  ;;   0 the derived profile, a note and never a setting
+  ;;   1 the custom switch   2 package groups   3 extra packages   4 manifest
+  ;;
+  ;; The profile is NOT read from this page: it is derived from the Desktop
+  ;; page's choice, and this page only records whether the operator asked for
+  ;; a custom package set.  The manifest belongs to the software answer —
+  ;; %known-keys admits no top-level manifest, and check-software validates it
+  ;; inside.
+  (let* ((custom-raw (%at values 1 #f))
+         (custom? (if (string? custom-raw)
+                      (equal? custom-raw "yes")
+                      (and custom-raw #t)))
+         (software (list (cons 'package-groups (%lines (%at values 2 "")))
+                         (cons 'extra-packages (%lines (%at values 3 "")))
+                         (cons 'manifest
+                               (let ((m (%at values 4 "")))
+                                 (if (string-null? m) #f m)))))
+         ;; The profile follows the Desktop page unless the operator asked for
+         ;; a custom package set; `custom' is the contract's word for that, and
+         ;; it is the only case where this page decides it.
+         (profile (cond (custom? "custom")
+                        ((pair? (let ((d (assq-ref (wizard-answers wizard)
+                                                   'desktop)))
+                                  (and d (assq-ref d 'environments))))
+                         "desktop")
+                        (else "headless"))))
     (wizard-next
      (wizard-set (wizard-set wizard 'software software)
-                 'profile (%at values 0 "headless")))))
+                 'profile profile))))
 
 (define (value->integer value fallback)
   "VALUE as an integer.  A value that crossed the wire arrives as a string,

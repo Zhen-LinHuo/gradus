@@ -43,6 +43,8 @@
             answer-desktop-package-names
             answer-environments
             desktop-environment?
+            environment-needs-x?
+            answers-need-x?
             crypt-container-known?
             proxy-environment))
 
@@ -86,6 +88,21 @@ the packages of every selected package group."
 
 (define (desktop-environment? answers)
   (pair? (answer-environments answers)))
+
+(define (environment-needs-x? name)
+  "Whether NAME needs an X server.
+
+docs/pages.md page 6: X is a consequence of the environment, not a checkbox.
+`sway` is Wayland and needs none; `gnome` brings its own session (Wayland with
+an X compatibility layer it starts itself); the rest are X11 window managers
+and cannot run without a server."
+  ;; memq returns the tail of the list, which is true; `any' is happy with it
+  ;; but a caller that serialises the answer is not, so say #t or #f plainly.
+  (and (memq name '(icewm openbox awesome i3 ratpoison exwm)) #t))
+
+(define (answers-need-x? answers)
+  "Whether any chosen environment needs an X server."
+  (any environment-needs-x? (answer-environments answers)))
 
 (define (environment-service name)
   "The service NAME installs, or #f for the environments that are package
@@ -640,7 +657,10 @@ plain record: nothing is installed by this procedure."
                    (list (answer-network answers)))
                (answer-ntp answers)
                (filter-map environment-service (answer-environments answers))
-               (if (and (desktop-environment? answers)
+               ;; X is added only for an environment that cannot run without
+               ;; it: a pure-Wayland target must not be given an X server it
+               ;; will never start (docs/pages.md, page 6).
+               (if (and (answers-need-x? answers)
                         (answer-keyboard answers))
                    (list (set-xorg-configuration
                           (xorg-configuration

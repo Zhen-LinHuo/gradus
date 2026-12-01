@@ -27,6 +27,7 @@ check: check-parens
 	$(GUILE) -L . tests/web-shapes.scm
 	$(GUILE) -L . tests/controls.scm
 	$(GUILE) -L . tests/summary.scm
+	$(GUILE) -L . tests/profile.scm
 	$(GUILE) -L . tests/live.scm
 	$(GUILE) -L . tests/render.scm
 	$(GUILE) -L . tests/review.scm
