@@ -77,9 +77,28 @@ site-deploy:
 	git worktree remove --force .build/pages-worktree
 
 # The live medium.  Embeds the source tree from .build/gradus-src.tar.gz.
+#
+# SUBSTITUTE_URLS APPENDS to Guix's default substitute list rather than
+# replacing it: a mirror in a country where the build farm is slow, a private
+# cache on a build host, an additional source the operator trusts.  Appending
+# is what keeps the fallback — if the added mirror is unreachable, Guix still
+# tries the official hosts instead of failing on a list that no longer
+# contains them.  An unset variable changes nothing.
+DEFAULT_SUBSTITUTE_URLS = https://ci.guix.gnu.org https://bordeaux.guix.gnu.org
+SUBSTITUTE_URLS ?=
 iso: .build/gradus-src.tar.gz
-	guix system image --image-type=iso9660 --image-size=9G conf/live.scm \
-	  | tee .build/iso-path
+	guix system image --image-type=iso9660 --image-size=9G \
+	  --substitute-urls="$(DEFAULT_SUBSTITUTE_URLS) $(SUBSTITUTE_URLS)" \
+	  conf/live.scm | tee .build/iso-path
+	# Every build leaves a 650 MB image in the store, and the store does not
+	# collect them on its own: eighty builds cost fifty gigabytes.  Keep the
+	# one just made — the path .build/iso-path names — and drop the rest.
+	# guix gc -D is what can remove a store item; rm cannot (the store is
+	# root's).
+	@current=$$(cat .build/iso-path); \
+	 for iso in $$(ls /gnu/store/*image.iso 2>/dev/null); do \
+	   [ "$$iso" = "$$current" ] || echo "$$iso"; \
+	 done | xargs -r guix gc -D 2>/dev/null || true
 
 .build/gradus-src.tar.gz: $(shell git ls-files 2>/dev/null)
 	@mkdir -p .build

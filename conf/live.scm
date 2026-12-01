@@ -88,17 +88,18 @@ sleep 15
   (host-name "gradus-live")
   (timezone "UTC")
   (locale "en_US.utf8")
+  ;; The live medium boots from the CD (sr0) with its root in an overlayfs on
+  ;; tmpfs: there is no real disk to install a bootloader onto.  Declaring a
+  ;; target is what made Guix mount the first virtio disk (/dev/vda) as if it
+  ;; were the system — which the installer then refused to write to, because it
+  ;; was right.  An ISO image carries its own boot apparatus; the field stays
+  ;; because the operating-system form requires it, with no target.
   (bootloader (bootloader-configuration
                (bootloader grub-bootloader)
-               (targets '("/dev/sda"))
                (terminal-outputs '(console serial))
                (serial-unit 0)
                (serial-speed 115200)))
-  (file-systems (cons (file-system
-                        (mount-point "/")
-                        (device "/dev/sda1")
-                        (type "ext4"))
-                      %base-file-systems))
+  (file-systems %base-file-systems)
   (kernel-arguments '("console=ttyS0" "quiet"))
   (packages (append (map specification->package
                          '("parted" "cryptsetup" "dosfstools" "e2fsprogs"
