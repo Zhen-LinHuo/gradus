@@ -60,7 +60,10 @@ table's rows (docs/webui.md, Tables on the wire)."
                  (string-append "<row>"
                                 (string-concatenate
                                  (map (lambda (cell)
-                                        (string-append "<cell>" cell "</cell>"))
+                                        (string-append
+                                         "<cell>" (if (string? cell) cell
+                                                      (format #f "~a" (or cell "")))
+                                         "</cell>"))
                                       row))
                                 "</row>"))
                value)))
@@ -139,13 +142,19 @@ table's rows (docs/webui.md, Tables on the wire)."
   (test-equal "jumping over Review without confirming is refused" 409
     (car (call state 'POST "/api/wizard/jump" "<jump><index>10</index></jump>"))))
 
-;;; Progress answers before anything runs, so a page can poll it at once.
+;;; Progress answers before anything runs, so a page can poll it at once, and
+;;; it names the log file it is reading (docs/pages.md, "Progress and the end
+;;; of the run").
 
 (let ((state (make-server-state)))
   (let ((progress (call state 'GET "/api/progress")))
     (test-equal "progress answers" 200 (car progress))
     (test-assert "and reports the idle stage before any run"
-      (contains? (cdr progress) "stage=\"idle\""))))
+      (contains? (cdr progress) "stage=\"idle\""))
+    (test-assert "and names the log file the page reads"
+      (contains? (cdr progress) "log-file=\"/var/log/gradus-install.log\""))
+    (test-assert "and carries no error element while nothing has failed"
+      (not (contains? (cdr progress) "<error")))))
 
 ;; Walk to the users page the way a front end does: read the page, submit its
 ;; own values, advance.  Pages that need a marked row (network) get one.
@@ -156,13 +165,19 @@ table's rows (docs/webui.md, Tables on the wire)."
           (else
            (let* ((step (server-state-step state))
                   (fields (page-fields step (make-wizard)))
+                  ;; Mark the first connection as the management one: the
+                  ;; Role cell is column 9, and leaving every row "member"
+                  ;; means the page does not advance — which is the documented
+                  ;; behaviour, not a failure.
                   (values (map (lambda (f)
                                  (let ((v (field-value f)))
-                                   (if (eq? (field-kind f) 'table)
+                                   (if (and (eq? (field-kind f) 'table)
+                                            (> (length (field-columns f)) 9))
+                                       ;; the connections table: mark column 9
                                        (map (lambda (row)
-                                              (append (list-head row
-                                                                 (- (length row) 1))
-                                                      (list "management")))
+                                              (append (list-head row 8)
+                                                      (list "management")
+                                                      (list-tail row 9)))
                                             v)
                                        v)))
                                fields)))

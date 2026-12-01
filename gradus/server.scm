@@ -561,13 +561,25 @@ once, not in full."
       ""))
 
 (define (api-progress state)
-  (let ((install (server-state-install state)))
+  (let* ((install (server-state-install state))
+         (stage (cond ((not install) "idle")
+                      ((eq? (car install) 'running) "installing")
+                      ((eq? (car install) 'done) "done")
+                      (else "failed")))
+         (log (file-tail install-log 4096)))
     (xml-body
-     `(progress (@ (stage ,(cond ((not install) "idle")
-                                 ((eq? (car install) 'running) "installing")
-                                 ((eq? (car install) 'done) "done")
-                                 (else "failed"))))
-                (log ,(file-tail install-log 4096))))))
+     `(progress (@ (stage ,stage)
+                   ;; The log's own location, so it can be read in full
+                   ;; elsewhere — docs/pages.md, "Progress and the end of
+                   ;; the run".
+                   (log-file ,install-log))
+                ,@(if (eq? stage "failed")
+                      ;; The failing step and why, when the run said so.
+                      `((error ,(let ((detail (and (pair? (cdr install))
+                                                   (cadr install))))
+                                  (if (string? detail) detail "failed"))))
+                      '())
+                (log ,log)))))
 
 ;;; Dispatch.
 

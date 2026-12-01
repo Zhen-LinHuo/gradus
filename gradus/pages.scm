@@ -458,9 +458,12 @@ differently, never collect differently."
            (make-field "HTTP proxy (empty for none)" 'text "" '())
            (make-field "no_proxy (comma separated)" 'text "" '())))
     ((desktop)
-     (append (map (lambda (name) (make-field name 'check #f '()))
-                  '("GNOME" "Xfce" "MATE" "KDE Plasma" "Sway" "i3"))
-             (list (make-field "Continue" 'action #f '()))))
+     ;; The page collects the environments and nothing else: moving on is
+     ;; Next's job.  An `action` control is for a page that must act to be
+     ;; passed (Review's confirm, Install's start), not for paging — a
+     ;; "Continue" button here was a second, redundant way forward.
+     (map (lambda (name) (make-field name 'check #f '()))
+          '("GNOME" "Xfce" "MATE" "KDE Plasma" "Sway" "i3")))
     ((software)
      (list (make-field "Base profile" 'menu "headless"
                        '("headless" "desktop" "custom"))
@@ -478,57 +481,62 @@ differently, never collect differently."
            (make-field "Update firmware NVRAM" 'menu "yes" '("yes" "no"))
            (make-field "Keep N generations" 'menu 5 '(1 5 10 20))))
     ((network)
-     ;; The connections table (docs/pages.md, page 7).  Rows come from the
-     ;; probe, not from a default interface name: an interface with a lease
-     ;; already is shown with it, and the address cells of an `auto' row are
-     ;; what DHCP gave rather than fields to type in.
+     ;; docs/pages.md page 7.  The probe answers first: the interfaces, their
+     ;; kind, whether a carrier is up, and what addressing they already have.
+     ;; The page then collects a connections table, one row per connection,
+     ;; and exactly one row carries the management role, which is the answer
+     ;; contract.md can express.
      (let* ((report (interface-report))
+            (marked (let loop ((rows report))
+                      (cond ((null? rows) #f)
+                            ((equal? (cadddr (car rows)) "yes") (car (car rows)))
+                            (else (loop (cdr rows))))))
             (rows (map (lambda (row)
-                         (list (car row)          ; interface
-                               (cadr row)         ; kind
-                               "dhcp"             ; method
-                               "none"             ; security
-                               ""                 ; SSID
+                         (list (car row)
+                               (cadr row)
+                               "dhcp"
+                               "none"
+                               ""
                                (if (equal? (cadddr row) "yes")
                                    (car (interface-addresses (car row)))
                                    "")
                                (if (equal? (cadddr row) "yes")
                                    (read-file-or-default-gateway)
                                    "")
-                               ""                  ; DNS
-                               ;; The first row with a lease is the one the
-                               ;; installer itself is reachable through; the
-                               ;; operator can move the mark.
-                               (if (equal? (cadddr row) "yes")
-                                   "management" "member")))
+                               ""
+                               (if (equal? (car row) marked)
+                                   "management" "member")
+                               ;; 802.1X settings belong to the row that
+                               ;; carries them, not to the page: an operator
+                               ;; may have one Ethernet on DHCP and one
+                               ;; wireless needing EAP (docs/pages.md, page 7).
+                               "PEAP" "MSCHAPv2" "" "" "" "" ""))
                        report)))
        (list (make-field "Host name" 'text
                          (read-file-or "/etc/hostname" "gradus") '())
              (make-table "Connections"
                          (list (list "Interface" 'menu (map car report))
                                (list "Kind" 'text)
-                               (list "Method" 'menu
-                                     '("dhcp" "static" "disabled"))
+                               (list "Method" 'menu '("dhcp" "static" "disabled"))
                                (list "Security" 'menu
                                      '("none" "wpa-psk" "wpa-eap"))
                                (list "SSID" 'text)
                                (list "Address" 'text)
                                (list "Gateway" 'text)
                                (list "DNS" 'text)
-                               (list "Role" 'menu '("member" "management")))
+                               (list "Role" 'menu '("member" "management"))
+                               ;; The EAP sub-fields ride on the row whose
+                               ;; Security says wpa-eap; a row that says none
+                               ;; ignores them.
+                               (list "EAP method" 'menu '("PEAP" "TTLS" "TLS" "PWD"))
+                               (list "EAP inner" 'menu '("MSCHAPv2" "GTC" "PAP"))
+                               (list "EAP identity" 'text)
+                               (list "EAP anonymous" 'text)
+                               (list "EAP password" 'text)
+                               (list "EAP client cert" 'text)
+                               (list "EAP CA cert" 'text))
                          '(add remove up down test)
-                         rows)
-             (make-field "EAP method (802.1X rows)" 'menu "PEAP"
-                         '("PEAP" "TTLS" "TLS" "PWD"))
-             (make-field "EAP inner method (PEAP/TTLS)" 'menu "MSCHAPv2"
-                         '("MSCHAPv2" "GTC" "PAP"))
-             (make-field "EAP identity" 'text "" '())
-             (make-field "EAP anonymous identity" 'text "" '())
-             (make-field "EAP password" 'secret "" '())
-             (make-field "EAP client certificate" 'menu ""
-                         (cons "" (map (lambda (row) (car row)) '())))
-             (make-field "EAP CA certificate (empty = unverified)" 'menu ""
-                         '("")))))
+                         rows))))
     ((users)
      (list (make-field "User name" 'text "user" '())
            (make-field "User password" 'password "" '())
@@ -758,34 +766,33 @@ one-per-line field."
     (wizard-next (wizard-set wizard 'boot boot))))
 
 (define (page-apply-network wizard values)
-  ;; values: host name, the connections table, then the EAP scalars — in the
-  ;; order page-fields emits them (docs/pages.md, page 7).
+  ;; values: host name, then the connections table (docs/pages.md, page 7).
   ;;
   ;; The table is a collection surface, not the answer's shape: contract.md
-  ;; keeps one (network …), so the row marked as the management connection is
-  ;; the one that becomes it.  Nothing here picks "the first row" — that would
-  ;; be choosing a network on the operator's behalf.
+  ;; keeps one (network ...), so the row marked as the management connection
+  ;; is the one that becomes it.  Nothing here picks "the first row"; that
+  ;; would be choosing a network on the operator's behalf.
+  ;;
+  ;; 802.1X belongs to a row, not to the page: the row's Security cell says
+  ;; wpa-eap and the row's own EAP cells carry the method, identity and
+  ;; credentials.  Two connections may therefore authenticate differently.
   (let* ((host (or (%at values 0 "gradus") "gradus"))
          (rows (or (%at values 1 '()) '()))
          (marked (find (lambda (row)
                          (equal? (%at row 8 "member") "management"))
-                       rows))
-         ;; No fallback to "the first row": the page requires one row to be
-         ;; marked before it will continue (docs/pages.md, page 7).
-         (chosen marked))
-    (if (not chosen)
+                       rows)))
+    (if (not marked)
         ;; Nothing is marked: stay on this page rather than choosing for the
         ;; operator.  A wizard that does not advance is what "the page
-        ;; requires a marked row before it will continue" means, and it needs
-        ;; no exception to say so.
+        ;; requires a marked row before it will continue" means.
         wizard
-        (let* ((interface (%at chosen 0 "eno1"))
-               (method (%at chosen 2 "dhcp"))
-               (security (%at chosen 3 "none"))
-               (ssid (%at chosen 4 ""))
-               (address (%at chosen 5 ""))
-               (gateway (%at chosen 6 ""))
-               (dns (%at chosen 7 ""))
+        (let* ((interface (%at marked 0 "eno1"))
+               (method (%at marked 2 "dhcp"))
+               (security (%at marked 3 "none"))
+               (ssid (%at marked 4 ""))
+               (address (%at marked 5 ""))
+               (gateway (%at marked 6 ""))
+               (dns (%at marked 7 ""))
                (network
                 (append
                  (list (cons 'management (string->symbol method))
@@ -802,25 +809,26 @@ one-per-line field."
                                  (filter (lambda (s) (not (string-null? s)))
                                          (map string-trim-both
                                               (string-split dns #\space))))))
-                 (if (and (equal? security "wpa-eap")
+                 (if (and (member security '("wpa-psk" "wpa-eap"))
                           (not (string-null? ssid)))
                      (list (cons 'ssid ssid))
                      '())
-                 (if (and (member security '("wpa-psk" "wpa-eap"))
-                          (not (string-null? ssid)))
+                 (if (member security '("wpa-psk" "wpa-eap"))
                      (list (cons 'security (string->symbol security)))
                      '())))
+               ;; The row's own EAP cells: method, inner, identity, anonymous,
+               ;; password, client certificate, CA certificate.
                (eap (and (equal? security "wpa-eap")
-                         (let ((method (%at values 2 "PEAP"))
-                               (inner (%at values 3 "MSCHAPv2"))
-                               (identity (%at values 4 ""))
-                               (anonymous (%at values 5 ""))
-                               (password (%at values 6 ""))
-                               (client-cert (%at values 7 ""))
-                               (ca (%at values 8 "")))
+                         (let ((eap-method (%at marked 9 "PEAP"))
+                               (eap-inner (%at marked 10 "MSCHAPv2"))
+                               (identity (%at marked 11 ""))
+                               (anonymous (%at marked 12 ""))
+                               (password (%at marked 13 ""))
+                               (client-cert (%at marked 14 ""))
+                               (ca (%at marked 15 "")))
                            (append
-                            (list (cons 'eap-method (string->symbol method))
-                                  (cons 'eap-inner (string->symbol inner))
+                            (list (cons 'eap-method (string->symbol eap-method))
+                                  (cons 'eap-inner (string->symbol eap-inner))
                                   (cons 'identity identity))
                             (if (string-null? anonymous) '()
                                 (list (cons 'anonymous-identity anonymous)))
@@ -836,9 +844,7 @@ one-per-line field."
            (wizard-set
             (wizard-set wizard 'host-name host)
             'network
-            (if eap
-                (append network (list (cons 'eap eap)))
-                network)))))))
+            (if eap (append network (list (cons 'eap eap))) network)))))))
 
 (define (page-apply-users wizard values)
   ;; values: name, password, password again, root password, root password

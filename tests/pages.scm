@@ -233,16 +233,18 @@
 
 (define* (network-row interface method
                       #:key (security "none") (ssid "") (address "")
-                      (gateway "") (dns "") (role "management"))
+                      (gateway "") (dns "") (role "management")
+                      (eap-method "PEAP") (eap-inner "MSCHAPv2")
+                      (identity "") (anonymous "") (password "")
+                      (client-cert "") (ca ""))
   "A connections-table row: interface, kind, method, security, SSID,
-address, gateway, DNS, role."
-  (list interface "ethernet" method security ssid address gateway dns role))
+address, gateway, DNS, role, then the row's own EAP cells — 802.1X belongs
+to the connection, not to the page."
+  (list interface "ethernet" method security ssid address gateway dns role
+        eap-method eap-inner identity anonymous password client-cert ca))
 
-(define (apply-network rows . eap)
-  (let ((values (append (list "nas" rows)
-                        (if (pair? eap) (car eap)
-                            (list "PEAP" "MSCHAPv2" "" "" "" "" "")))))
-    (page-apply 'network w values)))
+(define (apply-network rows)
+  (page-apply 'network w (list "nas" rows)))
 
 (let* ((w1 (apply-network
             (list (network-row "eno1" "static" #:address "10.0.0.2/24"
@@ -268,9 +270,11 @@ address, gateway, DNS, role."
 
 ;; 802.1X: security and the eap section travel with the answer.
 (let* ((w1 (apply-network
-            (list (network-row "wlp1" "auto" #:security "wpa-eap"
-                               #:ssid "CorpWifi"))
-            (list "PEAP" "MSCHAPv2" "alice" "anonymous@corp" "s3cret" "" "")))
+            (list (network-row "wlp1" "dhcp" #:security "wpa-eap"
+                               #:ssid "CorpWifi"
+                               #:identity "alice"
+                               #:anonymous "anonymous@corp"
+                               #:password "s3cret"))))
        (network (assq-ref (wizard-answers w1) 'network))
        (eap (assq-ref network 'eap)))
   (test-equal "the security method travels" 'wpa-eap (assq-ref network 'security))

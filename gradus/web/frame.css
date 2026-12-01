@@ -52,8 +52,10 @@ pre,
   padding: var(--space-3);
   background: var(--color-surface);
   border-right: var(--border-width) solid var(--color-border);
-  max-height: 100vh;
-  overflow-y: auto;
+  /* No overflow here: overflow-y:auto makes this a clipping box, and a native
+     <select> popup is drawn outside it — the Style menu opened with the
+     keyboard but the popup closed as soon as the pointer entered it.  The
+     step list is short; if it ever grows, the rail scrolls the page instead. */
 }
 
 .rail-title {
@@ -97,6 +99,45 @@ pre,
 }
 
 /* --- theme picker --- */
+
+/* --- progress and the finish state ----------------------------------- */
+
+#progress-stage {
+  font-weight: 600;
+  margin: var(--space-2) 0;
+}
+
+#progress-stage[data-stage="done"] {
+  color: var(--color-ok);
+}
+
+#progress-stage[data-stage="failed"],
+.progress-error {
+  color: var(--color-danger, #b3261e);
+}
+
+.progress-logfile {
+  color: var(--color-muted);
+  font-size: 0.85em;
+}
+
+#progress-log {
+  max-height: 20rem;
+  overflow-y: auto;
+  padding: var(--space-2);
+  background: var(--color-surface-alt);
+  border: var(--border-width) solid var(--color-border);
+  border-radius: var(--radius-s);
+  font-family: var(--font-mono);
+  font-size: 0.85em;
+  white-space: pre-wrap;
+}
+
+.finish-actions {
+  display: flex;
+  gap: var(--space-2);
+  margin-top: var(--space-3);
+}
 
 /* --- tables ---------------------------------------------------------- */
 
@@ -161,6 +202,18 @@ pre,
   flex-direction: column;
   gap: var(--space-2);
   padding-top: var(--space-3);
+  /* A native select's popup is drawn outside this box.  A sticky ancestor
+     with a viewport height and a z-index clips it, which is why the Style
+     menu could be opened with the keyboard but not with the mouse: the popup
+     closed as soon as the pointer entered it.  Raising the controls above the
+     rail and giving them their own stacking context keeps the popup clickable. */
+  position: relative;
+  z-index: 20;
+}
+
+.rail {
+  /* Do not clip a descendant's popup. */
+  overflow: visible;
 }
 
 .theme-picker {

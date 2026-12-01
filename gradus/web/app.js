@@ -459,8 +459,11 @@ function appendActions(form) {
                              startInstall));
     const box = document.createElement("div");
     box.id = "progress";
-    if (progress.stage !== "idle") showProgress(box);
     form.append(box);
+    // Ask once as soon as the page is drawn: a run that is already going (or
+    // already finished) must show its state without the operator pressing
+    // anything.
+    pollProgress();
   }
 }
 
@@ -487,17 +490,25 @@ async function startInstall() {
   }
 }
 
-const progress = { stage: "idle", log: "" };
+const progress = { stage: "idle", log: "", error: "", logFile: "" };
 
 async function pollProgress() {
   try {
     const doc = await request("/api/progress");
-    progress.stage = doc.documentElement.getAttribute("stage") || "idle";
-    const log = doc.querySelector("log");
+    const root = doc.documentElement;
+    progress.stage = root.getAttribute("stage") || "idle";
+    progress.logFile = root.getAttribute("log-file") || "";
+    const log = root.querySelector("log");
     progress.log = log ? log.textContent : "";
+    const error = root.querySelector("error");
+    progress.error = error ? error.textContent : "";
     const box = document.getElementById("progress");
     if (box) showProgress(box);
-    if (progress.stage === "installing") setTimeout(pollProgress, 2000);
+    // Keep polling while work is in flight; a stage that has settled is not
+    // polled again, or the page would fight the operator's next action.
+    if (progress.stage === "installing" || progress.stage === "preparing") {
+      setTimeout(pollProgress, 2000);
+    }
   } catch (error) {
     showNotice(error.detail || error.message, "error");
   }
@@ -505,14 +516,56 @@ async function pollProgress() {
 
 function showProgress(box) {
   box.replaceChildren();
+
+  // The stage, in words the operator can act on (docs/pages.md, "Progress
+  // and the end of the run").
   const stage = document.createElement("p");
-  stage.textContent = progress.stage;
+  stage.id = "progress-stage";
   stage.dataset.stage = progress.stage;
+  stage.textContent = {
+    idle: "Nothing is running yet.",
+    preparing: "Preparing the target…",
+    installing: "Installing — this usually takes 10–30 minutes.",
+    done: "Installation finished.",
+    failed: "The installation failed.",
+  }[progress.stage] || progress.stage;
   box.append(stage);
+
+  if (progress.error) {
+    const error = document.createElement("p");
+    error.className = "progress-error";
+    error.textContent = progress.error;
+    box.append(error);
+  }
+
+  if (progress.logFile) {
+    const where = document.createElement("p");
+    where.className = "progress-logfile";
+    where.textContent = `Full log: ${progress.logFile}`;
+    box.append(where);
+  }
+
   if (progress.log) {
     const pre = document.createElement("pre");
+    pre.id = "progress-log";
     pre.textContent = progress.log;
+    pre.scrollTop = pre.scrollHeight;
     box.append(pre);
+  }
+
+  // The finish state: the page stops collecting here, so the only control
+  // left is what to do next.
+  if (progress.stage === "done" || progress.stage === "failed") {
+    const bar = document.createElement("div");
+    bar.className = "finish-actions";
+    if (progress.stage === "failed") {
+      bar.append(actionButton("Retry", "retry-install", startInstall));
+    }
+    bar.append(actionButton("Reboot", "reboot", () => {
+      showNotice("Reboot from the console when you are ready; this page does "
+                 + "not restart the machine for you.", "info");
+    }));
+    box.append(bar);
   }
 }
 
