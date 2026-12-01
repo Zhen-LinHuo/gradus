@@ -459,4 +459,23 @@ then the row's 802.1X settings)."
   (test-assert "and so is the swap size"
     (integer? (assq-ref storage 'swap-size))))
 
+;;; A checkbox over the wire is "yes"/"no", and "no" is a true string in
+;;; Scheme.  Reading it as a boolean is the difference between one environment
+;;; chosen and all six.
+
+(let* ((w1 (page-apply 'desktop w
+                       (list "yes" "no" "no" "no" "no" "no")))
+       (answers (wizard-answers w1)))
+  (test-equal "only the ticked environment is chosen"
+    '(gnome) (assq-ref (assq-ref answers 'desktop) 'environments))
+  (test-equal "and the profile follows it" "desktop" (assq-ref answers 'profile)))
+
+(let* ((w1 (page-apply 'desktop w
+                       (list "no" "no" "no" "no" "no" "no")))
+       (answers (wizard-answers w1)))
+  (test-equal "nothing ticked chooses nothing"
+    '() (assq-ref (assq-ref answers 'desktop) 'environments))
+  (test-equal "and keeps the profile headless" "headless"
+    (assq-ref answers 'profile)))
+
 (exit (if (zero? (test-runner-fail-count runner)) 0 1))

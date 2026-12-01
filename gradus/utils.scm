@@ -66,9 +66,14 @@ lines are on disk before anyone reads the file."
 
 (define* (log-line fmt #:rest args)
   "Write one line to the transcript and to standard error.  FMT and ARGS are
-passed to `format'."
+passed to `format'.
+
+Both are flushed: the install runs in a thread, and an unflushed line reaches
+nobody until the process exits — which, for a twenty-minute install, is
+indistinguishable from a hang."
   (let ((line (apply format #f fmt args)))
     (format (current-error-port) "~a~%" line)
+    (force-output (current-error-port))
     (when %log-port
       (format %log-port "~a~%" line)
       (force-output %log-port))))

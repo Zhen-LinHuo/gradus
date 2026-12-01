@@ -771,8 +771,17 @@ path is a mount point on the system disk and adds nothing."
   (let* ((symbols '(gnome xfce mate plasma sway i3))
          (flags (take (append values (make-list (length symbols) #f))
                       (length symbols)))
-         (chosen (filter-map (lambda (pair) (and (car pair) (cadr pair)))
-                             (zip flags symbols))))
+         ;; A checkbox arrives as "yes"/"no" over the wire and as #t/#f from
+         ;; the console.  "no" is a non-empty string and therefore true in
+         ;; Scheme, so the value has to be READ, not tested — otherwise every
+         ;; environment is chosen and the profile disagrees with the answer.
+         (ticked? (lambda (value)
+                    (cond ((boolean? value) value)
+                          ((string? value) (equal? value "yes"))
+                          (else (and value #t)))))
+         (chosen (filter-map (lambda (flag symbol)
+                               (and (ticked? flag) symbol))
+                             flags symbols)))
     (wizard-next
      (let ((w (wizard-set wizard 'desktop
                           (list (cons 'environments chosen)))))

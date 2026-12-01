@@ -538,10 +538,13 @@ field, so both shapes are unwrapped here — no front end should have to."
                   ;; this the transcript stayed empty for the whole install:
                   ;; log-line had nowhere to write.
                   (log-open install-log)
+                  (log-line "install: starting")
                   (review-install review)
+                  (log-line "install: finished")
                   (log-close)
                   (server-state-install-set! state (list 'done)))
                 (lambda (key . args)
+                  (log-line "install: failed: ~a" (cons key args))
                   (log-close)
                   (server-state-install-set!
                    state (list 'failed
