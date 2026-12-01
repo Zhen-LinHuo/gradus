@@ -378,7 +378,13 @@ differently, never collect differently."
            (make-field "Locale" 'menu "en_US.utf8" %locales)
            (make-field "NTP time sync" 'menu "Run as daemon"
                        (map cdr %ntp-policies))
-           (make-field "NTP servers" 'text "0.pool.ntp.org" '())))
+           ;; The server list is a table: order is the order they are tried
+           ;; in, so up/down edit the answer (docs/pages.md, page 1).
+           (make-table "NTP servers"
+                       (list (list "Server" 'text))
+                       '(add remove up down)
+                       '(("0.pool.ntp.org")
+                         ("1.pool.ntp.org")))))
     ((storage)
      (let ((labels (disk-labels)))
        (list (make-field "Target disk" 'menu
@@ -504,7 +510,15 @@ differently, never collect differently."
            (make-field "Repeat root password" 'password "" '())
            (make-field "Root login over SSH" 'menu "disabled"
                        (map car %root-ssh-policies))
-           (make-field "Root SSH public key" 'text "" '())))
+           ;; Authorised keys as a table (docs/pages.md, page 8): a key may
+           ;; arrive as text, from a file or from a URL, and the page shows
+           ;; where each one lands.  Order is irrelevant to keys, so no up/down.
+           (make-table "Authorised SSH keys"
+                       (list (list "Source" 'menu '("text" "file" "url"))
+                             (list "Where" 'menu '("user" "root"))
+                             (list "Key" 'text))
+                       '(add remove)
+                       '())))
     (else '())))
 
 ;;; Answer-writing.  VALUES is a list of values in `page-fields' order — the
@@ -534,7 +548,11 @@ one-per-line field."
 
 (define (page-apply-locale wizard values)
   (let* ((policy (%policy-symbol (%at values 3 "Run as daemon")))
-         (servers (%lines (%at values 4 "0.pool.ntp.org"))))
+         ;; The NTP servers arrive as table rows: one cell each, in the order
+         ;; the operator put them, which is the order they are tried in.
+         (servers (filter (lambda (s) (not (string-null? s)))
+                          (map (lambda (row) (%at row 0 ""))
+                               (or (%at values 4 '()) '())))))
     (wizard-next
      (wizard-set
       (wizard-set (wizard-set (wizard-set wizard 'keyboard (%at values 0 "us"))
@@ -760,8 +778,8 @@ one-per-line field."
 
 (define (page-apply-users wizard values)
   ;; values: name, password, password again, root password, root password
-  ;; again, root ssh policy, root ssh key.  The repeats are compared here so
-  ;; that no front end can skip the check.
+  ;; again, root ssh policy, then the authorised-keys table.  The repeats are
+  ;; compared here so that no front end can skip the check.
   (let* ((name (%at values 0 "user"))
          (password (%at values 1 ""))
          (password-again (%at values 2 ""))
@@ -769,9 +787,17 @@ one-per-line field."
          (root-again (%at values 4 ""))
          (policy (or (cdr (assoc (%at values 5 "disabled") %root-ssh-policies))
                      'disabled))
-         (keys (if (eq? policy 'key-only)
-                   (list (%at values 6 ""))
-                   '()))
+         ;; The key table's rows: (Source Where Key).  A key is either
+         ;; authorised for the user or for root; the page shows which, and the
+         ;; answer keeps them apart rather than merging them.
+         (key-rows (or (%at values 6 '()) '()))
+         (keys (filter (lambda (s) (not (string-null? s)))
+                       (map (lambda (row) (%at row 2 "")) key-rows)))
+         (root-keys (filter (lambda (s) (not (string-null? s)))
+                            (map (lambda (row) (%at row 2 ""))
+                                 (filter (lambda (row)
+                                           (equal? (%at row 1 "user") "root"))
+                                         key-rows))))
          (s (salt)))
     (unless (equal? password password-again)
       (error "the two user passwords do not match"))
@@ -785,7 +811,7 @@ one-per-line field."
        (wizard-set
         (wizard-set (wizard-set w 'root-password (crypt root s))
                     'root-ssh policy)
-        'root-ssh-keys keys)))))
+        'root-ssh-keys root-keys)))))
 
 (define (page-apply step wizard values)
   "The wizard that results from submitting VALUES to STEP.  The answer shape

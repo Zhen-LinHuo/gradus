@@ -93,8 +93,8 @@
     (assq-ref answers 'keyboard))
   (test-equal "locale writes the timezone" "UTC"
     (assq-ref answers 'timezone))
-  (test-equal "ntp carries its policy and its servers"
-    '((policy . daemon) (servers "0.pool.ntp.org"))
+  (test-equal "ntp carries its policy and its servers, in table order"
+    '((policy . daemon) (servers "0.pool.ntp.org" "1.pool.ntp.org"))
     (assq-ref answers 'ntp)))
 
 (let* ((fields (page-fields 'locale w))
@@ -104,7 +104,7 @@
                            f))
                      fields))
        (w1 (page-apply 'locale w (append (take (map field-value without) 3)
-                                          (list "Off" "0.pool.ntp.org")))))
+                                          (list "Off" '(("0.pool.ntp.org")))))))
   (test-equal "a policy of off installs no server list"
     '((policy . off))
     (assq-ref (wizard-answers w1) 'ntp)))
@@ -356,5 +356,37 @@ address, gateway, DNS, role."
       (field-actions replaced))
     (test-equal "and takes the new rows" '(("one" "official"))
       (field-value replaced))))
+
+;;; NTP servers and SSH keys are tables: order is data for the first, and the
+;;; second says where each key lands.
+
+(let* ((fields (page-fields 'locale w))
+       (table (find (lambda (f) (eq? (field-kind f) 'table)) fields)))
+  (test-equal "the NTP servers are a table" 'table (field-kind table))
+  (test-equal "with one column" 1 (length (field-columns table)))
+  (test-equal "and reorder actions" '(add remove up down) (field-actions table)))
+
+(let* ((w1 (page-apply 'locale w
+                       (list "us" "UTC" "en_US.utf8" "Run as daemon"
+                             '(("b.example") ("a.example")))))
+       (ntp (assq-ref (wizard-answers w1) 'ntp)))
+  (test-equal "server order is the answer's order"
+    '("b.example" "a.example") (assq-ref ntp 'servers)))
+
+(let* ((fields (page-fields 'users w))
+       (table (find (lambda (f) (eq? (field-kind f) 'table)) fields)))
+  (test-equal "the SSH keys are a table" 'table (field-kind table))
+  (test-equal "with three columns" 3 (length (field-columns table)))
+  (test-equal "and no reordering, which keys do not need"
+    '(add remove) (field-actions table)))
+
+;; A key marked `root' goes to root; one for the user does not.
+(let* ((w1 (page-apply 'users w
+                       (list "u" "p" "p" "r" "r" "key only"
+                             '(("text" "root" "ssh-ed25519 AAAA root@k")
+                               ("text" "user" "ssh-ed25519 BBBB user@k"))))))
+  (test-equal "only the root-marked key reaches root-ssh-keys"
+    '("ssh-ed25519 AAAA root@k")
+    (assq-ref (wizard-answers w1) 'root-ssh-keys)))
 
 (exit (if (zero? (test-runner-fail-count runner)) 0 1))
