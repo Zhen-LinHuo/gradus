@@ -342,10 +342,17 @@ collects everything in its summary columns."
   (and (> (vector-length f) 6) (vector-ref f 6)))
 
 (define (field-with-value f v)
-  (if (eq? (field-kind f) 'table)
-      (vector (field-label f) 'table v '()
-              (field-columns f) (field-actions f) (field-detail f))
-      (make-field (field-label f) (field-kind f) v (field-options f))))
+  (case (field-kind f)
+    ((table)
+     (vector (field-label f) 'table v '()
+             (field-columns f) (field-actions f) (field-detail f)))
+    ((summary)
+     ;; A summary's rows are not a value a front end may replace: keep every
+     ;; slot, or summary-page/summary-read-only? read past the end.
+     (vector (field-label f) 'summary (summary-rows f)
+             (summary-page f) (summary-read-only? f)))
+    (else
+     (make-field (field-label f) (field-kind f) v (field-options f)))))
 
 (define (salt)
   "A crypt(3) salt, so the password never leaves this process in clear."

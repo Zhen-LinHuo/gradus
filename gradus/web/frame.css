@@ -199,6 +199,69 @@ pre,
   margin-top: var(--space-3);
 }
 
+/* --- the settings screen --------------------------------------------- */
+
+.section {
+  margin: var(--space-3) 0 var(--space-1);
+}
+
+.section h3 {
+  font-size: 0.8em;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--color-muted);
+  margin: 0;
+  padding-bottom: 2px;
+  border-bottom: var(--border-width) solid var(--color-border);
+}
+
+.summary {
+  border: var(--border-width) solid var(--color-border);
+  border-radius: var(--radius-m, 6px);
+  padding: var(--space-2) var(--space-3);
+  margin-bottom: var(--space-2);
+}
+
+.summary-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-2);
+  margin-bottom: var(--space-1);
+}
+
+.summary-head h3 {
+  margin: 0;
+  font-size: 1em;
+}
+
+.summary-change {
+  font: inherit;
+  font-size: 0.85em;
+  padding: 2px var(--space-2);
+  background: var(--color-surface-alt);
+  color: var(--color-text);
+  border: var(--border-width) solid var(--color-border);
+  border-radius: var(--radius-s);
+  cursor: pointer;
+}
+
+.summary-rows {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 2px var(--space-3);
+  margin: 0;
+  font-size: 0.9em;
+}
+
+.summary-rows dt {
+  color: var(--color-muted);
+}
+
+.summary-rows dd {
+  margin: 0;
+}
+
 /* --- tables ---------------------------------------------------------- */
 
 .table-wrap table {

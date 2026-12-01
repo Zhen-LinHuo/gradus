@@ -111,14 +111,37 @@ function applyPage(doc) {
     canNext: root.getAttribute("can-next") === "yes",
     title: title ? title.textContent : "",
     intro: intro ? intro.textContent : "",
+    // The sidebar's steps: three, with the editing pages collapsed into
+    // "Installation Settings" (docs/pages.md, "Steps and pages").
     steps: Array.from(root.querySelectorAll("steps > step")).map((step) => ({
       name: step.getAttribute("name"),
       index: Number(step.getAttribute("index")),
       title: step.getAttribute("title"),
       current: step.getAttribute("current") === "yes",
     })),
+    // The pages a front end may jump to, with the step each belongs to.
+    pages: Array.from(root.querySelectorAll("pages > page")).map((page) => ({
+      name: page.getAttribute("name"),
+      index: Number(page.getAttribute("index")),
+      title: page.getAttribute("title"),
+      step: page.getAttribute("step"),
+      current: page.getAttribute("current") === "yes",
+    })),
     fields: Array.from(root.querySelectorAll("fields > field")).map((field) => {
       const kind = field.getAttribute("kind");
+      if (kind === "summary") {
+        // A summary shows values other pages own; it never collects one.
+        return {
+          label: field.getAttribute("label"),
+          kind: "summary",
+          page: field.getAttribute("page") || "",
+          readOnly: field.getAttribute("read_only") === "yes",
+          rows: Array.from(field.querySelectorAll("row")).map((row) => ({
+            key: row.getAttribute("key"),
+            value: (row.querySelector("value") || {}).textContent || "",
+          })),
+        };
+      }
       if (kind === "table") {
         // docs/webui.md, "Tables on the wire": columns, the actions the page
         // allows, then rows in order.  A summary table has no <action>.
@@ -180,16 +203,18 @@ function showNotice(message, kind) {
 function renderSteps() {
   const list = document.getElementById("steps");
   list.replaceChildren();
-  state.steps.forEach((step) => {
+  state.steps.forEach((step, position) => {
     const item = document.createElement("li");
     const button = document.createElement("button");
     button.type = "button";
     button.className = "step";
-    button.textContent = `${step.index + 1}. ${step.title}`;
+    button.textContent = `${position + 1}. ${step.title}`;
     if (step.current) {
       button.setAttribute("aria-current", "step");
       button.dataset.state = "current";
     }
+    // A step is a presentation of one or more pages; jumping to a step means
+    // jumping to the page it opens.
     button.addEventListener("click", () => goTo(step.index));
     item.append(button);
     list.append(item);
@@ -205,6 +230,22 @@ function renderField(field, index) {
   label.textContent = field.label;
   label.htmlFor = `field-${index}`;
   wrap.append(label);
+
+  if (field.kind === "section") {
+    // A heading on a run of controls.  It carries no setting, so it is not a
+    // field with a label and an input; it is a heading and nothing else.
+    wrap.className = "section";
+    wrap.replaceChildren();
+    const heading = document.createElement("h3");
+    heading.textContent = field.label;
+    wrap.append(heading);
+    return wrap;
+  }
+
+  if (field.kind === "summary") {
+    wrap.append(renderSummary(field));
+    return wrap;
+  }
 
   if (field.kind === "table") {
     wrap.append(renderTable(field, index));
@@ -259,8 +300,61 @@ function renderField(field, index) {
 /* The values travel in the order the fields were sent: the server matches
  * them by position, exactly as the console does. */
 
+/* --- the settings screen ---------------------------------------------
+   A block standing for one page: its rows are read-only, and the heading
+   carries the one action — change, which opens the page that owns the
+   values (docs/pages.md, "The summary block"). */
+
+function renderSummary(field) {
+  const block = document.createElement("div");
+  block.className = "summary";
+  block.dataset.page = field.page;
+
+  const head = document.createElement("div");
+  head.className = "summary-head";
+
+  const title = document.createElement("h3");
+  title.textContent = field.label;
+  head.append(title);
+
+  if (!field.readOnly && field.page) {
+    const change = document.createElement("button");
+    change.type = "button";
+    change.className = "summary-change";
+    change.textContent = "Change…";
+    change.dataset.page = field.page;
+    change.addEventListener("click", () => goToPage(field.page));
+    head.append(change);
+  }
+  block.append(head);
+
+  const table = document.createElement("dl");
+  table.className = "summary-rows";
+  field.rows.forEach((row) => {
+    const dt = document.createElement("dt");
+    dt.textContent = row.key;
+    const dd = document.createElement("dd");
+    dd.textContent = row.value;
+    table.append(dt, dd);
+  });
+  block.append(table);
+  return block;
+}
+
+function goToPage(name) {
+  const page = (state.pages || []).find((p) => p.name === name);
+  if (!page) return;
+  goTo(page.index);
+}
+
 function collectValues() {
   return Array.from(document.querySelectorAll("#form .field")).map((wrap) => {
+    // A section heading and a summary block collect nothing: their slot in the
+    // value list stays empty, which is what keeps the real values' positions
+    // unchanged (docs/pages.md, "Sections").
+    if (wrap.dataset.kind === "section" || wrap.dataset.kind === "summary") {
+      return "";
+    }
     if (wrap.dataset.kind === "table") {
       // A table's value is its rows, in the order shown — read back from the
       // inputs, so a row edited since the last structural change is included.
@@ -565,7 +659,13 @@ function render() {
   appendActions(form);
 
   document.getElementById("back").disabled = !state.canBack;
-  document.getElementById("next").disabled = !state.canNext;
+  // The settings screen has no Next: Install is the only way forward there
+  // (docs/pages.md, "Steps and pages"), so the button is hidden rather than
+  // merely disabled — a disabled Next invites the operator to look for a
+  // reason it is off.
+  const next = document.getElementById("next");
+  next.disabled = !state.canNext;
+  next.hidden = !state.canNext && state.step === "review";
   dirty = false;
 }
 

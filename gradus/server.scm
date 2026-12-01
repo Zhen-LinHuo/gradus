@@ -325,6 +325,19 @@ answers other pages own, and its `page` is what a front end jumps to."
              ,@(map (lambda (option) `(option ,(text-of option)))
                     (field-options field))))))
 
+(define (step-of-page page)
+  "Which visible step PAGE belongs to (docs/pages.md, \"Steps and pages\").
+The settings screen collapses the eight editing pages into one step; install
+and language are steps of their own."
+  (cond ((eq? page 'language) 'language)
+        ((eq? page 'install) 'install)
+        ((eq? page 'review) 'settings)
+        (else 'settings)))
+
+(define (visible-step-index step)
+  "The position of STEP in %visible-steps, for a front end that indexes them."
+  (or (list-index (lambda (pair) (eq? (car pair) step)) %visible-steps) 0))
+
 (define (page->sexp state)
   (let* ((wizard (server-state-wizard state))
          (step (wizard-step wizard))
@@ -332,21 +345,51 @@ answers other pages own, and its `page` is what a front end jumps to."
          (staged (server-state-values state))
          (values (if (null? staged) (map field-value fields) staged))
          (visible (map field-with-value fields values))
-         (index (or (list-index (lambda (s) (eq? s step)) %wizard-steps) 0)))
+         (index (or (list-index (lambda (s) (eq? s step)) %wizard-steps) 0))
+         (current-visible (step-of-page step)))
     `(wizard
       (@ (step ,(symbol->string step))
          (index ,(number->string index))
          (language ,(number->string (wizard-language wizard)))
+         ;; The sidebar shows steps, not pages: three, with the eight editing
+         ;; pages collapsed into Installation Settings.  Each step carries the
+         ;; page index a front end jumps to, so a click still lands on a page.
+         (visible-index ,(number->string (visible-step-index current-visible)))
          (can-back ,(if (eq? step (car %wizard-steps)) "no" "yes"))
          (can-next ,(if (page-actions? step) "no" "yes")))
       (title ,(page-title step))
       (intro ,(page-intro step))
-      (steps ,@(map (lambda (position step-name)
-                      `(step (@ (name ,(symbol->string step-name))
+      (steps ,@(map (lambda (position pair)
+                      (let ((name (car pair))
+                            (title (cdr pair)))
+                        `(step (@ (name ,(symbol->string name))
+                                  ;; The page a click lands on: a step is a
+                                  ;; presentation, and jumping to it means
+                                  ;; jumping to the page it opens.
+                                  (index ,(number->string
+                                           (case name
+                                             ((language) 0)
+                                             ((settings)
+                                              (or (list-index
+                                                   (lambda (s) (eq? s 'review))
+                                                   %wizard-steps)
+                                                  0))
+                                             (else
+                                              (or (list-index
+                                                   (lambda (s) (eq? s 'install))
+                                                   %wizard-steps)
+                                                  0)))))
+                                  (title ,title)
+                                  (current ,(if (eq? name current-visible)
+                                                "yes" "no"))))))
+                    (iota (length %visible-steps)) %visible-steps))
+      (pages ,@(map (lambda (position page-name)
+                      `(page (@ (name ,(symbol->string page-name))
                                 (index ,(number->string position))
-                                (title ,(page-title step-name))
-                                (current ,(if (eq? step-name step) "yes" "no")))))
-                    (iota (length %wizard-steps)) %wizard-steps))
+                                (title ,(page-title page-name))
+                                (step ,(symbol->string (step-of-page page-name)))
+                                (current ,(if (eq? page-name step) "yes" "no")))))
+                   (iota (length %wizard-steps)) %wizard-steps))
       (fields ,@(map field->sexp visible)))))
 
 ;;; Static files.  The browser's own assets are served from the same
@@ -467,6 +510,16 @@ field, so both shapes are unwrapped here — no front end should have to."
                       (server-state-values-set! state '())
                       (xml-body (page->sexp state)))
                     (walk (wizard-back w))))
+              ;; The settings screen is reachable from anywhere: it is the
+              ;; proposal, and a proposal one must answer eight pages to see
+              ;; is not a proposal (docs/pages.md, "Steps and pages").
+              (if (eq? target 'review)
+                  (begin
+                    (server-state-wizard-set!
+                     state (list (wizard-answers current) 'review
+                                 (wizard-language current)))
+                    (server-state-values-set! state '())
+                    (xml-body (page->sexp state)))
               (let loop ((current current))
                 (cond ((eq? (wizard-step current) target)
                        (server-state-wizard-set! state current)
@@ -498,7 +551,7 @@ field, so both shapes are unwrapped here — no front end should have to."
                                  (loop (wizard-next current))
                                  ;; Otherwise it is reached by going through
                                  ;; it, not by jumping over it.
-                                 (error-body 409 "that step has to be answered first"))))))))))))
+                                 (error-body 409 "that step has to be answered first")))))))))))))
 
 ;;; Review and installation.  The review state owns the prepared target; the
 ;;; install runs in a thread so /api/progress has something to report.
