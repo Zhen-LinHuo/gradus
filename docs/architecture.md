@@ -22,6 +22,10 @@ The pattern is **model–view–controller over a finite state machine**.
   what the machine has. A probe belongs to the core when a wrong answer in one
   frontend would be a wrong answer elsewhere; a frontend that enumerates
   devices itself has taken a decision out of the model and into a widget.
+  **A page's summary belongs here as well**: the function that renders a
+  setting as the operator reads it is the same function for the console and
+  the browser, and it lives next to the page that owns the value, not in a
+  front end.
 - **View** — the frontends. They render the model and report input; they never
   compute it. The ncurses TUI, the planned web front end and the
   `--config`/`--answers` CLI are three views of the same model.
@@ -33,6 +37,27 @@ The pattern is **model–view–controller over a finite state machine**.
 The FSM half is why "back" is not a stack but a question the state machine
 answers with guards. The MVC half is why three frontends can share one truth —
 and the rule below is what keeps that true.
+
+## Two layers of navigation
+
+The wizard has **steps** and **pages**, and the distinction is structural
+rather than cosmetic:
+
+- `%wizard-steps` in `wizard.scm` is the list of **pages**: the reachable
+  editing screens. Every front end walks exactly these.
+- `%visible-steps` is the list of **steps**: what a browser shows in its
+  sidebar. It is a *presentation* of the page list, and it is allowed to
+  collapse several pages into one step.
+
+The settings screen is a page like any other; what makes it a hub is that its
+controls are summaries which name the page they stand for. Jumping from it to
+a page needs no answers, and going back returns to it — that is a **guard in
+the state machine**, not a front-end convention, so the console can adopt the
+same shape later without the model changing.
+
+The console currently walks the pages linearly and shows the rendered
+declaration last. It is the same model with a different presentation; nothing
+in the model knows which presentation is in use.
 
 ## Layers
 

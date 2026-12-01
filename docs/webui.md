@@ -193,6 +193,55 @@ end renders its rows and offers no buttons. Submitting values sends a table
 back in the same shape — `<field>` replaced by the control's position, rows
 and cells in order — so a round trip never changes row order by accident.
 
+### Sections on the wire
+
+A section is a control like any other, carrying only its heading:
+
+```xml
+<field label="System disk" kind="section" value=""/>
+<field label="Target disk" kind="menu" value="/dev/vda">…</field>
+```
+
+It opens a run of controls; the page ends the run. It contributes one empty
+value to the value list like any control without a value, so the positions of
+the real values do not shift.
+
+### The settings screen on the wire
+
+The hub is a page whose controls are summaries. Each summary names the page
+it stands for, so **Change** is a jump to that page, not a different call:
+
+```xml
+<wizard step="settings" index="1" …>
+  <fields>
+    <field kind="summary" label="Localisation" page="locale">
+      <row key="Language"><value>English</value></row>
+      <row key="Keyboard"><value>us</value></row>
+      <row key="Timezone"><value>UTC</value></row>
+    </field>
+    <field kind="summary" label="Storage" page="storage" read_only="no">
+      <row key="Disk"><value>/dev/vda (24 GiB)</value></row>
+      <row key="Root"><value>ext4, rest of disk</value></row>
+    </field>
+    <field kind="summary" label="Live environment" page="" read_only="yes">
+      <row key="Firmware"><value>BIOS</value></row>
+    </field>
+    <field kind="action" label="View declaration" value=""/>
+    <field kind="action" label="Install" value=""/>
+  </fields>
+</wizard>
+```
+
+A summary carries **no value**: its rows are a rendering of answers other
+pages own, and posting them back would be a second writer for the same
+setting (Rule 4 in `pages.md`). Its `page` attribute is the page **Change**
+opens; empty means the block is not openable, and `read_only="yes"` says so
+explicitly for a front end that would otherwise offer the action.
+
+The settings screen has **no Next**: the jump to `install` is the only forward
+move, and `POST /api/wizard/jump` with the install step is how it is made.
+
+
 The `stage` of a progress element is one of `idle`, `preparing`,
 `installing`, `done`, `failed`. A page that has reached `done` or `failed`
 renders the finish state from the same element: the front end offers

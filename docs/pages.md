@@ -12,12 +12,70 @@ Rule 1: **every page is skippable.** If the value is supplied by `--config` or
 by an answer file, the page is not shown. Interactive mode is the union of pages
 whose values are still unknown.
 
-Rule 2: **the last page is always the configuration.** There is no "apply" that
-the operator cannot inspect first.
+Rule 2: **the operator installs what they have seen.** Nothing is applied that
+could not be reviewed first: the installation settings screen shows every value
+that will be written, and the rendered declaration is one click away from it.
+There is no path to `install/run` that skips both.
 
 Rule 3: **a value the declaration cannot express is refused on the page that
 would collect it**, with the reason stated there. The page never collects a
 value it cannot honour.
+
+Rule 4: **a setting has exactly one owner.** Every value is collected on one
+page, and it is that page — not a summary, not the settings screen, not a
+second front end — that defines its shape and its validation. Two places
+writing the same value is how they end up disagreeing.
+
+## Steps and pages
+
+The wizard has two layers, and separating them is what makes a reviewable
+proposal possible:
+
+- A **step** is what the operator sees in the sidebar. There are three:
+  `Language`, `Installation Settings`, `Install`.
+- A **page** is a reachable editing screen. There are eight, and all of them
+  hang beneath *Installation Settings*.
+
+```
+Language
+Installation Settings  ──┬── Localisation ─┐
+  (summary of every      ├── Source        │
+   setting, each block   ├── Desktop       │  each opens from its block
+   with change…)         ├── Storage       │  and returns here
+                         ├── Boot          │
+                         ├── Software      │
+                         ├── Network       │
+                         └── Users ────────┘
+  [ View declaration ]   ── the rendered config.scm, read-only
+  [ Install ]
+Install
+```
+
+Rules that follow from this shape:
+
+- **`Installation Settings` is the proposal and the review.** It is the same
+  screen: the operator reads the whole configuration there, opens whatever
+  they want to change, and confirms by pressing Install. There is no separate
+  review step, because a summary one has to walk through nine pages to reach
+  is not a summary.
+- **Going from the settings screen into a page needs no answers**; going back
+  returns to the settings screen, never to the page before it. The pages are
+  therefore not a sequence at all — the order they are listed in is the order
+  they are *offered*, not a path that must be walked.
+- **The settings screen has no Next.** Its only forward action is Install,
+  which is what "confirm" means here.
+- **A page reached from the settings screen is required, not optional**, in
+  one specific sense: a page whose values are unknown is listed as
+  `not set` rather than as a default, and Install is refused until it is
+  answered. Values that have defaults are never "unknown" — the default is
+  the answer until the operator says otherwise.
+
+The console front end walks the eight pages as a linear sequence and shows the
+rendered declaration as its last screen. It is a different view of the same
+model, not a second model: the pages, their defaults and their validation are
+identical. Making the console follow the same three-step shape is a later
+question, deliberately deferred — the hub is a way to present a proposal, and
+the console's linear walk already shows one at the end.
 
 ## Controls
 
@@ -37,9 +95,52 @@ one is a page that has not been thought through.
 | `table` | columns, rows, and the actions the page allows | a table with those columns and one button per action; see below |
 | `action` | nothing; a thing to do | a button labelled with the control's `label` |
 | `note` | nothing; a thing to read | static text, not editable |
+| `section` | nothing; a heading for the controls that follow | a subheading; values still travel in control order |
+| `summary` | a heading, key/value rows, and the page that owns them | a block whose rows are read-only and whose heading carries a **Change** action opening that page; see "The summary block" |
 
 Values travel in control order, and every control's value has a defined
-shape on the wire — a single string, except `table`, which travels as rows.
+shape on the wire — a single string, except `table`, which travels as rows,
+and `summary`, which carries no value at all (it is a view of values other
+pages already own).
+
+### Sections
+
+A page with more than about six controls groups them under **sections**: a
+heading, and the controls that follow it. A section is a *label on a run of
+controls*, not a container with its own value — the values still travel in
+control order, so `page-apply` is unaffected and a section cannot change what
+an answer means.
+
+The rule for grouping is the operator's mental model, not the data model: a
+page groups what is decided together. The storage page therefore has
+*system disk*, *mount points* and *erase consent* as separate sections even
+though all three land in one `(storage …)` alist.
+
+A control whose kind is `section` and whose value is its heading text opens a
+run; a page ends any open run when it ends. Two consecutive sections with no
+controls between them are a page-structure mistake, not a rendering case.
+
+### The summary block
+
+The installation settings screen is a list of `summary` controls, one per
+page that has answers worth showing. A summary carries:
+
+- a **heading** — the page's title;
+- **rows**, each a key and a rendered value, in the order the page decides;
+- the **page** it belongs to, which its **Change** action opens;
+- optionally **read_only**, for a block the front end must show but not let
+  the operator open (a value that came from the live environment and cannot
+  be changed, for instance).
+
+A summary row's text is produced by the page that owns the value, through the
+same function in both front ends — the browser and the console must never
+disagree about what a setting reads as. A page that cannot summarise itself
+shows its raw answers, which is a signal that the page is not finished, not a
+feature.
+
+The screen also carries two actions that belong to no page: **View
+declaration**, which shows the rendered `config.scm` read-only, and
+**Install**, which is the only way forward.
 
 ### Tables
 
@@ -129,21 +230,26 @@ work is over.
 
 ## Page sequence
 
-| # | Page | Collects | Defaults |
+| Step | Page | Collects | Defaults |
 |:--|:--|:--|:--|
-| 1 | Localisation | language, territory, keyboard layout and variant, timezone, NTP policy and servers | live environment's locale, NTP as daemon |
-| 2 | Source | channels file, substitute services (name, URL, kind, key), proxy, TLS certificates to trust | official channels, official substitutes, no proxy, system certificates only |
-| 3 | Desktop | desktop environments (multi-select) | none — headless |
-| 4 | Storage | system disk, partition table type, scheme (simple/LVM), sizes, root file system and its mount options, encryption, swap, additional disks and their mounts, data volumes, erase consent per disk | no disk selected; erase off; GPT; `/` on ext4 |
-| 5 | Boot | bootloader (including `none`), target, kernel, extra kernel arguments, menu policy, serial console, NVRAM policy, generations kept | GRUB EFI on the ESP, timeout 5, no serial console, NVRAM updated |
-| 6 | Software | base profile, package groups, extra packages, manifest file | headless base |
-| 7 | Network | host name, the connections table (interface, DHCP or static addressing with gateway and DNS, wireless, enabled/disabled), proxy and `no_proxy` | every interface with carrier probed by DHCP; the detected lease becomes the default |
-| 8 | Users | root policy including SSH login, user accounts, groups, SSH keys | one administrative user, root login disabled |
-| 9 | Review | full `config.scm`, diff against the starting profile, additional files, pre- and post-install scripts, save to removable media | no files, no scripts |
-| 10 | Install | confirmation, progress, transcript | — |
+| Language | Localisation | interface language | live environment's language |
+| **Installation Settings** | *(the proposal: every page below, summarised)* | — | — |
+| ↳ | Localisation | territory, keyboard layout and variant, timezone, NTP policy and servers | live environment's locale, NTP as daemon |
+| ↳ | Source | channels file, substitute services (name, URL, kind, key), proxy and `no_proxy`, TLS certificates to trust | official channels, official substitutes, no proxy, system certificates only |
+| ↳ | Desktop | desktop environments (multi-select) | none — headless |
+| ↳ | Storage | system disk, partition table type, scheme, sizes, root file system and mount options, encryption, swap; additional disks with their own consent and partitions; data volumes | no disk selected; erase off; GPT; `/` on ext4 |
+| ↳ | Boot | bootloader (including `none`), target, kernel, extra kernel arguments, menu policy, serial console, NVRAM policy, generations kept | GRUB EFI on the ESP, timeout 5, no serial console, NVRAM updated |
+| ↳ | Software | profile (derived), package groups, extra packages, manifest file | headless base |
+| ↳ | Network | host name, the connections table (interface, DHCP or static addressing, wireless, 802.1X, role), proxy and `no_proxy` | every interface with carrier probed by DHCP; the detected lease becomes the default |
+| ↳ | Users | root policy including SSH login, user accounts, groups, SSH keys | one administrative user, root login disabled |
+| Install | — *(progress, transcript, finish state)* | — | — |
 
-`--config` mode replaces pages 1–9 with a single validation step and goes
-straight to page 10.
+Two further things live on the **Installation Settings** screen and belong to
+no page: **View declaration** (the rendered `config.scm`, read-only) and the
+**Install** action itself.
+
+`--config` mode replaces every page with a single validation step and goes
+straight to Install.
 
 ## Page details
 
@@ -296,9 +402,30 @@ The system disk holds the boot partition, swap (if any) and `/`. It collects:
 
 #### Additional disks and mount points
 
-A second disk is added by naming it, consenting to write it, and giving it a
-mount point. The page offers four **presets** and accepts any other absolute
-path:
+**The page is two levels: disks, then partitions.** A disk is a row in the
+first table; its partitions are rows in the second, attributed by the disk's
+device name. This is the shape every installer an operator has met uses, and
+it is the shape `contract.md` already has — `storage.mounts` is a list of
+disks, each carrying its own `erase`, `table-type` and `partitions`.
+
+| Table | Columns (summary) | Row actions |
+|:--|:--|:--|
+| Additional disks | `Device`, `Erase`, `Table type` | `add`, `edit`, `remove` |
+| Partitions | `Device`, `Mount point`, `File system`, `Size` | `add`, `edit`, `remove`, `up`, `down` |
+
+The disk row's **detail page** carries the device, its consent and its table
+type; the partition row's carries the mount point, file system, size, options
+and — for btrfs — its subvolumes. Editing a partition is a page, not a cell:
+a partition has as many settings as a connection, and the argument is the same
+one that makes the network page a list (see "Tables").
+
+A disk appears in the partition table only because a partition names it; a
+disk with no partitions is a disk the operator has not finished. The page says
+so rather than hiding the disk.
+
+A second disk is added by naming it, consenting to write it, and giving its
+partitions mount points. The page offers four **presets** for those mount
+points and accepts any other absolute path:
 
 | Preset | What it holds | Why it is offered |
 |:--|:--|:--|
@@ -412,12 +539,57 @@ cannot be given a serial console at install time.
 
 ### 6. Software
 
-A base profile plus package groups plus free-form package names plus an
-optional manifest. It is deliberately **not** a catalogue browser: Guix has tens
-of thousands of packages, and a picker that pretends to rank them is worse than
-a text field with completion.
+A package-group selection plus free-form package names plus an optional
+manifest. It is deliberately **not** a catalogue browser: Guix has tens of
+thousands of packages, and a picker that pretends to rank them is worse than
+a text field with completion. Installing a specific package is a job for
+after the installation, in the declaration, where the whole toolchain for
+finding one already exists.
 
-Selecting a base profile is choosing a starting configuration, not entering a
+**Package groups are not patterns, and the difference is stated.** openSUSE's
+patterns are first-class objects: a pattern owns its name, its summary, its
+category, its icon, its dependencies, and it can express "one of these",
+"recommended", "conflicts" and per-product variations. Guix has no such
+object — it has packages and package specifications. So a *package group*
+here is a curated list of package names, versioned with this repository,
+which **imitates the idea of a pattern without yet reproducing it**: it
+cannot recommend, conflict, or vary by product, and it does not appear as an
+object in the installed system. The page says as much, so an operator who knows
+patterns knows what they are getting.
+
+**The profile is derived, not chosen.** It records how much of a desktop the
+installation carries, and it is a function of what the operator picked:
+
+| Situation | profile | What it changes |
+|:--|:--|:--|
+| no environment chosen | `headless` | base packages; the installer's own DHCP/static networking |
+| at least one environment chosen | `desktop` | the base plus the desktop services, fonts and NetworkManager |
+| the operator turns on **custom** | `custom` | nothing is added automatically; the package groups and extra names decide everything |
+
+So the page shows the profile as **read-only text with an explanation**
+("this is a desktop because you chose GNOME"), and offers one switch: *custom*,
+for the operator who wants to control the package list by hand. It is not a
+second place that can disagree with the desktop page — Rule 4 — it is a view
+of that decision, plus an escape hatch.
+
+**X is a consequence, not a checkbox.** Whether the target needs an X server
+follows from the environments chosen: `gnome` brings its own (Wayland with an
+X compatibility layer), `sway` is Wayland and needs no X at all, and `i3`,
+`openbox`, `icewm`, `ratpoison` and `exwm` need an X server and its keyboard
+configuration. The page therefore:
+
+- adds the X service and the X keyboard configuration **only** when a chosen
+  environment requires it — a pure-Wayland target must not be given an X
+  server it will never start;
+- offers `xorg-server` as an ordinary **extra package** for an operator who
+  wants X applications without a desktop environment. That is the only case
+  where X is genuinely a choice.
+
+The groups cover the rest: a desktop group carries the compositor, the
+terminal and the launcher its environment expects, so choosing "sway" gives a
+working Wayland session rather than a bare compositor.
+
+Selecting a profile is choosing a starting configuration, not entering a
 code path. The resulting `operating-system` is shown on the review page, and a
 profile that cannot be expressed as a configuration is a bug in the profile.
 
@@ -578,16 +750,23 @@ will be installed — the administrative account or root, according to the
 root setting above. An empty table is allowed and leaves password
 authentication as the only route, which the page states plainly.
 
-### 9. Review
+### 9. The settings screen
 
-The review page shows what will be installed: host name, target, layout,
-mount table, bootloader, substitutes, packages, accounts and the system
-identity. Before the target is prepared the summary comes from the answers,
-and every "change …" entry jumps into the page that owns the value and returns
-here.
+**This is the proposal, and it is the review.** It is where the operator
+confirms the whole configuration and the only place Install can be pressed.
+There is no page called "Review": a summary that one must walk nine pages to
+reach is not a summary (see "Steps and pages").
 
-Two groups of settings are edited here rather than on their own page, because
-they are not decisions about the machine's shape but about what happens to it:
+The screen shows what will be installed — host name, target, layout, mount
+table, bootloader, substitutes, packages, accounts and the system identity —
+one block per page, each with a **Change** action that jumps into the page
+owning those values and returns here. Before the target is prepared the
+blocks come from the answers; afterwards they are read back from the
+declaration, so a hand edit is what the screen shows.
+
+Two groups of settings are edited from here rather than on a page of their
+own, because they are not decisions about the machine's shape but about what
+happens to it:
 
 - **Additional files** — files to place in the target, each with its source
   (content or URL), destination, owner and mode. This is how a certificate, a
@@ -598,14 +777,14 @@ they are not decisions about the machine's shape but about what happens to it:
   the declaration is installed and before it is unmounted. Both are shown in
   full before they run, and neither is run by `--dry-run`.
 
-Choosing install asks for the erase consent — the default answer is no — and
-prepares the target. From that point the declaration file is the truth: the
-summary is read back from `config.scm`, so a text edit is what the page
-shows. "view declaration" scrolls the whole file; "edit declaration" hands
-it to an editor on the console. Changing a setting afterwards re-renders the
-file, which discards a hand edit — the page says so while one is present.
-A file that no longer reads as a system declaration is reported on the page
-and again at the install confirmation, and cannot be installed.
+**Install** asks for the erase consent — the default answer is no — and
+prepares the target. From that point the declaration file is the truth:
+the blocks are read back from `config.scm`. **View declaration** shows the
+whole file read-only; **edit declaration** hands it to an editor on the
+console. Changing a setting afterwards re-renders the file, which discards a
+hand edit — the screen says so while one is present. A file that no longer
+reads as a system declaration is reported here and again at the install
+confirmation, and cannot be installed.
 
 The complete declaration may also be saved to removable media, together with
 the answers that produced it, and a diff against the profile it started from
