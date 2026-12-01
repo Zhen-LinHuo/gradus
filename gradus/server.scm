@@ -45,6 +45,7 @@
   #:use-module (web uri)
   #:export (make-server-state
             server-state-step
+            field->sexp
             handle-request
             handle-lan
             run-web
@@ -235,10 +236,27 @@ that declares entities never reaches here: handle-request refuses it first."
            (and (pair? rest) (string? (car rest)) (car rest))))))
 
 (define (sexp-values sexp tag)
-  "The text of every TAG child, in order — the shape a field list arrives in."
+  "The value of every TAG child, in order — the shape a field list arrives
+in.  A plain value is its text; a table value is a list of rows, each a list
+of cell texts, because a table's rows *are* its value (docs/pages.md)."
   (map (lambda (child)
-         (let ((rest (cdr child)))
-           (if (and (pair? rest) (string? (car rest))) (car rest) "")))
+         (let* ((rest (cdr child))
+                (text (if (and (pair? rest) (string? (car rest))) (car rest) ""))
+                (rows (filter (lambda (node)
+                                (and (pair? node) (eq? (car node) 'row)))
+                              (if (pair? rest) rest '()))))
+           (if (null? rows)
+               text
+               (map (lambda (row)
+                      (map (lambda (cell)
+                             (let ((inside (cdr cell)))
+                               (if (and (pair? inside) (string? (car inside)))
+                                   (car inside)
+                                   "")))
+                           (filter (lambda (node)
+                                     (and (pair? node) (eq? (car node) 'cell)))
+                                   (cdr row))))
+                    rows))))
        (sexp-children sexp tag)))
 
 (define (sexp-number sexp tag fallback)
@@ -250,12 +268,36 @@ that declares entities never reaches here: handle-request refuses it first."
 ;;; Fields on the wire.  The order is the order `page-fields' produced and
 ;;; the order the values arrive in — see gradus/pages.scm.
 
-(define (field->sexp field)
+(define (column->sexp column)
+  "One table column: (name kind [options]).  A menu column names its options
+the same way a field does."
+  (match column
+    ((name kind) `(column (@ (name ,(text-of name)) (kind ,(symbol->string kind)))))
+    ((name kind options)
+     `(column (@ (name ,(text-of name)) (kind ,(symbol->string kind)))
+              ,@(map (lambda (option) `(option ,(text-of option))) options)))))
+
+(define (table->sexp field)
+  "A table on the wire: its columns, the actions the page allows, and its rows
+in order.  A summary table simply has no <actions>."
   `(field (@ (label ,(field-label field))
-             (kind ,(symbol->string (field-kind field)))
-             (value ,(text-of (field-value field))))
-          ,@(map (lambda (option) `(option ,(text-of option)))
-                 (field-options field))))
+             (kind "table"))
+          ,@(map column->sexp (field-columns field))
+          (actions ,@(map (lambda (action)
+                            `(action ,(symbol->string action)))
+                          (field-actions field)))
+          ,@(map (lambda (row)
+                   `(row ,@(map (lambda (cell) `(cell ,(text-of cell))) row)))
+                 (or (field-value field) '()))))
+
+(define (field->sexp field)
+  (if (eq? (field-kind field) 'table)
+      (table->sexp field)
+      `(field (@ (label ,(field-label field))
+                 (kind ,(symbol->string (field-kind field)))
+                 (value ,(text-of (field-value field))))
+              ,@(map (lambda (option) `(option ,(text-of option)))
+                     (field-options field)))))
 
 (define (page->sexp state)
   (let* ((wizard (server-state-wizard state))

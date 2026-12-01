@@ -158,26 +158,73 @@
   (test-assert "nothing boot-related leaks to a top-level key"
     (not (assq 'kernel (wizard-answers w1)))))
 
-;;; The source page: an official builder is recognised, and a proxy of "" is
-;;; no proxy at all.
+;;; The source page: four tables (docs/pages.md, page 2).  The kind is what
+;;; the operator chose in the row, not something guessed from the URL.
 
 (let* ((w1 (page-apply 'source w
-                       (list "https://mirror.sjtu.edu.cn/guix\nhttps://ci.guix.gnu.org"
-                             ""
-                             "http://proxy.example:3128")))
+                       (list '(("sjtu" "https://mirror.sjtu.edu.cn/guix" "mirror" "")
+                               ("ci" "https://ci.guix.gnu.org" "official" ""))
+                             '()                                   ; channels
+                             '()                                   ; certificates
+                             "http://proxy.example:3128"           ; proxy
+                             "")))                                 ; no_proxy
        (source (assq-ref (wizard-answers w1) 'source))
        (services (assq-ref source 'substitute-services)))
   (test-equal "two services, in the order given" 2 (length services))
   (test-equal "the first service keeps the mirror's kind" 'mirror
     (assq-ref (car services) 'kind))
-  (test-equal "the project's builders are official" 'official
+  (test-equal "the second row's kind is what the row said" 'official
     (assq-ref (cadr services) 'kind))
-  (test-equal "a proxy is recorded" "http://proxy.example:3128"
-    (assq-ref (wizard-answers w1) 'proxy)))
+  (test-equal "and the URL travels with it"
+    "https://mirror.sjtu.edu.cn/guix" (assq-ref (car services) 'url))
+  (test-equal "a proxy is recorded as an association list, as answers.scm needs"
+    "http://proxy.example:3128" (assq-ref (assq-ref (wizard-answers w1) 'proxy) 'http)))
+
+;; no_proxy is a list of hosts, not a string: answers.scm refuses a string.
+(let ((proxy (assq-ref (wizard-answers
+                        (page-apply 'source w
+                                    (list '() '() '() "http://p.example:3128"
+                                          "localhost, 10.0.0.1")))
+                       'proxy)))
+  (test-equal "no_proxy splits into host names"
+    '("localhost" "10.0.0.1") (assq-ref proxy 'no-proxy))
+  (test-equal "and http carries the proxy" "http://p.example:3128"
+    (assq-ref proxy 'http))
+
+  (test-assert "nothing proxy-shaped is left as a bare string"
+    (list? proxy)))
+
+;; A builder row carries its key; a row with no key carries no key field.
+(let* ((w1 (page-apply 'source w
+                       (list '(("b" "https://builder.example" "builder" "KEY1")
+                               ("m" "https://mirror.example" "mirror" ""))
+                             '()
+                             '()
+                             ""
+                             "")))
+       (services (assq-ref (assq-ref (wizard-answers w1) 'source)
+                           'substitute-services)))
+  (test-equal "a builder row keeps its key" "KEY1"
+    (assq-ref (car services) 'key))
+  (test-equal "a mirror row has no key at all" #f
+    (assq-ref (cadr services) 'key)))
+
+;; Certificates and channels are tables too.
+(let* ((w1 (page-apply 'source w
+                       (list '()
+                             '(("channels.scm" "abc123" ""))
+                             '(("corp-ca" "file" "CN=Corp CA"))
+                             ""
+                             "")))
+       (source (assq-ref (wizard-answers w1) 'source)))
+  (test-equal "a channel row keeps its pin" "abc123"
+    (assq-ref (car (assq-ref source 'channels)) 'pin))
+  (test-equal "a certificate row keeps its source" 'file
+    (assq-ref (car (assq-ref source 'tls-certificates)) 'source)))
 
 (test-equal "an empty proxy is no proxy"
   #f (assq-ref (wizard-answers
-                (page-apply 'source w (list "https://ci.guix.gnu.org" "" "")))
+                (page-apply 'source w (list '() '() '() "" "")))
                'proxy))
 
 ;;; Network: the mode decides the answer's shape.
@@ -240,5 +287,28 @@
                          step)
        '() unknown)))
  %wizard-steps)
+
+;;; A table is a control whose rows are data (docs/pages.md, "Tables").
+
+(let* ((columns (list (list "Name" 'text)
+                      (list "Kind" 'menu '("official" "mirror" "builder"))))
+       (rows '(("sjtu" "mirror") ("local" "mirror")))
+       (table (make-table "Substitutes" columns '(add remove up down) rows)))
+  (test-equal "a table's kind is table" 'table (field-kind table))
+  (test-equal "and its value is the rows, in order" rows (field-value table))
+  (test-equal "its columns are carried" columns (field-columns table))
+  (test-equal "so are the actions the page allows" '(add remove up down)
+    (field-actions table))
+  (test-equal "a plain field has no columns" #f (field-columns (make-field "x" 'text "v" '())))
+  (test-equal "and no actions" #f (field-actions (make-field "x" 'text "v" '())))
+  ;; Replacing a table's value keeps its columns and actions: the wizard keeps
+  ;; the shape of the control and swaps only the data.
+  (let ((replaced (field-with-value table '(("one" "official")))))
+    (test-equal "replacing a table's value keeps its columns" columns
+      (field-columns replaced))
+    (test-equal "and its actions" '(add remove up down)
+      (field-actions replaced))
+    (test-equal "and takes the new rows" '(("one" "official"))
+      (field-value replaced))))
 
 (exit (if (zero? (test-runner-fail-count runner)) 0 1))

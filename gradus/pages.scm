@@ -29,6 +29,7 @@
             %bootloaders %kernels %address-modes %root-ssh-policies
             ;; the field model
             make-field field-label field-kind field-value field-options
+            make-table field-columns field-actions
             field-with-value
             salt
             ;; the page model
@@ -163,13 +164,37 @@ worse than showing it with a warning."
 (define (make-field label kind value options)
   (vector label kind value options))
 
+;; A table is a field whose value is a list of rows rather than a string, and
+;; which additionally carries its columns and the row actions the page allows.
+;; docs/pages.md defines it; the extra slots are appended so that every
+;; existing four-slot field keeps working unchanged.
+;;
+;;   (make-table label columns actions rows)
+;;
+;; COLUMNS is a list of (name . kind) where kind is text, menu or check; a
+;; menu column carries its options as (name kind options).  ROWS is a list of
+;; lists of cell strings, in the order the page shows them — order is data.
+(define (make-table label columns actions rows)
+  (vector label 'table rows '() columns actions))
+
 (define (field-label f) (vector-ref f 0))
 (define (field-kind f) (vector-ref f 1))
 (define (field-value f) (vector-ref f 2))
 (define (field-options f) (vector-ref f 3))
 
+(define (field-columns f)
+  "The columns of a table field, or '() for any other kind."
+  (and (> (vector-length f) 4) (vector-ref f 4)))
+
+(define (field-actions f)
+  "The row actions a table field allows, or '() for any other kind."
+  (and (> (vector-length f) 5) (vector-ref f 5)))
+
 (define (field-with-value f v)
-  (make-field (field-label f) (field-kind f) v (field-options f)))
+  (if (eq? (field-kind f) 'table)
+      (vector (field-label f) 'table v '()
+              (field-columns f) (field-actions f))
+      (make-field (field-label f) (field-kind f) v (field-options f))))
 
 (define (salt)
   "A crypt(3) salt, so the password never leaves this process in clear."
@@ -261,12 +286,32 @@ differently, never collect differently."
              (make-field "Root mount options" 'text "" '())
              (make-field "Extra disks and mounts (one per line)" 'text "" '()))))
     ((source)
-     (list (make-field "Substitute servers (one URL per line, tried in order)"
-                       'text
-                       "https://mirror.sjtu.edu.cn/guix\nhttps://ci.guix.gnu.org"
+     ;; Four tables, the shape YaST gives its software repositories
+     ;; (docs/pages.md, page 2).  Order is data: substitutes and channels are
+     ;; tried top to bottom.
+     (list (make-table "Substitute services"
+                       (list (list "Name" 'text)
+                             (list "URL" 'text)
+                             (list "Kind" 'menu
+                                   '("official" "mirror" "builder"))
+                             (list "Key" 'text))
+                       '(add remove up down test)
+                       '(("sjtu" "https://mirror.sjtu.edu.cn/guix" "mirror" "")
+                         ("ci" "https://ci.guix.gnu.org" "official" "")))
+           (make-table "Channels"
+                       (list (list "Channel" 'text)
+                             (list "Pin" 'text)
+                             (list "Resolved" 'text))
+                       '(add remove up down)
                        '())
-           (make-field "Certificates to trust (one PEM path per line)" 'text "" '())
-           (make-field "HTTP proxy (empty for none)" 'text "" '())))
+           (make-table "TLS certificates to trust"
+                       (list (list "Name" 'text)
+                             (list "Source" 'menu '("file" "url" "media"))
+                             (list "Subject" 'text))
+                       '(add remove)
+                       '())
+           (make-field "HTTP proxy (empty for none)" 'text "" '())
+           (make-field "no_proxy (comma separated)" 'text "" '())))
     ((desktop)
      (append (map (lambda (name) (make-field name 'check #f '()))
                   '("GNOME" "Xfce" "MATE" "KDE Plasma" "Sway" "i3"))
@@ -374,27 +419,58 @@ one-per-line field."
                                                      (%at values 9 "")))))))))))
 
 (define (page-apply-source wizard values)
-  (let* ((urls (%lines (%at values 0 "")))
-         (certificates (%lines (%at values 1 "")))
-         (proxy (%at values 2 ""))
-         ;; A line naming the project's own builders is an official source;
-         ;; anything else the operator typed is what they said it was — a
-         ;; mirror or a `guix publish' instance, both tried in the order given.
-         (services (map (lambda (url)
-                          (list (cons 'url url)
-                                (cons 'kind
-                                      (if (string-contains url "guix.gnu.org")
-                                          'official
-                                          'mirror))))
-                        urls)))
+  ;; values: the four tables' rows, then the proxy and no_proxy strings — in
+  ;; the order page-fields emits them (docs/pages.md, page 2).
+  (let* ((service-rows (%at values 0 '()))
+         (channel-rows (%at values 1 '()))
+         (certificate-rows (%at values 2 '()))
+         (proxy (%at values 3 ""))
+         (no-proxy (%at values 4 ""))
+         ;; Each row is (Name URL Kind Key) as the table collected it.  The
+         ;; kind the operator chose is what they said it was; nothing is
+         ;; guessed from the URL.
+         (services (map (lambda (row)
+                          (let ((name (%at row 0 ""))
+                                (url (%at row 1 ""))
+                                (kind (%at row 2 "official"))
+                                (key (%at row 3 "")))
+                            (append
+                             (list (cons 'name name)
+                                   (cons 'url url)
+                                   (cons 'kind (string->symbol kind)))
+                             (if (string-null? key)
+                                 '()
+                                 (list (cons 'key key))))))
+                        service-rows))
+         (channels (map (lambda (row)
+                          (list (cons 'channel (%at row 0 ""))
+                                (cons 'pin (%at row 1 ""))))
+                        channel-rows))
+         (certificates (map (lambda (row)
+                              (list (cons 'name (%at row 0 ""))
+                                    (cons 'source
+                                          (string->symbol (%at row 1 "file")))
+                                    (cons 'subject (%at row 2 ""))))
+                            certificate-rows)))
     (wizard-next
      (wizard-set
       (wizard-set wizard 'source
                   (append (list (cons 'substitute-services services))
+                          (if (null? channels) '() (list (cons 'channels channels)))
                           (if (null? certificates)
                               '()
                               (list (cons 'tls-certificates certificates)))))
-      'proxy (if (string-null? proxy) #f proxy)))))
+      'proxy (let ((hosts (filter (lambda (s) (not (string-null? s)))
+                                  (map string-trim-both
+                                       (string-split no-proxy #\,)))))
+               (cond ((string-null? proxy) #f)
+                     ((null? hosts)
+                      ;; answers.scm wants an association list, not a bare
+                      ;; URL: both readers call assq-ref on it.
+                      (list (cons 'http proxy) (cons 'https proxy)))
+                     (else
+                      (list (cons 'http proxy) (cons 'https proxy)
+                            (cons 'no-proxy hosts)))))))))
 
 (define (page-apply-desktop wizard values)
   ;; values: one flag per environment in `page-fields' order, then the
