@@ -23,6 +23,7 @@ check: check-parens
 	$(GUILE) -L . tests/pages.scm
 	$(GUILE) -L . tests/table-wire.scm
 	$(GUILE) -L . tests/server.scm
+	$(GUILE) -L . tests/transcript.scm
 	$(GUILE) -L . tests/live.scm
 	$(GUILE) -L . tests/render.scm
 	$(GUILE) -L . tests/review.scm

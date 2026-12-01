@@ -477,6 +477,8 @@ field, so both shapes are unwrapped here — no front end should have to."
 ;;; Review and installation.  The review state owns the prepared target; the
 ;;; install runs in a thread so /api/progress has something to report.
 
+(define install-log "/var/log/gradus-install.log")
+
 (define (api-review state)
   (let ((review (server-state-review state))
         (answers (wizard-answers (server-state-wizard state))))
@@ -526,16 +528,24 @@ field, so both shapes are unwrapped here — no front end should have to."
             (lambda ()
               (catch #t
                 (lambda ()
+                  ;; The page polls this file (api-progress reads it), so the
+                  ;; run opens it before it logs its first line.  Without
+                  ;; this the transcript stayed empty for the whole install:
+                  ;; log-line had nowhere to write.
+                  (log-open install-log)
                   (review-install review)
+                  (log-close)
                   (server-state-install-set! state (list 'done)))
                 (lambda (key . args)
+                  (log-close)
                   (server-state-install-set!
                    state (list 'failed
                                (if (and (pair? args) (string? (car args)))
                                    (car args)
                                    (format #f "~a: ~s" key args))))))))
            (server-state-install-set! state (list 'running))
-           (xml-body '(status (@ (ok "yes") (log "/var/log/gradus-install.log"))))))))
+           (xml-body `(status (@ (ok "yes")
+                                 (log ,install-log))))))))
 
 (define (file-tail path bytes)
   "The last BYTES characters of PATH, or the empty string when it is not
@@ -557,7 +567,7 @@ once, not in full."
                                  ((eq? (car install) 'running) "installing")
                                  ((eq? (car install) 'done) "done")
                                  (else "failed"))))
-                (log ,(file-tail "/var/log/gradus-install.log" 4096))))))
+                (log ,(file-tail install-log 4096))))))
 
 ;;; Dispatch.
 

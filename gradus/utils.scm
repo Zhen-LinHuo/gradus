@@ -14,6 +14,7 @@
             +exit-interrupted+
             log-line
             log-open
+            log-close
             run-command
             run-command/stream
             with-secret-file
@@ -37,8 +38,31 @@ tools (blkid, findfs) cannot be called by name."
 (define %log-port #f)
 
 (define (log-open file)
-  "Append the transcript to FILE as well as standard error."
-  (set! %log-port (open-output-file file)))
+  "Append the transcript to FILE as well as standard error.  Append, not
+overwrite: a second run must not erase the first run's record, and the web
+page polls this same file while the install is in progress."
+  (set! %log-port
+        (catch #t
+          (lambda ()
+            ;; Create the directory too: on the live medium /var/log may be a
+            ;; fresh tmpfs, and on a normal system the directory exists.
+            (let ((dir (dirname file)))
+              (unless (file-exists? dir) (mkdir dir)))
+            ;; open-output-file has no append mode: open-file with O_APPEND is
+            ;; the call that appends, and it is what a second run needs.
+            (if (file-exists? file)
+                (open-file file "a")
+                (open-output-file file)))
+          (lambda _ #f))))
+
+(define (log-close)
+  "Close the transcript, if one is open.  Called when a run ends, so the last
+lines are on disk before anyone reads the file."
+  (when %log-port
+    (catch #t
+      (lambda () (force-output %log-port) (close-port %log-port))
+      (lambda _ #f))
+    (set! %log-port #f)))
 
 (define* (log-line fmt #:rest args)
   "Write one line to the transcript and to standard error.  FMT and ARGS are
