@@ -37,6 +37,7 @@
   #:use-module (srfi srfi-1)
   #:use-module (srfi srfi-11)
   #:use-module (srfi srfi-13)
+  #:use-module (srfi srfi-35)
   #:use-module (sxml simple)
   #:use-module (web request)
   #:use-module (web response)
@@ -332,14 +333,30 @@ an absolute path are both the answer being no."
         (error-body 400 "the field list and the value list disagree"))))
 
 (define (condition-text key args)
-  "The first string a condition carries — the message a human would read —
-falling back to the key itself.  Guile's misc-error puts its text in the
-second slot with #f before it, so only looking at the first is how a raw
-condition name ends up on screen."
-  (let loop ((args args))
-    (cond ((null? args) (symbol->string key))
-          ((string? (car args)) (car args))
-          (else (loop (cdr args))))))
+  "The words a human would read from a condition, falling back to its key.
+Guile's error carries (#f FORMAT (PARAMETERS ...) ...): the message is
+FORMAT applied to PARAMETERS, and taking FORMAT alone is how a bare ~A ~S
+reaches the screen.  A raised SRFI-35 condition keeps its message as a
+field, so both shapes are unwrapped here — no front end should have to."
+  (or (and (eq? key 'misc-error)
+           (let ((format-string (and (> (length args) 1) (list-ref args 1)))
+                 (parameters (and (> (length args) 2) (list-ref args 2))))
+             (and (string? format-string) (list? parameters)
+                  (catch #t
+                    (lambda () (apply format #f format-string parameters))
+                    (lambda _ #f)))))
+      (let loop ((args args))
+        (cond ((null? args)
+               (if (symbol? key) (symbol->string key) (format #f "~a" key)))
+              ((string? (car args)) (car args))
+              ;; A raised SRFI-35 condition carries its message as a field,
+              ;; and asking for it raises when there is none — hence the guard.
+              ((and (car args) (condition? (car args)))
+               (or (catch #t
+                     (lambda () (condition-message (car args)))
+                     (lambda _ #f))
+                   (loop (cdr args))))
+              (else (loop (cdr args)))))))
 
 (define (api-next state)
   (let ((step (server-state-step state)))
@@ -367,24 +384,53 @@ condition name ends up on screen."
                       (list-ref %wizard-steps index))))
     (if (not target)
         (error-body 400 "no such step")
-        (let loop ((current (server-state-wizard state)))
-          (cond ((eq? (wizard-step current) target)
-                 (server-state-wizard-set! state current)
-                 (server-state-values-set! state '())
-                 (xml-body (page->sexp state)))
-                (else
-                 (let* ((step (wizard-step current))
-                        (applied (catch #t
-                                   (lambda ()
-                                     (page-apply step current
-                                                 (map field-value
-                                                      (page-fields step current))))
-                                   (lambda _ #f))))
-                   (if (and applied (not (eq? (wizard-step applied) current)))
-                       (loop applied)
-                       ;; A page that will not apply without an operator is
-                       ;; reached by going through it, not by jumping over it.
-                       (error-body 409 "that step has to be answered first")))))))))
+        (let* ((current (server-state-wizard state))
+               (here (list-index (lambda (s) (eq? s (wizard-step current)))
+                                 %wizard-steps)))
+          (if (< index here)
+              ;; Going down needs no answers, and walking forward from here
+              ;; could never reach a step that is behind us — that walk used
+              ;; to spin for ever, taking the whole single-threaded server
+              ;; with it.
+              (let walk ((w current))
+                (if (eq? (wizard-step w) target)
+                    (begin
+                      (server-state-wizard-set! state w)
+                      (server-state-values-set! state '())
+                      (xml-body (page->sexp state)))
+                    (walk (wizard-back w))))
+              (let loop ((current current))
+                (cond ((eq? (wizard-step current) target)
+                       (server-state-wizard-set! state current)
+                       (server-state-values-set! state '())
+                       (xml-body (page->sexp state)))
+                      (else
+                       (let* ((step (wizard-step current))
+                              (applied (catch #t
+                                         (lambda ()
+                                           (page-apply step current
+                                                       (map field-value
+                                                            (page-fields step current))))
+                                         (lambda _ #f))))
+                         ;; Both sides are steps: comparing a step with the
+                         ;; wizard itself is never equal, and "never equal"
+                         ;; is an endless loop.
+                         (if (and applied
+                                  (not (eq? (wizard-step applied)
+                                            (wizard-step current))))
+                             (loop applied)
+                             ;; An action page is passed by its action, not by
+                             ;; an answer: Review once the target is prepared
+                             ;; — the confirm did that.
+                             (if (and (page-actions? step)
+                                      (eq? step 'review)
+                                      (server-state-review state)
+                                      (review-prepared?
+                                       (server-state-review state)))
+                                 (loop (wizard-next current))
+                                 ;; Otherwise it is reached by going through
+                                 ;; it, not by jumping over it.
+                                 (error-body 409 "that step has to be answered first"))))))))))))
 
 ;;; Review and installation.  The review state owns the prepared target; the
 ;;; install runs in a thread so /api/progress has something to report.
@@ -423,7 +469,7 @@ condition name ends up on screen."
         (xml-body (api-review-state state))))
     (lambda (key . args)
       (error-body 500 "could not prepare the target"
-                  (cons 'detail (format #f "~a" key))))))
+                  (cons 'detail (condition-text key args))))))
 
 (define (api-install-run state)
   (let ((review (server-state-review state)))

@@ -42,6 +42,7 @@ D=/tmp/gradus-src-$(echo $CONS | tr -c a-zA-Z0-9 _)
 mkdir -p $D && tar xzf /etc/gradus-src.tar.gz -C $D
 cd $D
 export GRADUS_WEB_ROOT=$D/gradus/web
+export GRADUS_WEB_ADDRESS=0.0.0.0
 echo gradus-diag-begin >/dev/console
 df -h / /var /var/log 2>&1 | sed 's/^/diag: /' >/dev/console
 mount | grep -E ' / | /var|overlay|tmpfs' | sed 's/^/diag: /' >/dev/console

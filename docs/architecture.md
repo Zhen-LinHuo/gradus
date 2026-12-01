@@ -17,6 +17,11 @@ The pattern is **model–view–controller over a finite state machine**.
 - **Model** — the core's data: the answer schema, the selection models, the
   filesystem capability table, and the pure functions that turn them into a
   declaration. Plain records, no UI imports, one truth for every frontend.
+  **Hardware probing belongs here too** — disks, interfaces, carrier state,
+  the leases DHCP handed out — because two frontends must never disagree about
+  what the machine has. A probe belongs to the core when a wrong answer in one
+  frontend would be a wrong answer elsewhere; a frontend that enumerates
+  devices itself has taken a decision out of the model and into a widget.
 - **View** — the frontends. They render the model and report input; they never
   compute it. The ncurses TUI, the planned web front end and the
   `--config`/`--answers` CLI are three views of the same model.

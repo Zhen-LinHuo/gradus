@@ -104,6 +104,28 @@ a cookie, and the test has to read it back."
     (test-assert "users is the step"
       (contains? (cdr jump) "step=\"users\""))))
 
+;;; Going down needs no answers; going over Review needs the confirm.
+
+(let ((state (make-server-state)))
+  (call state 'POST "/api/wizard/jump" "<jump><index>9</index></jump>")
+  (let ((back (call state 'POST "/api/wizard/jump" "<jump><index>2</index></jump>")))
+    (test-equal "jumping back from Review is accepted" 200 (car back))
+    (test-assert "and lands on Storage"
+      (contains? (cdr back) "step=\"storage\""))))
+
+(let ((state (make-server-state)))
+  (call state 'POST "/api/wizard/jump" "<jump><index>9</index></jump>")
+  (test-equal "jumping over Review without confirming is refused" 409
+    (car (call state 'POST "/api/wizard/jump" "<jump><index>10</index></jump>"))))
+
+;;; Progress answers before anything runs, so a page can poll it at once.
+
+(let ((state (make-server-state)))
+  (let ((progress (call state 'GET "/api/progress")))
+    (test-equal "progress answers" 200 (car progress))
+    (test-assert "and reports the idle stage before any run"
+      (contains? (cdr progress) "stage=\"idle\""))))
+
 (let ((state (make-server-state)))
   (call state 'POST "/api/wizard/jump"
         (format #f "<jump><index>~a</index></jump>"

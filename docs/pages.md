@@ -19,6 +19,92 @@ Rule 3: **a value the declaration cannot express is refused on the page that
 would collect it**, with the reason stated there. The page never collects a
 value it cannot honour.
 
+## Controls
+
+A page is described as a list of **controls**. A control is data, not a
+widget: the same list renders in the console, in the browser and in
+anything else, and a front end chooses the widget for the kind it is given.
+The kinds below are the whole vocabulary; a page that seems to need another
+one is a page that has not been thought through.
+
+| Kind | Carries | Front end must provide |
+|:--|:--|:--|
+| `text` | one line | an input; the current value is the default |
+| `secret` | one line, not echoed | an input that masks what is typed, and never writes the value into the transcript, a log or the DOM's text |
+| `menu` | one choice from `options` | a list; the whole list, never a sample, because a truncated list is how an operator picks the wrong value |
+| `check` | one boolean | a switch; the answer is `yes`/`no` |
+| `multi` | any number of `options` | a list with independent toggles |
+| `table` | columns, rows, and the actions the page allows | a table with those columns and one button per action; see below |
+| `action` | nothing; a thing to do | a button labelled with the control's `label` |
+| `note` | nothing; a thing to read | static text, not editable |
+
+Values travel in control order, and every control's value has a defined
+shape on the wire — a single string, except `table`, which travels as rows.
+
+### Tables
+
+A table is the primitive behind every repeated decision: partitions and
+mount points, substitute services, NTP servers, additional files, SSH keys.
+Modelling any of them as free text is what this section exists to stop — a
+text blob cannot be validated per row, cannot be reordered, and cannot be
+summarised later.
+
+A `table` control carries:
+
+- **columns**, each with a name, a kind (`text`, `menu`, `check`) and, for
+  `menu`, its options — so a cell is edited under the same rules as a field;
+- **rows**, in the order the page shows them, each cell a value shaped as
+  its column's kind;
+- **row-actions**: which of `add`, `remove`, `up`, `down`, `test` the page
+  allows. `add` appends a row of defaults and focus passes to it; `remove`
+  deletes the selected row; `up`/`down` move it one place; `test` runs the
+  page's own check against that row and reports the result on it (the Source
+  page's "does this cache answer?"). A page that does not offer an action
+  does not show its button, and a front end may not invent one.
+
+The table's **row order is data**. For substitute services and NTP servers
+the order is the order they are tried in; for mount points it is the order
+they are mounted in; for additional files it is the order they are written.
+Reordering is therefore a real edit, not a display preference.
+
+Three rules keep a table honest:
+
+1. **Validation is per row, and names the row.** A refusal says which row
+   and which cell, with the reason, on the page that owns the table — never
+   after the declaration is built. Rule 3 above applies per cell.
+2. **A summary table is not editable.** Where a page shows the consequence
+   of other values (the resulting mount table, the partition layout), it is
+   rendered from the answers and offers no row actions; Review is where
+   such tables are read.
+3. **An empty table is a value.** "No additional NTP server", "no extra
+   file", "no authorised key" are legitimate answers and appear as an empty
+   table with its `add` button, not as a missing control.
+
+### Progress and the end of the run
+
+The install page reports what it is doing, because a page that says nothing
+for half an hour is indistinguishable from a page that has failed:
+
+- **stage**: one of `idle`, `preparing`, `installing`, `done`, `failed`;
+- **percent**: optional, and honest when present — a stage that cannot know
+  its fraction reports none rather than a guess;
+- **transcript**: the tail of the install log, appended as it grows, so the
+  operator reads the same lines the log file holds;
+- **log location**: stated on the page, so the transcript can be read in
+  full elsewhere when it matters.
+
+When the stage becomes `done` the page stops collecting and shows the
+**finish** state — what was installed, where, and what to do next:
+
+- `done`: what was installed and where, and a **Reboot** action that is the
+  only control left;
+- `failed`: the failing step, the transcript and the exit status, with
+  **Reboot** and **Retry** — never a silent return to an earlier page.
+
+The finish state is a page like any other: it is reached because
+`install/run` finished, and no front end may decide for itself that the
+work is over.
+
 ## Page sequence
 
 | # | Page | Collects | Defaults |
@@ -29,7 +115,7 @@ value it cannot honour.
 | 4 | Storage | system disk, partition table type, scheme (simple/LVM), sizes, root file system and its mount options, encryption, swap, additional disks and their mounts, data volumes, erase consent per disk | no disk selected; erase off; GPT; `/` on ext4 |
 | 5 | Boot | bootloader (including `none`), target, kernel, extra kernel arguments, menu policy, serial console, NVRAM policy, generations kept | GRUB EFI on the ESP, timeout 5, no serial console, NVRAM updated |
 | 6 | Software | base profile, package groups, extra packages, manifest file | headless base |
-| 7 | Network | host name, management interface, DHCP or static addressing with gateway and DNS, wireless credentials, proxy and `no_proxy` | DHCP on the first wired interface |
+| 7 | Network | host name, the connections table (interface, DHCP or static addressing with gateway and DNS, wireless, enabled/disabled), proxy and `no_proxy` | every interface with carrier probed by DHCP; the detected lease becomes the default |
 | 8 | Users | root policy including SSH login, user accounts, groups, SSH keys | one administrative user, root login disabled |
 | 9 | Review | full `config.scm`, diff against the starting profile, additional files, pre- and post-install scripts, save to removable media | no files, no scripts |
 | 10 | Install | confirmation, progress, transcript | — |
@@ -61,9 +147,12 @@ The time page also collects the **NTP policy**, as one of three values:
 | `daemon` | one synchronisation now | `ntp-service-type` with the chosen servers |
 
 `daemon` is the default because a machine that drifts is a machine whose
-logs cannot be compared with anyone else's. The server list is editable and
-defaults to the standard pool; an operator on an isolated network sets `off`
-or names their own server rather than waiting for a timeout.
+logs cannot be compared with anyone else's. The server list is a **table**
+with one column (`Server`), row-actions `add`, `remove`, `up` and `down`,
+and it defaults to the standard pool; an operator on an isolated network
+sets `off` or names their own server rather than waiting for a timeout. The
+row order is the order the servers are tried in, so `up`/`down` are edits to
+the answer, not to the view.
 
 ### 2. Source
 
@@ -71,7 +160,12 @@ The page the official installer lacks. It collects:
 
 - a channels file (path or URL), defaulting to the distribution's own;
 - an ordered list of **substitute services**, each with a name, a URL, a kind
-  (`official`, `mirror` or `builder`) and, for a builder, a signing key;
+  (`official`, `mirror` or `builder`) and, for a builder, a signing key —
+  collected as a **table** with four columns (`Name`, `URL`, `Kind`, `Key`),
+  where `Kind` is a menu and `Key` is required only for `builder` rows. The
+  row-actions are `add`, `remove`, `up` and `down`; the order is the order
+  the services are tried in. A row whose `Kind` forbids a key and carries one
+  anyway is refused **on that row**;
 - a proxy, with `http`, `https` and `no_proxy` values;
 - **TLS certificates to trust**, as PEM files or paths.
 
@@ -85,10 +179,26 @@ The same values must reach two places, and the page must show both:
 
 One input, two destinations, never two lists.
 
+The page has the shape YaST gives its software repositories, and for the same
+reason: a repository list is the one thing an operator edits repeatedly, and
+every one of them has a name, an address, a kind and its own trust. Four
+tables, each with the actions it needs, and nothing hidden behind a text box:
+
+| Table | Columns | Row-actions |
+|:--|:--|:--|
+| Substitute services | `Name`, `URL`, `Kind`, `Key` | `add`, `remove`, `up`, `down`, `test` |
+| Channels | `Channel`, `Pin`, `Resolved` | `add`, `remove`, `up`, `down` |
+| TLS certificates | `Name`, `Source` (`file`/`url`/`media`), `Subject` | `add`, `remove` |
+| Extra files for the target | `Source`, `Destination`, `Mode` | `add`, `remove`, `up`, `down` |
+
+`test` is a row-action like the others: it fetches one narinfo through the
+configured proxy and reports, **on that row**, whether the source answered —
+so a mistyped cache is found here rather than twenty minutes into an
+installation. `Resolved` on the channels table is filled by the installer and
+is read-only; the operator's `Pin` is never rewritten.
+
 The list is edited in place: add, remove, reorder. Order is visible because
-order is the policy — the fastest reachable source goes first. A "test this
-source" action fetches one narinfo through the configured proxy, so that a
-mistyped cache is discovered here and not twenty minutes into an installation.
+order is the policy — the fastest reachable source goes first.
 
 The `kind` distinction is shown, not hidden: a mirror needs no key, a builder
 does. Presenting both as "substitute server" would teach the operator to accept
@@ -201,7 +311,13 @@ When the file system is btrfs, a mount point may declare **subvolumes**: a
 list of names created under it, each with its own mount point. The installer
 creates them at installation time and declares each one, so a snapshot policy
 or a separate `/home` inside one btrfs volume needs no second partition. The
-page offers the layout as a list and shows the resulting mount table.
+The page offers the layout as a list and **shows the resulting mount
+table**: an editable table of mount points (`Mount point`, `File system`,
+`Size`, `Encrypt`), row-actions `add`, `remove`, `up`, `down`, plus a
+read-only table of what the answers will actually produce. The two are
+different objects and must not be confused: the editable table is where
+decisions live, the read-only one is the consequence, and only the former
+carries buttons.
 
 #### Data volumes
 
@@ -285,18 +401,108 @@ profile that cannot be expressed as a configuration is a bug in the profile.
 
 ### 7. Network
 
-Host name, management interface, addressing, wireless credentials and proxy.
+The page starts from what the machine actually has, not from what an
+interface is usually called. **Probe first, then show**:
 
-**Static addressing** collects the address in CIDR form, the gateway, and the
-DNS servers, and shows the resulting interface configuration before it is
-written. DHCP remains the default on the first wired interface; static is
-offered because a machine whose address is known is a machine someone can
-reach, and because DNS given here is DNS the installed system keeps.
+1. **Interfaces** are enumerated from the system (`/sys/class/net`, skipping
+   loopback and the interfaces the live environment itself created), each with
+   its name, its kind (`ethernet`, `wireless`, `bond`, `bridge`) and its
+   **carrier state** — cable in or out, associated or not. An interface with
+   no carrier is shown as such and is not offered as the management interface
+   until the operator overrides it.
+2. **Addressing is detected.** If an interface already has an address — from
+   the live environment's DHCP, from a kernel command-line `ip=` argument, or
+   from a config the operator booted with — the page shows it as the detected
+   state, with its lease and DNS, rather than silently proposing DHCP again.
+   The operator can accept the detected configuration, or edit it.
+3. **Automatic configuration is attempted before the page is shown.**
+   Interfaces with carrier are brought up with DHCP; the page reports, per
+   interface, whether a lease arrived and what it was. This is what makes a
+   network installation possible on a machine whose address nobody typed in,
+   and it is the state YaST and Agama both start from.
+4. **The page never blocks on a timeout it could avoid.** A machine with no
+   DHCP server is a normal case (an isolated switch, a lab cable): the
+   detection ends, the page says no address arrived, and static input is one
+   field away.
 
-**Wireless** collects the SSID and the credentials. The credentials are a
-secret: they are written to the target configuration only if the operator asks
-for them to be kept there, and otherwise they are used for the live session
-and discarded.
+The network model is a **list of connections**, not a single management
+interface — the same shape YaST and Agama use, because a machine may have two
+wired ports, a wireless card and a bond, and the install may target more than
+one of them. A connection is a table row:
+
+| Output | Columns | Row-actions |
+|:--|:--|:--|
+| Connections | `Interface`, `Kind` (`ethernet`/`wireless`), `Method` (`auto`/`static`/`disabled`), `Security` (`none`/`wpa-psk`/`wpa-eap`), `SSID`, `Address`, `Gateway`, `DNS` | `add`, `remove`, `up`, `down`, `test` |
+
+- `Method = auto` is DHCP, and its `Address`/`Gateway`/`DNS` cells are
+  **filled from the detection** and are read-only — they are what the lease
+  gave, not fields to type in.
+- `Method = static` requires an address in CIDR form and a gateway; its cells
+  are editable and refused **on that row** when inconsistent (the per-row rule
+  from Controls).
+- `Method = disabled` keeps the interface out of the target's configuration.
+- One connection is marked as **the management connection** (the one the
+  installer's own web UI is reachable on); it cannot be removed while the
+  session depends on it, and the page says so.
+- `test` re-runs the detection for that row and reports the result there.
+
+**Wireless** is a column set rather than a separate page: `Wireless SSID`,
+and the passphrase as a `secret` cell that is written to the target only when
+the operator asks for it; otherwise it lives for the live session and is
+discarded. A wireless interface with no association is shown with its
+available networks as the `SSID` cell's menu options when the kernel exposes
+them.
+
+#### Networks that authenticate with more than a passphrase
+
+A network that asks for a personal passphrase is the easy case, and it is not
+the only one. Three others must be covered, because an installer that cannot
+join them cannot install anything — and because the machines this installer
+is first used on sit behind exactly these.
+
+**802.1X (EAP).** Wired or wireless, the identity is checked by a RADIUS
+server, not by a shared key. The connection row grows a `Security` cell whose
+menu offers `none`, `wpa-psk` and `wpa-eap`; when it is `wpa-eap` the row
+opens a sub-table of its own:
+
+| Field | Values |
+|:--|:--|
+| EAP method | `PEAP`, `TTLS`, `TLS`, `PWD` |
+| Inner method (PEAP/TTLS) | `MSCHAPv2`, `GTC`, `PAP` |
+| Identity | the outer identity the server sees |
+| Anonymous identity | optional, when the realm must not learn the user |
+| Password or client certificate | a `secret`, or a certificate chosen from the TLS table on the Source page — never a path typed twice |
+| CA certificate | from the same table, or **`none` — with the page stating plainly that the server's identity is then unverified** |
+
+The last row is the one that matters. An operator on a network with a
+self-signed RADIUS server can join it, and the page says what that costs
+instead of hiding the choice or refusing to proceed. What the page must never
+do is *silently* accept any certificate: the risk is stated once, in the row
+that carries it.
+
+**Captive portals.** The interface gets a lease, names resolve, and nothing
+else works until a browser signs in somewhere. Such a network cannot carry an
+installation, and the honest behaviour is to say so: detection reports a
+captive portal — the probe reaches the portal instead of the internet — and
+the page states that this network needs a browser sign-in, offers the portal's
+address, and lets the operator finish it in the installer's own web UI. What
+it must not do is let the operator press Install and learn the truth twenty
+minutes later as a substitute timeout.
+
+Detection therefore ends with a **reachability report**, per connection:
+*link up / lease obtained / default route / name resolution / substitute
+reachable*. The last is the only one that predicts whether the installation
+will work, and it is what lets the page say "this network is fine for the
+installer" rather than "this network needs something you have not configured
+yet".
+
+The **resulting configuration is shown before it is written** — for each
+connection, the interface configuration the target will receive — as a
+read-only table below the editable one.
+
+**Host name** is collected here, defaulting to what the live environment has,
+and the page states plainly that a host name that was already registered (see
+a registration step, when the product has one) cannot be changed afterwards.
 
 Proxy settings are collected here because everything after this page may need
 them: channels, substitutes, and a remote answer file. `http_proxy` and
@@ -320,10 +526,13 @@ The page states what each means for a machine that will be reached over a
 network, because "root over SSH" is either the intended access path or an
 incident, and the difference is one setting.
 
-Authorised SSH keys are collected as text, from a file, or from a URL, and the
-page shows where each key will be installed — the administrative account or
-root, according to the root setting above. An empty list is allowed and leaves
-password authentication as the only route, which the page states plainly.
+Authorised SSH keys are collected as text, from a file, or from a URL —
+as a **table** with three columns (`Source`, `Where`, `Key`), where
+`Source` is a menu of `text`, `file` and `url`, row-actions `add` and
+`remove` (order is irrelevant to keys), and the page shows where each key
+will be installed — the administrative account or root, according to the
+root setting above. An empty table is allowed and leaves password
+authentication as the only route, which the page states plainly.
 
 ### 9. Review
 
@@ -362,11 +571,14 @@ written to a medium the operator chooses.
 ### 10. Install
 
 A second, explicit confirmation — the default answer is no — names the disk
-one last time. From there the console belongs to the install log: the
-declaration is built and installed, with progress and a transcript. Because
-the build happens before the target is written, a declaration that does not
-build stops the install before it reaches the system. On failure the report
-is the state of the target as it actually is, not as it was intended to be.
+one last time. From there the page belongs to the install log: the
+declaration is built and installed, and the page reports **stage**,
+**percent** (when known), the **transcript** and the log's location, as
+described under Controls. Because the build happens before the target is
+written, a declaration that does not build stops the install before it
+reaches the system. On failure the report is the state of the target as it
+actually is, not as it was intended to be, and the page offers **Reboot**
+and **Retry**. On success it offers **Reboot** alone.
 
 ## What is deliberately absent
 

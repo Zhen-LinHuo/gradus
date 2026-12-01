@@ -138,12 +138,25 @@ AGPL-3.0 承载不了它们。并且它的来源必须在此具名，使读者�
 | `GET /api/review` | `<review prepared="no">…<summary><row><key>…</key><value>…</value></row>…</summary></review>` |
 | `GET /api/progress` | `<progress stage="idle"><log>…</log></progress>` |
 
-`kind` 只能是 `menu`、`text`、`password`、`check`、`action` 之一。值按字段顺序
+`kind` 只能是 `text`、`secret`、`menu`、`check`、`multi`、`table`、`action`
+与 `note`——即 `pages.md` 定义的那套词汇，也就是全部。值按字段顺序
 传递，因为那正是 `page-fields` 产出它们的顺序、也是 `page-apply` 接收它们的顺序
 —— 与控制台读取的顺序相同。
 
 声明了实体（`<!DOCTYPE`）的请求体会在解析器看到之前被拒绝：Guile 的解析器会解析
 外部实体，而一个请求绝不应该指定本机上的文件。
+
+### 从审查到安装
+
+Review 是**动作页**：它不收集任何字段，因此 `page-apply` 无法推进它——页面必须行动。
+浏览器的 Review 页因此提供一个**确认**控件，调用 `POST /api/install/begin`
+（`contract.md` 的擦除同意）：声明被准备好，审查变为 `prepared="yes"`，此后 Install
+步骤才可达。Install 页提供**开始**，调用 `POST /api/install/run`，并持续读取
+`GET /api/progress`，直到日志显示安装完成。
+
+跳过 Review 会被 `409 that step has to be answered first` 拒绝：页面是在前进方向上
+逐个回答的，确认就是越过 Review 的那一步。**向后跳永远允许**——往下走不需要回答
+任何页面。
 
 ## 可达性
 
@@ -151,6 +164,10 @@ AGPL-3.0 承载不了它们。并且它的来源必须在此具名，使读者�
 控制台 TUI 通过串口服务的无头场景，改由 HTTP 提供。地址与自签名证书的指纹
 打印在被安装机器的控制台上，因为一张无人能核验的证书，等于邀请别人把 root
 口令敲进错误的页面。
+
+监听地址是一个**参数**而非常量：只有本机要访问时用 `127.0.0.1`；live 介质上用
+`0.0.0.0`——介质自己没有浏览器，页面要从网络上另一台机器读取，绑 loopback 就没有
+可连之处。
 
 ## 两种机器
 

@@ -38,12 +38,19 @@ DISK2=${DISK2:-}
 # 1. the medium (make iso embeds the source tarball and prints the store path)
 sh "$GEN" "$FS" "$FW" > "$B/answers.scm"
 mkdir -p "$B/share"
-cp "$B/answers.scm" "$B/share/answers.scm"
-if [ -n "$FIXTURE" ]; then
-  sh "$FIXTURE" "$B/share"
+if [ -n "$WEB" ]; then
+  # WEB=1 runs the interactive path: no answers in the share and none baked
+  # into the medium, so the medium starts the web front end and the install
+  # is driven from a browser through the host forward.
+  make -C "$ROOT" iso >/dev/null
+else
+  cp "$B/answers.scm" "$B/share/answers.scm"
+  if [ -n "$FIXTURE" ]; then
+    sh "$FIXTURE" "$B/share"
+  fi
+  # Bake the cell's answers into the medium: no 9p dependency at install time.
+  GRADUS_ANSWERS="$B/answers.scm" make -C "$ROOT" iso >/dev/null
 fi
-# Bake the cell's answers into the medium: no 9p dependency at install time.
-GRADUS_ANSWERS="$B/answers.scm" make -C "$ROOT" iso >/dev/null
 ISO=$(cat "$ROOT/.build/iso-path")
 test -f "$ISO"
 
@@ -72,6 +79,8 @@ fi
 qemu-system-x86_64 -enable-kvm -m 16384 -display none -daemonize \
   -serial "file:$B/serial-install.log" \
   -monitor "unix:$B/mon-install.sock,server,nowait" \
+  -netdev "user,id=n0,hostfwd=tcp::18443-10.0.2.15:8080" \
+  -device "virtio-net-pci,netdev=n0" \
   -boot order=d \
   -cdrom "$ISO" \
   -drive "file=$B/disk.qcow2,if=virtio,format=qcow2" $DRIVE2 \

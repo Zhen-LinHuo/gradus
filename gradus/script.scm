@@ -147,7 +147,11 @@ would install for real."
                  ;; A person is installing, and the LAN listener is the half
                  ;; another machine drives; if it cannot start, run-web says
                  ;; so and the loopback one keeps serving.
-                 #:lan? #t)
+                 #:lan? #t
+                 ;; The medium sets this to 0.0.0.0: it has no browser of
+                 ;; its own, so a loopback bind would leave nothing to
+                 ;; reach (webui.md, Reach).
+                 #:address (or (getenv "GRADUS_WEB_ADDRESS") "127.0.0.1"))
                 0)
               (lambda (key . args)
                 (log-line "the web front end could not start (~a); using the console"

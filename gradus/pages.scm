@@ -22,7 +22,8 @@
   #:use-module (srfi srfi-1)
   #:use-module (srfi srfi-13)
   #:export (;; hardware probes
-            disk-name disk-size whole-disks mounted-pairs disk-mounts ram-mib
+            disk-name disk-size disk-size-label whole-disks mounted-pairs
+            disk-mounts ram-mib
             ;; option lists
             %keyboards %timezones %locales %ntp-policies %interface-languages
             %bootloaders %kernels %address-modes %root-ssh-policies
@@ -65,6 +66,11 @@ worse than showing it with a warning."
                    (string-prefix? "ram" entry)
                    (string-prefix? "zram" entry)
                    (string-prefix? "sr" entry)
+                   ;; A floppy is removable media like the optical drive above:
+                   ;; it reports a size near zero, sits first in /sys/block,
+                   ;; and would be picked as the target — where disk-busy?
+                   ;; rightly refuses it.
+                   (string-prefix? "fd" entry)
                    (string-prefix? "dm-" entry)
                    (string-prefix? "md" entry))
                (loop found))
@@ -208,9 +214,16 @@ worse than showing it with a warning."
   "Whether STEP collects no fields but an action: the last two pages."
   (memq step '(review install)))
 
+(define (disk-size-label size)
+  "SIZE in GiB as the label wants it: one decimal, never scientific
+notation — a floppy reports 3.8e-6 GiB and the raw float prints exactly
+that."
+  (format #f "~a" (exact->inexact (/ (round (* size 10)) 10))))
+
 (define (disk-labels)
   (map (lambda (entry)
-         (format #f "~a  (~a GiB)" (disk-name entry) (disk-size entry)))
+         (format #f "~a  (~a GiB)" (disk-name entry)
+                 (disk-size-label (disk-size entry))))
        (whole-disks)))
 
 (define (page-fields step wizard)
@@ -430,15 +443,21 @@ one-per-line field."
     (wizard-next (wizard-set wizard 'boot boot))))
 
 (define (page-apply-network wizard values)
+  ;; Address and gateway belong to static networking: answers.scm refuses
+  ;; them next to dhcp, and answer-network reads them only when management
+  ;; is static — so dhcp has to leave the pair out, not merely ignore it.
   (let* ((static? (equal? (%at values 1 "Automatic (DHCP)") "Static"))
          (w (wizard-set (wizard-set wizard 'host-name (%at values 0 "gradus"))
                         'network
-                        (list (cons 'management (if static? 'static 'dhcp))
-                              (cons 'interface (%at values 2 "eno1"))
-                              (cons 'address (%at values 3 "192.168.1.10/24"))
-                              (cons 'gateway (%at values 4 "192.168.1.1"))
-                              (cons 'name-servers
-                                    (%lines (%at values 5 "1.1.1.1")))))))
+                        (append
+                         (list (cons 'management (if static? 'static 'dhcp))
+                               (cons 'interface (%at values 2 "eno1")))
+                         (if static?
+                             (list (cons 'address (%at values 3 "192.168.1.10/24"))
+                                   (cons 'gateway (%at values 4 "192.168.1.1")))
+                             '())
+                         (list (cons 'name-servers
+                                     (%lines (%at values 5 "1.1.1.1"))))))))
     (wizard-next w)))
 
 (define (page-apply-users wizard values)

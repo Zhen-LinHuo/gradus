@@ -233,10 +233,89 @@ function render() {
 
   const form = document.getElementById("form");
   form.replaceChildren(...state.fields.map(renderField));
+  appendActions(form);
 
   document.getElementById("back").disabled = !state.canBack;
   document.getElementById("next").disabled = !state.canNext;
   dirty = false;
+}
+
+/* --- The confirm, the start, and the progress they report ------------- */
+
+function actionButton(label, id, handler) {
+  const button = document.createElement("button");
+  button.id = id;
+  button.type = "button";
+  button.textContent = label;
+  button.addEventListener("click", handler);
+  return button;
+}
+
+function appendActions(form) {
+  if (state.step === "review") {
+    form.append(actionButton("Confirm and prepare", "confirm-install",
+                             confirmInstall));
+  }
+  if (state.step === "install") {
+    form.append(actionButton("Start the installation", "start-install",
+                             startInstall));
+    const box = document.createElement("div");
+    box.id = "progress";
+    if (progress.stage !== "idle") showProgress(box);
+    form.append(box);
+  }
+}
+
+async function confirmInstall() {
+  // The first confirmation the contract asks for: this erases the target.
+  try {
+    await request("/api/install/begin", { method: "POST" });
+    showNotice(null);
+    // Review was an action page; the confirm is what makes Install reachable.
+    await goTo(10);
+  } catch (error) {
+    showNotice(error.detail || error.message, "error");
+  }
+}
+
+async function startInstall() {
+  try {
+    await request("/api/install/run", { method: "POST" });
+    showNotice(null);
+    progress.stage = "installing";
+    await pollProgress();
+  } catch (error) {
+    showNotice(error.detail || error.message, "error");
+  }
+}
+
+const progress = { stage: "idle", log: "" };
+
+async function pollProgress() {
+  try {
+    const doc = await request("/api/progress");
+    progress.stage = doc.documentElement.getAttribute("stage") || "idle";
+    const log = doc.querySelector("log");
+    progress.log = log ? log.textContent : "";
+    const box = document.getElementById("progress");
+    if (box) showProgress(box);
+    if (progress.stage === "installing") setTimeout(pollProgress, 2000);
+  } catch (error) {
+    showNotice(error.detail || error.message, "error");
+  }
+}
+
+function showProgress(box) {
+  box.replaceChildren();
+  const stage = document.createElement("p");
+  stage.textContent = progress.stage;
+  stage.dataset.stage = progress.stage;
+  box.append(stage);
+  if (progress.log) {
+    const pre = document.createElement("pre");
+    pre.textContent = progress.log;
+    box.append(pre);
+  }
 }
 
 /* --- API ------------------------------------------------------------- */

@@ -4,6 +4,7 @@
 ;;; This file is part of Gradus.
 
 (use-modules (srfi srfi-1)
+             (srfi srfi-13)
              (srfi srfi-64)
              (ice-9 format)
              (gradus answers)
@@ -62,6 +63,17 @@
 ;;; The hardware probes read the machine, not a screen.
 
 (test-assert "whole-disks returns a list" (list? (whole-disks)))
+;; A floppy reports a size near zero and sorts early in /sys/block, so it
+;; would be chosen as the target — where disk-busy? rightly refuses it as
+;; removable media.  It belongs with the optical drive: not an install target.
+(test-assert "whole-disks lists no floppy"
+  (not (any (lambda (entry) (string-prefix? "fd" entry)) (whole-disks))))
+;; The label goes to the front end and comes back for an index match, so its
+;; shape is part of the wire: a size must never print as scientific notation.
+(test-equal "a tiny size prints as a decimal, not 3.8e-6"
+  "0.0" (disk-size-label 0.000003814697265625))
+(test-equal "a large size keeps one decimal"
+  "465.8" (disk-size-label 465.76416015625))
 (test-assert "mounted-pairs returns a list" (list? (mounted-pairs)))
 (test-assert "ram-mib is a positive integer"
   (and (integer? (ram-mib)) (positive? (ram-mib))))
@@ -186,6 +198,19 @@
                                               (page-fields 'network w))))
                             'network)
                    'management))
+
+;; answers.scm refuses an address or gateway next to dhcp — "set
+;; (management . static) or drop them" — so the wizard must not write them
+;; in the default mode.  Rendering reads them only when management is
+;; static, so dropping them changes nothing else.
+(let ((network (assq-ref (wizard-answers
+                          (page-apply 'network w
+                                      (map field-value
+                                           (page-fields 'network w))))
+                         'network)))
+  (test-assert "dhcp carries no address and no gateway"
+    (and (not (assq-ref network 'address))
+         (not (assq-ref network 'gateway)))))
 
 ;;; Storage: the label a front end shows is matched back to a device, so a
 ;;; re-ordered list cannot silently pick another disk.
