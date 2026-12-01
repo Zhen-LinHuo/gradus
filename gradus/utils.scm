@@ -40,7 +40,14 @@ tools (blkid, findfs) cannot be called by name."
 (define (log-open file)
   "Append the transcript to FILE as well as standard error.  Append, not
 overwrite: a second run must not erase the first run's record, and the web
-page polls this same file while the install is in progress."
+page polls this same file while the install is in progress.
+
+A transcript that cannot be written is a real failure, not a cosmetic one:
+the web page reads this file to show progress, and an install whose log goes
+nowhere is an install nobody can debug.  So a failure here falls back to a
+path that is always writable, and says so on standard error rather than
+silently degrading to stderr-only — which, under the web front end, reaches
+nobody."
   (set! %log-port
         (catch #t
           (lambda ()
@@ -53,7 +60,20 @@ page polls this same file while the install is in progress."
             (if (file-exists? file)
                 (open-file file "a")
                 (open-output-file file)))
-          (lambda _ #f))))
+          (lambda (key . args)
+            ;; /tmp is a tmpfs on the live medium and a normal directory
+            ;; elsewhere; either way it is writable when /var/log is not.
+            (let ((fallback "/tmp/gradus-install.log"))
+              (format (current-error-port)
+                      "log-open: cannot write ~a (~a); falling back to ~a~%"
+                      file (apply format #f key args) fallback)
+              (force-output (current-error-port))
+              (catch #t
+                (lambda ()
+                  (if (file-exists? fallback)
+                      (open-file fallback "a")
+                      (open-output-file fallback)))
+                (lambda _ #f)))))))
 
 (define (log-close)
   "Close the transcript, if one is open.  Called when a run ends, so the last

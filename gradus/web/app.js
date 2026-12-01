@@ -234,7 +234,13 @@ function renderField(field, index) {
   if (field.kind === "section") {
     // A heading on a run of controls.  It carries no setting, so it is not a
     // field with a label and an input; it is a heading and nothing else.
-    wrap.className = "section";
+    //
+    // The `field` class stays: collectValues walks `#form .field` so that the
+    // value list has one entry per field the server emitted, and a section
+    // whose class overwrote it would drop its own empty slot — the submit
+    // would then be short by exactly one value per section and the server
+    // would refuse it ("the field list and the value list disagree").
+    wrap.classList.add("section");
     wrap.replaceChildren();
     const heading = document.createElement("h3");
     heading.textContent = field.label;
