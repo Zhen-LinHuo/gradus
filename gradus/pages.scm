@@ -17,6 +17,7 @@
 (define-module (gradus pages)
   #:use-module (gradus wizard)
   #:use-module (gradus fs)
+  #:use-module (gradus summary)
   #:use-module (ice-9 format)
   #:use-module (ice-9 rdelim)
   #:use-module (ice-9 popen)
@@ -370,7 +371,7 @@ collects everything in its summary columns."
     ((boot) "Boot")
     ((network) "Network")
     ((users) "Users")
-    ((review) "Review")
+    ((review) "Installation Settings")
     ((install) "Install")
     (else (symbol->string step))))
 
@@ -382,7 +383,7 @@ collects everything in its summary columns."
     ((source)
      "Where packages come from, and what may be fetched through a proxy.")
     ((review)
-     "The declaration that will be installed, and what the answers changed.")
+     "Every setting, in one place. Open a block to change it, or install.")
     (else "")))
 
 (define (page-actions? step)
@@ -594,6 +595,15 @@ differently, never collect differently."
                              (list "Key" 'text))
                        '(add remove)
                        '())))
+    ((review)
+     ;; The settings screen: one summary block per page, then two actions
+     ;; that belong to no page (docs/pages.md, "The settings screen").
+     (append
+      (map (lambda (block)
+             (make-summary (car block) (cadr block) (caddr block)))
+           (summary-blocks (wizard-answers wizard) (wizard-language wizard)))
+      (list (make-field "View declaration" 'action #f '())
+            (make-field "Install" 'action #f '()))))
     (else '())))
 
 ;;; Answer-writing.  VALUES is a list of values in `page-fields' order — the

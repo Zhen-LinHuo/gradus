@@ -15,7 +15,11 @@ web front end does, and return the final wizard."
         w
         (let* ((step (wizard-step w))
                (fields (page-fields step w)))
-          (if (null? fields)
+          ;; A page whose fields are all summaries and actions collects
+          ;; nothing: the settings screen is one, and so is install.
+          (if (or (null? fields)
+                  (every (lambda (f) (memq (field-kind f) '(summary action section)))
+                         fields))
               (loop (wizard-next w) (+ n 1))
               (let ((values (map (lambda (f)
                                    (let ((v (field-value f)))

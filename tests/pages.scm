@@ -37,12 +37,25 @@
      (format #f "every step has a title: ~a" step)))
  %wizard-steps)
 
-(test-equal "the two action pages collect no fields"
-  '(review install)
+;; The install page collects no fields.  The settings screen does carry
+;; controls — its summaries and its two actions — but it collects no setting:
+;; `page-actions?` still says its values are not a form.
+(test-equal "the install page collects no fields"
+  '(install)
   (filter (lambda (step)
             (and (page-actions? step)
                  (null? (page-fields step w))))
           %wizard-steps))
+
+(test-assert "the settings screen is an action page too"
+  (page-actions? 'review))
+
+;; Its controls are summaries and actions, never a field that collects a value.
+(let ((kinds (map field-kind (page-fields 'review w))))
+  (test-assert "the settings screen carries only summaries and actions"
+    (every (lambda (kind) (memq kind '(summary action))) kinds))
+  (test-assert "and at least one summary, so it is a proposal"
+    (memq 'summary kinds)))
 
 (test-assert "locale collects five fields"
   (= 5 (length (page-fields 'locale w))))

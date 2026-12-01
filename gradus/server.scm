@@ -295,14 +295,35 @@ in order.  A summary table simply has no <actions>."
                    `(row ,@(map (lambda (cell) `(cell ,(text-of cell))) row)))
                  (or (field-value field) '()))))
 
+(define (summary->sexp field)
+  "A summary block on the settings screen (docs/webui.md, \"The settings
+screen on the wire\").  It carries no value: its rows are a rendering of
+answers other pages own, and its `page` is what a front end jumps to."
+  `(field (@ (label ,(field-label field))
+             (kind "summary")
+             (page ,(summary-page field))
+             (read_only ,(if (summary-read-only? field) "yes" "no")))
+          ,@(map (lambda (row)
+                   `(row (@ (key ,(text-of (car row))))
+                         (value ,(text-of (cdr row)))))
+                 (summary-rows field))))
+
 (define (field->sexp field)
-  (if (eq? (field-kind field) 'table)
-      (table->sexp field)
-      `(field (@ (label ,(field-label field))
-                 (kind ,(symbol->string (field-kind field)))
-                 (value ,(text-of (field-value field))))
-              ,@(map (lambda (option) `(option ,(text-of option)))
-                     (field-options field)))))
+  (case (field-kind field)
+    ((table) (table->sexp field))
+    ((summary) (summary->sexp field))
+    ((section)
+     ;; A section carries no setting: its value is its heading, and it must
+     ;; render as empty rather than as text-of's "no".
+     `(field (@ (label ,(field-label field))
+                (kind "section")
+                (value ""))))
+    (else
+     `(field (@ (label ,(field-label field))
+                (kind ,(symbol->string (field-kind field)))
+                (value ,(text-of (field-value field))))
+             ,@(map (lambda (option) `(option ,(text-of option)))
+                    (field-options field))))))
 
 (define (page->sexp state)
   (let* ((wizard (server-state-wizard state))

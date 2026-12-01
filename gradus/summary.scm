@@ -1,0 +1,159 @@
+;;; Page summaries — the block each page contributes to the settings screen.
+;;;
+;;; docs/pages.md, "The summary block": the text an operator reads for a
+;;; setting is produced by the page that owns it, through one function used by
+;;; every front end.  So this lives in the model, not in app.js and not in
+;;; tui.scm, and the two front ends cannot disagree about what a setting says.
+;;;
+;;; Each function takes the answers collected so far and returns a list of
+;;; (key . rendered-value) pairs, in the order the page wants them read.
+
+(define-module (gradus summary)
+  #:use-module (ice-9 format)
+  #:use-module (srfi srfi-1)
+  #:use-module (gradus wizard)
+  #:use-module (gradus answers)
+  #:export (summary-language
+            summary-locale
+            summary-source
+            summary-desktop
+            summary-storage
+            summary-boot
+            summary-software
+            summary-network
+            summary-users
+            summary-blocks))
+
+(define (shown value fallback)
+  "VALUE as text for a summary, or FALLBACK when it is absent or empty."
+  (cond ((not value) fallback)
+        ((string? value) (if (string-null? value) fallback value))
+        ((symbol? value) (symbol->string value))
+        ((list? value) (if (null? value) fallback
+                           (string-join (map (lambda (v) (shown v "")) value) " ")))
+        (else (format #f "~a" value))))
+
+(define (answers? answers key)
+  (and (list? answers) (assq-ref answers key)))
+
+(define (summary-language answers language-index)
+  (list (cons "Language" (if (= language-index 0) "中文" "English"))))
+
+(define (summary-locale answers)
+  (let ((ntp (answers? answers 'ntp)))
+    (list (cons "Keyboard" (shown (answers? answers 'keyboard) "not set"))
+          (cons "Timezone" (shown (answers? answers 'timezone) "not set"))
+          (cons "Locale" (shown (answers? answers 'locale) "not set"))
+          (cons "Time sync"
+                (if ntp
+                    (let ((policy (assq-ref ntp 'policy))
+                          (servers (assq-ref ntp 'servers)))
+                      (format #f "~a~@[ · ~a~]"
+                              (shown policy "daemon")
+                              (and (pair? servers) (string-join servers ", "))))
+                    "not set")))))
+
+(define (summary-source answers)
+  (let* ((source (answers? answers 'source))
+         (services (and source (assq-ref source 'substitute-services)))
+         (certs (and source (assq-ref source 'tls-certificates)))
+         (proxy (answers? answers 'proxy)))
+    (list (cons "Substitutes"
+                (if (pair? services)
+                    (format #f "~a server~:p" (length services))
+                    "official"))
+          (cons "Certificates"
+                (if (pair? certs)
+                    (format #f "~a trusted" (length certs))
+                    "system only"))
+          (cons "Proxy"
+                (cond ((not proxy) "none")
+                      ((string? proxy) proxy)
+                      ((assq-ref proxy 'http) => (lambda (h) h))
+                      (else "none"))))))
+
+(define (summary-desktop answers)
+  (let ((envs (and (answers? answers 'desktop)
+                   (assq-ref (answers? answers 'desktop) 'environments))))
+    (list (cons "Environments"
+                (if (pair? envs)
+                    (string-join (map (lambda (v) (shown v "")) envs) ", ")
+                    "none (headless)")))))
+
+(define (summary-storage answers)
+  (let* ((storage (answers? answers 'storage))
+         (disk (and storage (assq-ref storage 'disk)))
+         (fs (and storage (assq-ref storage 'filesystem)))
+         (tab (and storage (assq-ref storage 'table-type)))
+         (size (and storage (assq-ref storage 'root-size)))
+         (swap (and storage (assq-ref storage 'swap-size)))
+         (erase (and storage (assq-ref storage 'erase))))
+    (list (cons "Disk" (shown disk "not set"))
+          (cons "Root"
+                (format #f "~a~@[ · ~a~]"
+                        (shown fs "ext4")
+                        (if (and size (number? size) (positive? size))
+                            (format #f "~a MiB" size)
+                            "rest of disk")))
+          (cons "Table" (shown tab "gpt"))
+          (cons "Swap" (if (and swap (number? swap) (positive? swap))
+                           (format #f "~a MiB" swap)
+                           "none"))
+          (cons "Erase target" (if erase "yes" "no")))))
+
+(define (summary-boot answers)
+  (let ((boot (answers? answers 'boot)))
+    (list (cons "Bootloader" (shown (and boot (assq-ref boot 'bootloader))
+                                    "not set"))
+          (cons "Kernel" (shown (and boot (assq-ref boot 'kernel)) "linux-libre"))
+          (cons "Menu timeout"
+                (format #f "~a s" (or (and boot (assq-ref boot 'timeout)) 5)))
+          (cons "Keep generations"
+                (format #f "~a" (or (and boot (assq-ref boot 'keep-generations)) 5))))))
+
+(define (summary-software answers)
+  (let* ((software (answers? answers 'software))
+         (groups (and software (assq-ref software 'package-groups)))
+         (extra (and software (assq-ref software 'extra-packages))))
+    (list (cons "Profile" (shown (answers? answers 'profile) "headless"))
+          (cons "Package groups"
+                (if (pair? groups) (string-join (map (lambda (v) (shown v "")) groups) ", ") "none"))
+          (cons "Extra packages"
+                (if (pair? extra) (format #f "~a" (length extra)) "none")))))
+
+(define (summary-network answers)
+  (let* ((network (answers? answers 'network))
+         (management (and network (assq-ref network 'management)))
+         (interface (and network (assq-ref network 'interface)))
+         (address (and network (assq-ref network 'address)))
+         (security (and network (assq-ref network 'security))))
+    (list (cons "Host name" (shown (answers? answers 'host-name) "not set"))
+          (cons "Interface" (shown interface "not set"))
+          (cons "Addressing"
+                (if (eq? management 'static)
+                    (shown address "static")
+                    "DHCP"))
+          (cons "Security" (if security (shown security "none") "none")))))
+
+(define (summary-users answers)
+  (let* ((users (answers? answers 'users))
+         (first (and (pair? users) (car users)))
+         (root-ssh (answers? answers 'root-ssh))
+         (keys (answers? answers 'root-ssh-keys)))
+    (list (cons "Administrator" (shown (and first (assq-ref first 'name)) "not set"))
+          (cons "Root over SSH" (shown root-ssh "disabled"))
+          (cons "Authorised keys"
+                (if (pair? keys) (format #f "~a" (length keys)) "none")))))
+
+(define (summary-blocks answers language-index)
+  "Every block the settings screen shows, in the order it shows them.
+Each is (heading page rows), where PAGE is the step a front end jumps to and
+the empty string means the block is not openable."
+  (list (list "Localisation" "locale" (summary-locale answers))
+        (list "Source" "source" (summary-source answers))
+        (list "Desktop" "desktop" (summary-desktop answers))
+        (list "Storage" "storage" (summary-storage answers))
+        (list "Boot" "boot" (summary-boot answers))
+        (list "Software" "software" (summary-software answers))
+        (list "Network" "network" (summary-network answers))
+        (list "Users" "users" (summary-users answers))))
