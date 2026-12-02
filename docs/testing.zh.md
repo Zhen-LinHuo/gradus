@@ -245,6 +245,7 @@ btrfs，`options "compress=zstd,noatime"`，含一个子卷）、根文件系统
 | 轴 | 取值 |
 |:--|:--|
 | 固件 | BIOS、UEFI |
+| 分区表 | GPT（两种固件）／msdos（仅 BIOS —— UEFI 会被拒绝） |
 | 引导器 | 已安装、`none` |
 | 存储 | 单盘、LVM、LUKS、独立 `/home`、第二块盘挂载在 `/gnu` 并带选项、收养的卷在 `/data` |
 | 控制台 | 图形、串口（`console=ttyS0`） |

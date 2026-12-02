@@ -316,6 +316,7 @@ Every release candidate is installed at least once per row.
 | Axis | Values |
 |:--|:--|
 | Firmware | BIOS, UEFI |
+| Partition table | GPT (both firmwares), msdos (BIOS only — UEFI is refused) |
 | Bootloader | installed, `none` |
 | Storage | single disk, LVM, LUKS, separate `/home`, second disk mounted at `/gnu` with options, adopted volume at `/data` |
 | Console | graphical, serial (`console=ttyS0`) |
