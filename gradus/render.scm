@@ -342,12 +342,18 @@ declaring one would mount a partition that does not exist."
 (define (lvm-mapped-devices storage)
   "The volume group that holds the root volume.  Its only physical volume is
 the second partition of the target disk; data volumes are assembled separately
-and never merged into this one."
-  (let ((disk (assq-ref storage 'disk))
-        (vg (or (assq-ref storage 'volume-group) "vg0")))
+and never merged into this one.
+
+Guix's shape for LVM is its own: the source of a `lvm-device-mapping' is the
+volume group's *name*, and the target is `VG-LV'.  Written the way a disk
+mapping is written — a device as source, the volume group as target — the
+initrd runs `vgchange` against the wrong argument, the group is never
+activated, and the machine stops in the initrd complaining that the root
+partition's UUID does not exist."
+  (let ((vg (or (assq-ref storage 'volume-group) "vg0")))
     (list (mapped-device
-            (source (list (partition-name disk 2)))
-            (targets (list vg))
+            (source vg)
+            (targets (list (string-append vg "-root")))
             (type lvm-device-mapping)))))
 
 (define (render-assemble answers)

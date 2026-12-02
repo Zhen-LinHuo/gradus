@@ -126,14 +126,20 @@
     (define lvm-text (call-with-input-file lvm-file get-string-all))
     (define lvm-os (load lvm-file))
 
-    (test-assert "the LVM physical volume is written as a list, not a call"
-      (string-contains lvm-text "(source (list \"/dev/vda2\"))"))
+    (test-assert "the LVM volume group is the mapping's source"
+      (string-contains lvm-text "(source \"vg0\")"))
+
+    ;; The initrd opens only the mappings the boot file systems depend on, so
+    ;; an LVM root without that dependency leaves the group inactive and the
+    ;; machine stops in the initrd.
+    (test-assert "the initrd is given the volume group to activate"
+      (= 1 (length (operating-system-boot-mapped-devices lvm-os))))
 
     (test-assert "the reloaded declaration keeps the LVM mapped device"
       (let ((mapped (operating-system-mapped-devices lvm-os)))
         (and (= 1 (length mapped))
-             (equal? '("/dev/vda2") (mapped-device-source (car mapped)))
-             (equal? '("vg0") (mapped-device-targets (car mapped)))))))
+             (equal? "vg0" (mapped-device-source (car mapped)))
+             (equal? '("vg0-root") (mapped-device-targets (car mapped)))))))
 
   (test-assert "the serializer refuses an encrypted declaration without a UUID"
     (not (false-if-exception

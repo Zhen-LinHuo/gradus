@@ -209,7 +209,10 @@
 
   (test-end "software groups")
 
-  (test-assert "an lvm target declares a volume group"
+  ;; Guix's shape for LVM is its own: the volume group's name is the source and
+  ;; `VG-LV' is the target.  A device as source leaves the group unactivated in
+  ;; the initrd, and the machine stops there.
+  (test-assert "an lvm target names its volume group as the mapping's source"
     (let* ((os (render-answers
                 (with-key 'storage '((mode . lvm) (disk . "/dev/vda")
                                      (volume-group . "vg0")
@@ -217,9 +220,20 @@
                                                (size . "100%FREE")))))))
            (devices (operating-system-mapped-devices os)))
       (and (= 1 (length devices))
-           (equal? '("vg0") (mapped-device-targets (car devices))))))
+           (equal? "vg0" (mapped-device-source (car devices)))
+           (equal? '("vg0-root") (mapped-device-targets (car devices))))))
 
-  (test-equal "an lvm target keeps the root inside the volume group"
+  (test-assert "the lvm root depends on the mapping it lives on"
+    (let ((root (car (operating-system-file-systems
+                      (render-answers
+                       (with-key 'storage '((mode . lvm) (disk . "/dev/vda")
+                                            (volume-group . "vg0")
+                                            (volumes ((name . "root")
+                                                      (size . "100%FREE"))))))))))
+      (and (equal? "/" (file-system-mount-point root))
+           (= 1 (length (file-system-dependencies root))))))
+
+  (test-equal "an EFI lvm target keeps an ESP beside the root"
     '("/" "/boot/efi")
     (map file-system-mount-point
          (operating-system-file-systems
@@ -228,6 +242,18 @@
                                 (volume-group . "vg0")
                                 (volumes ((name . "root")
                                           (size . "100%FREE")))))))))
+
+  (test-equal "a BIOS lvm target declares no ESP"
+    '("/")
+    (let* ((with-storage
+            (with-key 'storage '((mode . lvm) (disk . "/dev/vda")
+                                 (volume-group . "vg0")
+                                 (volumes ((name . "root")
+                                           (size . "100%FREE"))))))
+           (bios (acons 'boot '((bootloader . grub-bios))
+                        (assq-remove! (copy-tree with-storage) 'boot))))
+      (map file-system-mount-point
+           (operating-system-file-systems (render-answers bios)))))
 
   (test-assert "storage modes other than simple and lvm are refused"
     (catch #t
