@@ -17,6 +17,7 @@
   #:export (simple-layout
             parted-arguments
             disk-busy?
+            disk-busy-reason
             partition-name
             mount-label
             mount-layout
@@ -64,25 +65,43 @@ under one label and mounted under another."
 declaration order."
   (append-map identity (mount-partition-groups storage)))
 
+(define (disk-busy-reason disk)
+  "Why DISK must not be written to, or #f when it may be.
+
+The answer is a phrase, not a boolean: an operator told only `the target disk
+is in use' cannot tell whether to unmount something, to pick another disk, or
+to stop installing onto the medium they booted from, and those are three
+different responses.  The evidence is what the kernel reports — the mount
+table, the kernel command line, and whether the device is removable — because
+a live medium names itself in none of these consistently."
+  (let* ((name (car (last-pair (string-split disk #\/))))
+         (mounts (if (file-exists? "/proc/mounts")
+                     (call-with-input-file "/proc/mounts"
+                       (lambda (port) (read-string port)))
+                     ""))
+         (cmdline (if (file-exists? "/proc/cmdline")
+                      (call-with-input-file "/proc/cmdline" read-string)
+                      ""))
+         (removable (format #f "/sys/block/~a/removable" name)))
+    (cond
+     ((string-contains mounts disk)
+      (format #f "~a is mounted" disk))
+     ((string-contains mounts (string-append "/dev/" name))
+      (format #f "a partition of ~a is mounted" disk))
+     ((string-contains cmdline (string-append "root=/dev/" name))
+      (format #f "~a holds the live medium's root" disk))
+     ((and (file-exists? removable)
+           (equal? (string-trim-both
+                    (call-with-input-file removable read-line))
+                   "1"))
+      (format #f "~a is a removable device" disk))
+     (else #f))))
+
 (define (disk-busy? disk)
   "Whether DISK, or any of its partitions, is mounted or holds the live medium.
 Installing onto the medium the installer is running from destroys the session
 and is always a mistake, so this is checked before anything is written."
-  (let* ((name (car (last-pair (string-split disk #\/))))
-         (mounts (call-with-input-file "/proc/mounts" (lambda (port) (read-string port))))
-         (cmdline (if (file-exists? "/proc/cmdline")
-                      (call-with-input-file "/proc/cmdline" read-string)
-                      "")))
-    (or (string-contains mounts disk)
-        (string-contains mounts (string-append "/dev/" name))
-        (string-contains cmdline (string-append "root=/dev/" name))
-        ;; A live medium booted from a device appears in /proc/cmdline as a
-        ;; label or UUID; the disk being removable is a second hint.
-        (let ((removable (format #f "/sys/block/~a/removable" name)))
-          (and (file-exists? removable)
-               (equal? (string-trim-both
-                        (call-with-input-file removable read-line))
-                       "1"))))))
+  (and (disk-busy-reason disk) #t))
 
 (define (storage-option answers key default)
   "An option from the storage section of ANSWERS, or DEFAULT."
@@ -152,8 +171,10 @@ for, is LUKS1 because GRUB has to read the root file system at boot."
          (swap-part (and (> swap 0)
                          (partition-name disk (index-of "swap"))))
          (first-part (partition-name disk 1)))
-    (when (disk-busy? disk)
-      (error "the target disk is in use and will not be written to" disk))
+    (let ((reason (disk-busy-reason disk)))
+      (when reason
+        (error (string-append "the target disk will not be written to: " reason)
+               disk)))
     (unless (zero? (apply run-command/stream "parted"
                           (parted-arguments disk layout)))
       (error "partitioning failed" disk))
@@ -257,8 +278,10 @@ are adopted by the declaration, never created."
          (vg (volume-group storage))
          (esp (partition-name disk 1))
          (root (string-append "/dev/mapper/" vg "-root")))
-    (when (disk-busy? disk)
-      (error "the target disk is in use and will not be written to" disk))
+    (let ((reason (disk-busy-reason disk)))
+      (when reason
+        (error (string-append "the target disk will not be written to: " reason)
+               disk)))
     (for-each (lambda (command)
                 (unless (zero? (apply run-command/stream command))
                   (error "storage command failed" command)))
@@ -341,7 +364,9 @@ unless its erase flag says otherwise, and one consent never covers two."
                         (if value (symbol->string value) "gpt")))
                (partitions (assq-ref entry 'partitions)))
           (when (disk-busy? device)
-            (error "the disk is in use and will not be written to" device))
+            (error (string-append "the disk will not be written to: "
+                                  (or (disk-busy-reason device) "in use"))
+                   device))
           (when (and (not erase) (disk-signature? device))
             (error (string-append "the disk already carries a file system; "
                                   "set erase to #t for this disk, or adopt it "
