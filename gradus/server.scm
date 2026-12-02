@@ -26,6 +26,7 @@
   #:use-module (gradus pages)
   #:use-module (gradus render)
   #:use-module (gradus review)
+  #:use-module (gradus utils)
   #:use-module (gradus wizard)
   #:use-module (ice-9 format)
   #:use-module (ice-9 match)
@@ -583,16 +584,24 @@ field, so both shapes are unwrapped here — no front end should have to."
 (define (api-install-begin state)
   ;; The first of the two confirmations the contract requires: this erases
   ;; the target.  Preparing is the mount and the render, not the install.
-  (catch #t
-    (lambda ()
-      (let* ((answers (wizard-answers (server-state-wizard state)))
-             (prepared (review-prepare (with-defaults answers)
-                                       "" "/mnt/target")))
-        (server-state-review-set! state prepared)
-        (xml-body (api-review-state state))))
-    (lambda (key . args)
-      (error-body 500 "could not prepare the target"
-                  (cons 'detail (condition-text key args))))))
+  ;;
+  ;; Preparing twice is not a failure.  The second call would find the target
+  ;; mounted by the first and refuse to touch the disk it mounted itself, so a
+  ;; browser that posted the confirmation twice would be told its own target is
+  ;; in use.  A prepared review for the same answers is already the answer.
+  (let* ((answers (with-defaults (wizard-answers (server-state-wizard state))))
+         (current (server-state-review state)))
+    (if (and (review-prepared? current)
+             (equal? (review-answers current) answers))
+        (xml-body (api-review-state state))
+        (catch #t
+          (lambda ()
+            (let ((prepared (review-prepare answers "" "/mnt/target")))
+              (server-state-review-set! state prepared)
+              (xml-body (api-review-state state))))
+          (lambda (key . args)
+            (error-body 500 "could not prepare the target"
+                        (cons 'detail (condition-text key args))))))))
 
 (define (api-install-run state)
   (let ((review (server-state-review state)))
@@ -648,13 +657,18 @@ once, not in full."
                       ((eq? (car install) 'running) "installing")
                       ((eq? (car install) 'done) "done")
                       (else "failed")))
-         (log (file-tail install-log 4096)))
+         ;; Read where the transcript is actually being written: on the live
+         ;; medium /var/log is read-only, and log-open falls back to /tmp.
+         ;; A reader watching the requested path would report an empty log
+         ;; for an install that is in fact being logged.
+         (log-path (or (log-file) install-log))
+         (log (file-tail log-path 4096)))
     (xml-body
      `(progress (@ (stage ,stage)
                    ;; The log's own location, so it can be read in full
                    ;; elsewhere — docs/pages.md, "Progress and the end of
                    ;; the run".
-                   (log-file ,install-log))
+                   (log-file ,log-path))
                 ,@(if (eq? stage "failed")
                       ;; The failing step and why, when the run said so.
                       `((error ,(let ((detail (and (pair? (cdr install))
@@ -723,20 +737,47 @@ loopback and the LAN cannot drift apart on what the wire carries."
                   (lan? #f) (lan-address "0.0.0.0") (lan-port 8443)
                   (web-root "gradus/web"))
   "Serve WEB-ROOT and the API on the loopback ADDRESS:PORT, and when LAN? is
-set, a second listener for the rest of the network over TLS.  Returns only
-if the server stops.  The printed code is the one /api/pair accepts: it
-comes from the state, because a code that differs from the one the API
-checks proves nothing."
+set, a second listener for the rest of the network over TLS.  Returns when
+the server stops.  The printed code is the one /api/pair accepts: it comes
+from the state, because a code that differs from the one the API checks
+proves nothing.
+
+Guile's run-server returns when its loop ends — a client that disconnects in
+a certain way, a listener that is torn down.  Returning from run-web then
+exits the process and takes the front end with it, stranding the browser.  So
+the loop is restarted rather than allowed to end: an installer that answers
+nobody is worse than one that rebinds."
   (let ((state (make-server-state)))
     (format #t "Web UI:  http://~a:~a/~%" address port)
     (format #t "pairing code: ~a~%" (server-state-code state))
     (force-output)
     (when lan?
       (start-lan! state web-root lan-address lan-port))
-    (run-server (lambda (request body)
-                  (respond handle-request state web-root request body))
-                'http
-                (list #:host address #:port port))))
+    (let loop ()
+      (catch #t
+        (lambda ()
+          (run-server (lambda (request body)
+                        (respond handle-request state web-root request body))
+                      'http
+                      (list #:host address #:port port))
+          (loop))
+        (lambda (key . args)
+          ;; The handler must not throw: standard error may already be
+          ;; closed when the serving loop dies, and a `format` that fails
+          ;; here would escape this catch and take the whole front end down
+          ;; with it — which is what stranded the browser on a page that no
+          ;; longer answered.
+          (catch #t
+            (lambda ()
+              (format (current-error-port)
+                      "the serving loop stopped (~a); the listener had already bound~%"
+                      (apply format #f key args))
+              (force-output (current-error-port)))
+            (lambda _ #f))
+          ;; Restart rather than return: a front end that answers nobody is
+          ;; worse than one that rebinds, and the browser driving the install
+          ;; is already connected to this listener.
+          (loop))))))
 
 (define (start-lan! state web-root address port)
   "The LAN listener on its own thread, so a failure here leaves the loopback

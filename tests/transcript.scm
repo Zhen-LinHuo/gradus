@@ -27,6 +27,21 @@
       (test-assert "the arguments are formatted, not left as ~a"
         (not (string-contains text "~a"))))
 
+    ;; The reader asks where the transcript is rather than assuming: when the
+    ;; requested path cannot be written, the transcript falls back to /tmp.
+    (test-equal "log-file names the file actually in use" temp (log-file))
+
+    ;; A command's own words belong in the transcript.  The page polls this
+    ;; file, and an install that prints nothing for twenty minutes reads as a
+    ;; hang, however hard the installer is working.
+    (test-equal "a streaming command's status is its own" 0
+      (run-command/stream "/bin/sh" "-c" "echo one; echo two >&2"))
+    (let ((text (call-with-input-file temp read-string)))
+      (test-assert "its standard output reaches the transcript"
+        (string-contains text "one"))
+      (test-assert "and so does its standard error"
+        (string-contains text "two")))
+
     ;; A second run appends: the first run's record must survive.  The first
     ;; port has to be closed first — a second open of a live port is a
     ;; different handle, and the text read here is what the page polls.
