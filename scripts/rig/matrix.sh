@@ -1,0 +1,82 @@
+#!/bin/sh
+# Run the release coverage matrix, one cell at a time.
+#
+#   scripts/rig/matrix.sh [CELL...]
+#
+# Each cell is one install plus one boot, asserted from the serial transcript
+# the rig keeps beside its VM artifacts.  Cells run one at a time because the
+# rig owns the host's qemu and the port forward; a summary is appended to
+# .build/matrix/summary.txt, and a cell that already has a PASS there is
+# skipped, so an interrupted run resumes where it stopped (FORCE=1 reruns).
+#
+# Firmware and storage are the axes that break installers (docs/testing.md,
+# "Coverage matrix"); they are the cells listed here.
+set -eu
+ROOT=$(CDPATH= cd -- "$(dirname -- "$0")/../.." && pwd)
+OUT="$ROOT/.build/matrix"
+SUMMARY="$OUT/summary.txt"
+mkdir -p "$OUT"
+FORCE=${FORCE:-0}
+
+# The UEFI cells need the firmware images; the package's file names differ from
+# what vm-install.sh assumes, so both are passed explicitly.
+ovmf() {
+  p=$(guix build ovmf-x86-64 2>/dev/null | tail -1)
+  [ -n "$p" ] || { echo "no ovmf-x86-64" >&2; exit 1; }
+  printf '%s %s' "$p/share/firmware/ovmf_code_x64.bin" \
+                 "$p/share/firmware/ovmf_vars_x64.bin"
+}
+
+CELLS='
+ext4-bios|SMP=8|ext4|bios
+ext4-uefi|SMP=8|ext4|uefi
+btrfs-bios|SMP=8|btrfs|bios
+btrfs-uefi|SMP=8|btrfs|uefi
+xfs-bios|SMP=8|xfs|bios
+xfs-uefi|SMP=8|xfs|uefi
+lvm-bios|SMP=8 MODE=lvm|ext4|bios
+luks-bios|SMP=8 MODE=luks PASSPHRASE=graduspass|ext4|bios
+none-bios|SMP=8 MODE=none|ext4|bios
+ext4-bios-msdos|SMP=8 TABLE=msdos|ext4|bios
+# UEFI with an msdos table is deliberately unsupported: the firmware finds its
+# loader through a GPT entry, so answers.scm refuses the combination and the
+# unit test covers it.  BIOS is the side that may use either table.
+v2-bios|SMP=8 GEN='"$ROOT"'/scripts/rig/gen-answers-v2.sh FIXTURE='"$ROOT"'/scripts/rig/gen-v2-fixture.sh DISK2=6G|ext4|bios
+'
+
+passed() {
+  [ -f "$SUMMARY" ] && grep -q "^$1 PASS" "$SUMMARY"
+}
+
+printf '%s\n' "$CELLS" | while IFS='|' read -r name envv fs fw; do
+  [ -z "$name" ] && continue
+  if [ "$FORCE" != 1 ] && passed "$name"; then
+    echo "$name already PASS; skipping (FORCE=1 to rerun)"
+    continue
+  fi
+  if [ $# -gt 0 ]; then
+    case " $* " in *" $name "*) : ;; *) continue ;; esac
+  fi
+
+  log="$OUT/$name.log"
+  echo "=== $name  $(date -Is) ==="
+  started=$(date +%s)
+  set +e
+  if [ "$fw" = uefi ]; then
+    images=$(ovmf)
+    OVMF=${images% *} OVMF_VARS=${images#* } \
+      env $envv sh "$ROOT/scripts/rig/vm-install.sh" "$fs" "$fw" > "$log" 2>&1
+  else
+    env $envv sh "$ROOT/scripts/rig/vm-install.sh" "$fs" "$fw" > "$log" 2>&1
+  fi
+  status=$?
+  set -e
+  took=$(( $(date +%s) - started ))
+  if [ $status -eq 0 ]; then
+    printf '%-12s PASS  %4dm%02ds  %s\n' "$name" $((took/60)) $((took%60)) "$(date -Is)" >> "$SUMMARY"
+    echo "$name PASS (${took}s)"
+  else
+    printf '%-12s FAIL  %4dm%02ds  %s  see %s.log\n' "$name" $((took/60)) $((took%60)) "$(date -Is)" "$name" >> "$SUMMARY"
+    echo "$name FAIL (${took}s)"
+  fi
+done

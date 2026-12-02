@@ -15,8 +15,31 @@ set -eu
 FS=${1:?usage: vm-install.sh FS FW}
 FW=${2:?usage: vm-install.sh FS FW}
 
+MODE=${MODE:-simple}
+TABLE=${TABLE:-gpt}
+SMP=${SMP:-8}
+
 ROOT=$(CDPATH= cd -- "$(dirname -- "$0")/../.." && pwd)
-B="$ROOT/.build/vm-$FS-$FW"
+
+# GEN / FIXTURE / DISK2 let one cell carry a different answer set: the v2
+# fixture answers point at files in the share, and its answers name a second
+# disk, so the rig has to provide both.  The defaults are the v1 cell.  These
+# are read before the cell directory is named, because the answer set is part
+# of what makes a cell distinct.
+GEN=${GEN:-$ROOT/scripts/rig/gen-answers.sh}
+FIXTURE=${FIXTURE:-}
+DISK2=${DISK2:-}
+
+# The cell's directory carries what makes it a different cell: the storage
+# shape, the partition table, and the answer set.  Two cells that differ in
+# any of those must not overwrite each other's transcript and disk.
+if [ "$MODE" = simple ]; then CELL="$FS-$FW"; else CELL="$FS-$FW-$MODE"; fi
+[ "$TABLE" = gpt ] || CELL="$CELL-$TABLE"
+case "$GEN" in
+  */gen-answers.sh) : ;;
+  *) CELL="$CELL-$(basename "$GEN" .sh)" ;;
+esac
+B="$ROOT/.build/vm-$CELL"
 mkdir -p "$B"
 RUNLOG="$B/run.log"
 
@@ -28,17 +51,12 @@ sleep 2
 exec 9>"$ROOT/.build/mx.lock"
 flock -n 9 || { echo "another matrix run is active; skipping"; exit 0; }
 
-# GEN / FIXTURE / DISK2 let one cell carry a different answer set: the v2
-# fixture answers point at files in the share, and its answers name a second
-# disk, so the rig has to provide both.  The defaults are the v1 cell.
-GEN=${GEN:-$ROOT/scripts/rig/gen-answers.sh}
-FIXTURE=${FIXTURE:-}
-DISK2=${DISK2:-}
-
 # 1. the medium (make iso embeds the source tarball and prints the store path)
 sh "$GEN" "$FS" "$FW" > "$B/answers.scm"
 mkdir -p "$B/share"
-if [ -n "$WEB" ]; then
+# ${WEB:-}: the answers path leaves it unset, and `set -u` would end the
+# cell before it started -- which it did, until a cell ran without WEB=1.
+if [ -n "${WEB:-}" ]; then
   # WEB=1 runs the interactive path: no answers in the share and none baked
   # into the medium, so the medium starts the web front end and the install
   # is driven from a browser through the host forward.
@@ -54,8 +72,11 @@ fi
 ISO=$(cat "$ROOT/.build/iso-path")
 test -f "$ISO"
 
-# 2. install phase: CD first, blank disk, share with the answer file
-rm -f "$B/disk.qcow2" "$B/serial-install.log"
+# 2. install phase: CD first, blank disk, share with the answer file.
+# The pid and monitor files are removed with the transcript: a stale one makes
+# qemu refuse to start ("cannot lock pid file") and the cell then waits out its
+# whole deadline for a transcript nobody is writing.
+rm -f "$B/disk.qcow2" "$B/serial-install.log" "$B/qemu.pid" "$B/mon-install.sock"
 qemu-img create -f qcow2 "$B/disk.qcow2" 20G >/dev/null
 DRIVE2=""
 if [ -n "$DISK2" ]; then
@@ -73,10 +94,19 @@ if [ "$FW" = uefi ]; then
   OVMF_CODE=${OVMF:?set OVMF to the OVMF code image}
   OVMF_VARS_TEMPLATE=${OVMF_VARS:-$(dirname "$OVMF_CODE")/ovmf-x86_64-vars.bin}
   [ -f "$OVMF_VARS_TEMPLATE" ] || { echo "no OVMF vars template: $OVMF_VARS_TEMPLATE" >&2; exit 1; }
+  # The template lives in the store, where files are read-only; a copy keeps
+  # that mode, and qemu then cannot open it for writing.  A leftover copy from
+  # an earlier attempt is read-only too, so it is removed first: `cp` onto it
+  # fails with the same "Permission denied" and looks like the same bug.
+  rm -f "$B/ovmf-vars.bin"
+  # A previous run leaves the vars file read-only (see below), so it has to go
+  # before the copy rather than after it.
+  rm -f "$B/ovmf-vars.bin"
   cp "$OVMF_VARS_TEMPLATE" "$B/ovmf-vars.bin"
+  chmod u+w "$B/ovmf-vars.bin"
   OVMF_ARGS="-drive if=pflash,format=raw,readonly=on,file=$OVMF_CODE -drive if=pflash,format=raw,file=$B/ovmf-vars.bin"
 fi
-qemu-system-x86_64 -enable-kvm -m 16384 -display none -daemonize \
+qemu-system-x86_64 -enable-kvm -m 16384 -smp "$SMP" -display none -daemonize \
   -serial "file:$B/serial-install.log" \
   -monitor "unix:$B/mon-install.sock,server,nowait" \
   -netdev "user,id=n0,hostfwd=tcp::18443-10.0.2.15:8080" \
@@ -93,23 +123,67 @@ until grep -qE "installed;|install failed|installation failed|the installer exit
   [ "$(date +%s)" -gt "$deadline" ] && { echo "TIMEOUT waiting for the install"; exit 1; }
   sleep 15
 done
-kill "$(cat "$B/qemu.pid")" 2>/dev/null || true
-sleep 2
+install_pid=$(cat "$B/qemu.pid" 2>/dev/null || true)
+kill "$install_pid" 2>/dev/null || true
+# The image is locked while the installer still runs: a boot attempt started
+# too early fails with "Failed to get write lock" and then reads an empty
+# transcript, which looks exactly like a machine that will not boot.
+i=0
+while [ -n "$install_pid" ] && kill -0 "$install_pid" 2>/dev/null && [ $i -lt 30 ]; do
+  i=$((i+1)); sleep 1
+done
 grep -q "installed;" "$B/serial-install.log" || {
   echo "INSTALL FAILED ($FS/$FW):"; tail -8 "$B/serial-install.log"; exit 1; }
 echo "install OK ($FS/$FW)"
 
 # 3. boot phase: disk only, no CD, no share
-rm -f "$B/serial-boot.log"
-qemu-system-x86_64 -enable-kvm -m 2048 -display none -daemonize \
+rm -f "$B/serial-boot.log" "$B/qemu.pid" "$B/mon-boot.sock"
+rm -f "$B/mon-boot.sock"
+qemu-system-x86_64 -enable-kvm -m 2048 -smp 2 -display none -daemonize \
   -serial "file:$B/serial-boot.log" \
+  -monitor "unix:$B/mon-boot.sock,server,nowait" \
   -drive "file=$B/disk.qcow2,if=virtio,format=qcow2" $DRIVE2 \
   -pidfile "$B/qemu.pid" $OVMF_ARGS
+
+# A qemu that refused to start writes nothing: say so here rather than let the
+# wait below run out and blame the guest.
+sleep 1
+boot_pid=$(cat "$B/qemu.pid" 2>/dev/null || true)
+if [ -z "$boot_pid" ] || ! kill -0 "$boot_pid" 2>/dev/null; then
+  echo "BOOT FAILED ($FS/$FW): qemu did not start"
+  exit 1
+fi
+
+# An encrypted root stops at GRUB, which is the right behaviour and not a
+# failure: the passphrase is typed the way the console expects it, one key at a
+# time, and the login prompt is asserted after the unlock.
+if [ "$MODE" = luks ]; then
+  # GRUB asks for the passphrase on the machine's console, before the kernel
+  # exists: the serial line carries nothing until the root is unlocked, so
+  # waiting for the prompt there waits forever.  The keyboard, however, is the
+  # monitor's, whatever the guest is drawing on.
+  sleep 20
+  echo "typing the passphrase into the console ($FS/$FW-LUKS)"
+  python3 "$ROOT/scripts/rig/send-keys.py" "$B/mon-boot.sock" "${PASSPHRASE:-graduspass}"
+fi
+
 deadline=$(( $(date +%s) + 300 ))
 until grep -q "login:" "$B/serial-boot.log" 2>/dev/null; do
-  [ "$(date +%s)" -gt "$deadline" ] && { echo "TIMEOUT waiting for the login prompt"; exit 1; }
+  [ "$(date +%s)" -gt "$deadline" ] && {
+    kill "$(cat "$B/qemu.pid")" 2>/dev/null || true
+    # A cell with no bootloader is supposed to stop here: the disk is written
+    # and nothing claims to boot it.  That is the assertion, not a timeout.
+    if [ "$MODE" = none ]; then
+      echo "boot OK ($FS/$FW-none): no bootloader, and the disk does not start"
+      exit 0
+    fi
+    echo "TIMEOUT waiting for the login prompt"; exit 1; }
   sleep 10
 done
 kill "$(cat "$B/qemu.pid")" 2>/dev/null || true
+if [ "$MODE" = none ]; then
+  echo "boot FAILED ($FS/$FW-none): a system with no bootloader booted anyway"
+  exit 1
+fi
 echo "boot OK ($FS/$FW): the installed system reached its login prompt"
 trap - EXIT
