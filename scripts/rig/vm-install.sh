@@ -35,6 +35,10 @@ DISK2=${DISK2:-}
 # any of those must not overwrite each other's transcript and disk.
 if [ "$MODE" = simple ]; then CELL="$FS-$FW"; else CELL="$FS-$FW-$MODE"; fi
 [ "$TABLE" = gpt ] || CELL="$CELL-$TABLE"
+# The proxy and the adopted disk change what the cell proves, and a cell that
+# shares a directory with another overwrites its transcript.
+[ -n "${PROXY:-}" ] && CELL="$CELL-proxy"
+[ -n "${CACHE:-}" ] && CELL="$CELL-cache"
 case "$GEN" in
   */gen-answers.sh) : ;;
   *) CELL="$CELL-$(basename "$GEN" .sh)" ;;
@@ -71,6 +75,15 @@ else
 fi
 ISO=$(cat "$ROOT/.build/iso-path")
 test -f "$ISO"
+
+# A cell that tests the cache runs one: a private CA, a builder key of its own,
+# TLS in front of `guix publish`.  The two files the answers name are copied
+# into the share the guest sees as /repo.
+if [ -n "${CACHE:-}" ]; then
+  sh "$ROOT/scripts/rig/publish-up.sh" start "$B"
+  cp "$B/ca.pem" "$B/share/ca.pem"
+  cp "$B/cache.pub" "$B/share/cache.pub"
+fi
 
 # The proxy, when the cell asks for one, is started before the guest and its
 # log is the evidence that the installation went through it.
@@ -154,6 +167,16 @@ while [ -n "$install_pid" ] && kill -0 "$install_pid" 2>/dev/null && [ $i -lt 30
 done
 grep -q "installed;" "$B/serial-install.log" || {
   echo "INSTALL FAILED ($FS/$FW):"; tail -8 "$B/serial-install.log"; exit 1; }
+if [ -n "${CACHE:-}" ]; then
+  sh "$ROOT/scripts/rig/publish-up.sh" stop "$B"
+  if grep -qa "narinfo" "$B/socat.log" 2>/dev/null; then
+    echo "fetched through the cache: $(grep -ac 'narinfo' "$B/socat.log") narinfo requests"
+  else
+    echo "CACHE FAILED ($FS/$FW): the installation never asked the cache"
+    exit 1
+  fi
+  sh "$ROOT/scripts/rig/check-ca-trust.sh" "$B/disk.qcow2" "$B/ca.pem" 2
+fi
 if [ -n "${PROXY:-}" ]; then
   sh "$ROOT/scripts/rig/proxy-up.sh" stop "$B"
   if grep -qE "Connect|CONNECT|GET |POST " "$B/proxy.log" 2>/dev/null; then

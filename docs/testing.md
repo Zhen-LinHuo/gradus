@@ -353,7 +353,7 @@ Every release candidate is installed at least once per row.
 | Storage | single disk, LVM, LUKS, separate `/home`, second disk mounted at `/gnu` with options, an adopted data volume mounted at `/data`, adopted volume at `/data` |
 | Console | graphical, serial (`console=ttyS0`) |
 | Network | DHCP wired, static wired, wireless |
-| Egress | direct, HTTP proxy (a logging proxy asserts the traffic), proxy with a `no_proxy` exception |
+| Egress | direct, HTTP proxy (a logging proxy asserts the traffic), proxy with a `no_proxy` exception, a self-hosted substitute server behind a private CA |
 | Substitutes | official only, LAN mirror, LAN builder (`guix publish`) |
 | Memory | 2 GiB (floor), 8 GiB |
 | Architecture | x86_64 (v0.1+), aarch64, RISC-V (later) |

@@ -54,7 +54,19 @@ case $MODE in
 esac
 
 # `table-type' arrived with schema 2, so a cell that names one declares it.
-if [ "$TABLE" = gpt ]; then SCHEMA=1; else SCHEMA=2; fi
+if [ "$TABLE" = gpt ] && [ -z "${CACHE:-}" ]; then SCHEMA=1; else SCHEMA=2; fi
+
+# One source or another: a cell that tests the cache fetches from it alone, so
+# a success cannot have come from somewhere else.
+if [ -n "${CACHE:-}" ]; then
+  SOURCE='(substitute-services
+                       ((url . "https://10.0.2.2:8443") (kind . builder) (key . "/repo/cache.pub")))
+         (tls-certificates . ("/repo/ca.pem")))'
+else
+  SOURCE='(substitute-services
+                       ((url . "https://mirror.sjtu.edu.cn/guix") (kind . mirror))
+                       ((url . "https://ci.guix.gnu.org") (kind . official))))'
+fi
 
 cat <<EOF
 ((schema-version . $SCHEMA)
@@ -75,9 +87,7 @@ cat <<EOF
 $(if [ -n "${PROXY:-}" ]; then
     printf ' (proxy (http . "http://10.0.2.2:3128") (https . "http://10.0.2.2:3128"))\n'
   fi)
- (source (substitute-services
-                       ((url . "https://mirror.sjtu.edu.cn/guix") (kind . mirror))
-                       ((url . "https://ci.guix.gnu.org") (kind . official))))
+ (source $SOURCE
  (boot (bootloader . $BL) (timeout . 5)
        ;; The matrix asserts the login prompt on the serial console, so the
        ;; installed system has to be told to print there: GRUB's menu, the
