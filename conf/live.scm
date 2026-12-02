@@ -103,7 +103,7 @@ sleep 15
   (kernel-arguments '("console=ttyS0" "quiet"))
   (packages (append (map specification->package
                          '("parted" "cryptsetup" "dosfstools" "e2fsprogs"
-                           "util-linux" "tmux" "guile" "guile-ncurses"
+                           "util-linux" "lvm2" "tmux" "guile" "guile-ncurses"
                            "gnutls"
                            "btrfs-progs" "xfsprogs" "nano"))
                     %base-packages))
@@ -114,19 +114,11 @@ sleep 15
           (extra-special-file "/root/.bash_profile" %live-profile)
           (service dhcpcd-service-type))
     %baked-answers
+    ;; No substitute URLs are set here: a live image ships to strangers and
+    ;; cannot name a mirror belonging to one network.  The medium uses Guix's
+    ;; own hosts, and an operator who needs another source adds it on the
+    ;; Source page, which the answers carry into the install.
     (modify-services %base-services
-            ;; The guest otherwise uses Guix's default substitute hosts, which
-            ;; are unreachable from this network (TLS handshake fails) — and
-            ;; without substitutes it builds guix from source, which does not
-            ;; fit the medium's 3.9G writable root.  Point it at the mirrors
-            ;; this fleet already uses.
-            (guix-service-type config =>
-                               (guix-configuration
-                                (inherit config)
-                                (substitute-urls
-                                 (list "https://cache01.wrt.astra-lab.org:10443/guix"
-                                       "https://ds425plus.nb.internal/cache/guix/"
-                                       "https://mirrors.sjtug.sjtu.edu.cn/guix"))))
             (mingetty-service-type config =>
                                (mingetty-configuration
                                 (inherit config)

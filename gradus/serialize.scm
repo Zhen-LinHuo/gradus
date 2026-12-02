@@ -322,11 +322,18 @@ carry is absent from the alist; a file that is not a declaration raises."
 (define (emit-mapped-source port source)
   "Write a mapped-device SOURCE.  A UUID object is not readable when printed
 with ~s, so LUKS containers are emitted as `(uuid STRING 'luks)' — the only
-form GRUB can unlock by, and the form `crypt-source' produces."
-  (if (uuid? source)
-      (format port "      (source (uuid ~s '~a))~%"
-              (uuid->string source) (uuid-type source))
-      (format port "      (source ~s)~%" source)))
+form GRUB can unlock by, and the form `crypt-source' produces.
+
+A list of device names is data, not a call: written as `(source (\"/dev/vda2\"))'
+the declaration evaluates the string as a procedure and `guix system' refuses
+it with \"Wrong type to apply\" — the failure the LVM cell found."
+  (cond ((uuid? source)
+         (format port "      (source (uuid ~s '~a))~%"
+                 (uuid->string source) (uuid-type source)))
+        ((list? source)
+         (format port "      (source (list ~{~s~^ ~}))~%" source))
+        (else
+         (format port "      (source ~s)~%" source))))
 
 (define (serialize-answers answers device-map)
   "Return the text of a self-contained operating-system declaration.  Refuse to

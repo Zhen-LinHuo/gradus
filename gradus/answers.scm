@@ -683,6 +683,33 @@ file system they describe."
       (unless (string? options)
         (answers-error "storage options must be a string of mount options")))))
 
+(define (check-firmware-and-table answers)
+  "Refuse a combination the firmware cannot start.
+
+UEFI firmware reads a FAT EFI System Partition addressed by a GPT entry; a
+machine set to grub-efi with an msdos table would install a system that never
+boots.  BIOS is happy either way — it reads msdos, and GPT when a BIOS boot
+partition carries its core image — so only the UEFI side is refused."
+  (let* ((boot (assq-ref answers 'boot))
+         (storage (assq-ref answers 'storage))
+         (kind (and boot (assq-ref boot 'bootloader)))
+         (table (and storage (assq-ref storage 'table-type))))
+    (when (and (eq? kind 'grub-efi) table
+               (equal? (if (symbol? table) (symbol->string table) table)
+                       "msdos"))
+      (answers-error
+       "UEFI firmware needs a GPT partition table; set table-type to gpt or use grub-bios"))
+    ;; An LVM target is prepared with a GPT table: the layout reserves a BIOS
+    ;; boot partition or an ESP before the physical volume, and that geometry is
+    ;; what the prepare step writes.  Refuse rather than quietly write a table
+    ;; the answer did not ask for.
+    (when (and (eq? (and storage (assq-ref storage 'mode)) 'lvm)
+               table
+               (equal? (if (symbol? table) (symbol->string table) table)
+                       "msdos"))
+      (answers-error
+       "an LVM target is prepared with a GPT table; set table-type to gpt"))))
+
 (define (validate-answers answers)
   "Validate an answer form.  Return the form unchanged, or raise an
 answers error listing the first problem found."
@@ -692,6 +719,7 @@ answers error listing the first problem found."
   (check-values answers)
   (check-storage answers)
   (check-boot answers)
+  (check-firmware-and-table answers)
   (check-source answers)
   (check-proxy answers)
   (check-software answers)

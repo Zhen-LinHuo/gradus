@@ -237,12 +237,12 @@
         #f)
       (lambda args #t)))
 
-  (test-assert "bootloader `none' is refused by the renderer for now"
-    (catch #t
-      (lambda ()
-        (render-answers (with-key 'boot '((bootloader . none))))
-        #f)
-      (lambda args #t)))
+  ;; `none' is a real answer, not a refusal: the system is written and nothing
+  ;; is installed to start it, which is what an operator who keeps an existing
+  ;; bootloader asked for (docs/testing.md, T8).
+  (test-assert "bootloader `none' yields a system with no bootloader"
+    (not (operating-system-bootloader
+          (render-answers (with-key 'boot '((bootloader . none)))))))
 
 
 

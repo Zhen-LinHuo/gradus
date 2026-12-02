@@ -177,7 +177,10 @@ larger change than this slice."
   (let ((kind (assq-ref boot 'bootloader))
         (timeout (or (assq-ref boot 'timeout) 5)))
     (cond ((eq? kind 'none)
-           (answers-error "bootloader `none' is not implemented by the renderer yet"))
+           ;; No bootloader at all: Guix writes the system and installs
+           ;; nothing to start it, which is what an operator who keeps an
+           ;; existing bootloader asked for (docs/testing.md, T8).
+           #f)
           ((eq? kind 'grub-efi)
            (make-bootloader-config grub-efi-bootloader
                                    (list "/boot/efi") timeout boot))
@@ -279,7 +282,7 @@ when there is nothing left."
                           (mount-flag-tokens text))))
     (if (null? rest) #f (string-join rest ","))))
 
-(define (simple-file-systems answers device-map efi?)
+(define* (simple-file-systems answers device-map efi? #:optional dependency)
   "The file systems for `simple' storage mode: one ext4 root, plus an EFI
 system partition on an EFI machine.  A BIOS machine has a BIOS Boot partition
 instead, which carries no file system and is not mounted.  Devices are
@@ -287,9 +290,16 @@ addressed by UUID when the map knows them, by label otherwise."
   (let* ((storage (assq-ref answers 'storage))
          (fs (or (assq-ref storage 'filesystem) (fs-default)))
          (options (assq-ref storage 'options)))
+    ;; A root inside a mapped device (LUKS, LVM) has to name it: the initrd
+    ;; mounts file systems in dependency order, and a root mounted before its
+    ;; container is opened is a root that is not there — the machine then drops
+    ;; to the initrd's Guile rather than to its login prompt.
+    (define (root-dependencies)
+      (if dependency (list dependency) '()))
     (append
      (list (file-system
              (mount-point "/")
+             (dependencies (root-dependencies))
              (device (if (encryption answers)
                          (string-append "/dev/mapper/" (crypt-name answers))
                          (file-system-by-label %root-label fs device-map)))
@@ -308,21 +318,26 @@ addressed by UUID when the map knows them, by label otherwise."
   (find (lambda (volume) (equal? (assq-ref volume 'name) "root"))
         (or (assq-ref storage 'volumes) '())))
 
-(define (lvm-file-systems storage device-map)
-  "The file systems for `lvm' storage mode: the ESP on the disk, and one ext4
-root inside the volume group.  Both are addressed by UUID once the storage step
-has read them back."
+(define (lvm-file-systems storage device-map efi? dependency)
+  "The file systems for `lvm' storage mode: one ext4 root inside the volume
+group, and the ESP when the firmware starts from one.  A BIOS machine has no
+ESP — it boots from the BIOS boot partition, which carries no file system — so
+declaring one would mount a partition that does not exist."
   (let ((label (or (let ((root (lvm-root-volume storage)))
                      (and root (assq-ref root 'label)))
                    %root-label)))
-    (list (file-system
+    (append
+     (list (file-system
             (mount-point "/")
+            (dependencies (if dependency (list dependency) '()))
             (device (file-system-by-label label "ext4" device-map))
-            (type "ext4"))
-          (file-system
-            (mount-point "/boot/efi")
-            (device (file-system-by-label %esp-label "vfat" device-map))
-            (type "vfat")))))
+            (type "ext4")))
+     (if efi?
+         (list (file-system
+                (mount-point "/boot/efi")
+                (device (file-system-by-label %esp-label "vfat" device-map))
+                (type "vfat")))
+         '()))))
 
 (define (lvm-mapped-devices storage)
   "The volume group that holds the root volume.  Its only physical volume is
@@ -608,10 +623,19 @@ the system profile owns that directory."
 DEVICE-MAP is the label-keyed map returned by the storage step; labels for
 which a UUID is known become UUID devices in the declaration.  The result is a
 plain record: nothing is installed by this procedure."
-  (let ((boot (assq-ref answers 'boot))
-        (storage (assq-ref answers 'storage))
-        (users (assq-ref answers 'users))
-        (mode (assq-ref (assq-ref answers 'storage) 'mode)))
+  (let* ((boot (assq-ref answers 'boot))
+         (storage (assq-ref answers 'storage))
+         (users (assq-ref answers 'users))
+         (mode (assq-ref storage 'mode))
+         ;; Built once: the same records are declared and named as a dependency
+         ;; by the file systems that live on them.
+         (mapped (append (if (eq? mode 'lvm) (lvm-mapped-devices storage) '())
+                         (if (and (encryption answers)
+                                  (crypt-container-known? device-map))
+                             (list (root-mapped-device answers device-map))
+                             '())
+                         (render-assemble answers)))
+         (root-dependency (and (pair? mapped) (car mapped))))
     (unless (memq mode '(simple lvm))
       (answers-error (format #f "storage mode not implemented: ~a" mode)))
     (operating-system
@@ -625,27 +649,22 @@ plain record: nothing is installed by this procedure."
                         (answer-desktop-packages answers)
                         %base-packages))
       (bootloader (boot-record boot (assq-ref storage 'disk)))
-      (mapped-devices
-       (append (if (eq? mode 'lvm) (lvm-mapped-devices storage) '())
-               ;; Only when the container's UUID is known: a mapped device
-               ;; without one cannot be unlocked by GRUB, and the serializer
-               ;; refuses to write it.
-               (if (and (encryption answers)
-                        (crypt-container-known? device-map))
-                   (list (root-mapped-device answers device-map))
-                   '())
-               (render-assemble answers)))
+      (mapped-devices mapped)
       (swap-devices
        (if (> (swap-size answers) 0)
            (list (swap-space
                   (target (file-system-label "gradus-swap"))))
            '()))
       (file-systems (append (if (eq? mode 'lvm)
-                                (lvm-file-systems storage device-map)
+                                (lvm-file-systems
+                                 storage device-map
+                                 (eq? (assq-ref boot 'bootloader) 'grub-efi)
+                                 root-dependency)
                                 (simple-file-systems
                                  answers device-map
                                  (eq? (assq-ref boot 'bootloader)
-                                      'grub-efi)))
+                                      'grub-efi)
+                                 root-dependency))
                             (mount-file-systems answers device-map)
                             (data-volume-file-systems storage)))
       (services
