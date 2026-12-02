@@ -225,8 +225,12 @@ line or the provenance record. The only transport is `with-secret-file`: a
 0600 file on `/dev/shm`, passed to the tool by path and removed when the
 operation ends.
 
-**Logs.** The core writes `/var/log/gradus-install.log` with stage markers
-(`[1/4]` … `[4/4]`). Frontends display log output; they never write it.
+**Logs.** The core writes the transcript with stage markers (`[1/4]` …
+`[4/4]`): `/var/log/gradus-install.log`, or `/tmp/gradus-install.log` when
+`/var/log` cannot be written — on the live medium it is read-only. The path
+in use is reported, so a reader never watches a file nobody writes. Every
+command the install runs has its output copied into the same transcript.
+Frontends display log output; they never write it.
 
 **Language.** User-visible strings are tables in the core. The console TUI
 serves English only — the Linux console cannot render CJK with its fixed

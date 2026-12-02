@@ -183,7 +183,7 @@ menu cell names its options the same way a field does:
            <action>up</action><action>down</action></actions>
   <row><cell>sjtu</cell><cell>https://mirror.sjtu.edu.cn/guix</cell>
        <cell>mirror</cell><cell></cell></row>
-  <row><cell>local</cell><cell>https://cache01.wrt.astra-lab.org:10443/guix</cell>
+  <row><cell>local</cell><cell>https://cache.example.org/guix</cell>
        <cell>mirror</cell><cell></cell></row>
 </field>
 ```

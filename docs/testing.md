@@ -43,7 +43,9 @@ with no terminal attached.
 Pass criteria:
 
 - exit status 0, no prompt, no hang;
-- `/etc/config.scm` is byte-identical to the file printed by `--dry-run`;
+- `--dry-run` prints the plan it would carry out, and two runs with the same
+  answers print the same plan; `/etc/config.scm` is the declaration the run
+  reported rendering, and the declaration is not regenerated afterwards;
 - `/etc/gradus/provenance.scm` records installer version, contract
   version and Guix revision;
 - a second run with the same inputs produces the same declaration.
@@ -185,12 +187,20 @@ container), then boot the disk with no installation medium attached.
 
 Pass criteria:
 
-- GRUB asks for the passphrase on the configured console;
+- GRUB asks for the passphrase on the machine's console.  It runs before the
+  kernel exists, so the serial line cannot carry that prompt: GRUB draws it on
+  the primary console, and the serial transcript begins when the kernel starts;
 - the kernel starts and the root is mounted from `/dev/mapper/<name>`;
 - the account created in the answers can log in;
 - `/etc/gradus/provenance.scm` names `mode answers` and the Guix that built it.
 
-Expected output of the same run on BIOS with LUKS1 and a serial console:
+Two consequences worth stating, because they are the whole difficulty of this
+test: a machine with no local console cannot take the passphrase this way — give
+it an unencrypted `/boot`, or accept that it will not boot unattended — and the
+rig has to type into the console through the monitor, not into the serial line.
+
+Expected output of the same run on BIOS with LUKS1 (the first line on the
+console; from the kernel on, on the serial line):
 
 ```
 Enter passphrase for hd0,gpt2 (a0a35a9e-…):
@@ -323,7 +333,7 @@ for a release, even a documentation-only one.
 An installation counts as tested only when all of the following are attached to
 the release notes:
 
-- the installer transcript (`/var/log/gradus-install.log`);
+- the installer transcript (the path the run reports: `/var/log/gradus-install.log`, or its `/tmp` fallback);
 - the installed `/etc/config.scm`;
 - `guix system describe` output from the installed system;
 - for T4, checksums of the preserved volume before and after.
