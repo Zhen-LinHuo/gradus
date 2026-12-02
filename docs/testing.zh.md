@@ -272,10 +272,10 @@ btrfs，`options "compress=zstd,noatime"`，含一个子卷）、根文件系统
 | 固件 | BIOS、UEFI |
 | 分区表 | GPT（两种固件）／msdos（仅 BIOS —— UEFI 会被拒绝） |
 | 引导器 | 已安装、`none` |
-| 存储 | 单盘、LVM、LUKS、独立 `/home`、第二块盘挂载在 `/gnu` 并带选项、收养的卷在 `/data` |
+| 存储 | 单盘、LVM、LUKS、独立 `/home`、第二块盘挂载在 `/gnu` 并带选项、收养的卷在 `/data` |、挂载在 `/data` 的采纳数据卷
 | 控制台 | 图形、串口（`console=ttyS0`） |
 | 网络 | DHCP 有线、静态有线、无线 |
-| 出口 | 直连、HTTP 代理、带 `no_proxy` 例外的代理 |
+| 出口 | 直连、HTTP 代理、带 `no_proxy` 例外的代理 |（以带日志的代理证明流量确实经过）
 | 替代 | 仅官方、局域网镜像、局域网构建者（`guix publish`） |
 | 内存 | 2 GiB（下限）、8 GiB |
 | 架构 | x86_64（v0.1+）、aarch64、RISC-V（后续） |

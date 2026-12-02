@@ -24,7 +24,7 @@ MODE=${MODE:-simple}
 TABLE=${TABLE:-gpt}
 
 case $FS in ext4|btrfs|xfs) ;; *) echo "unknown FS: $FS" >&2; exit 2 ;; esac
-case $MODE in simple|lvm|luks|none) ;; *) echo "unknown MODE: $MODE" >&2; exit 2 ;; esac
+case $MODE in simple|lvm|luks|none|adopt) ;; *) echo "unknown MODE: $MODE" >&2; exit 2 ;; esac
 case $TABLE in gpt|msdos) ;; *) echo "unknown TABLE: $TABLE" >&2; exit 2 ;; esac
 case $FW in
   bios) BL=grub-bios ;;
@@ -41,6 +41,7 @@ case $MODE in
   lvm)    LAYOUT='lvm' ;;
   luks)   LAYOUT='simple' ;;
   none)   LAYOUT='simple' ;;
+  adopt)  LAYOUT='simple' ;;
 esac
 
 HASH='$6$gradus$E.OUWKQUGOUbSw62UztnrDUN6cT1f.bpKcGxEbsc0S5GpSVvJQjCQ3TddUtPSXwjHVXODHhe42/v.39bflx47.'
@@ -68,7 +69,12 @@ cat <<EOF
           $(case $MODE in
               lvm) printf '(volume-group . "vg0") (volumes ((name . "root") (type . "%s")))' "$FS" ;;
               *)   printf '' ;;
-            esac))
+            esac)$(if [ "$MODE" = adopt ]; then
+                     printf '\n          (data-volumes ((device . "label:DATA") (mount-point . "/data") (type . "ext4")))'
+                   fi))
+$(if [ -n "${PROXY:-}" ]; then
+    printf ' (proxy (http . "http://10.0.2.2:3128") (https . "http://10.0.2.2:3128"))\n'
+  fi)
  (source (substitute-services
                        ((url . "https://mirror.sjtu.edu.cn/guix") (kind . mirror))
                        ((url . "https://ci.guix.gnu.org") (kind . official))))

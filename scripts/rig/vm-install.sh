@@ -72,6 +72,12 @@ fi
 ISO=$(cat "$ROOT/.build/iso-path")
 test -f "$ISO"
 
+# The proxy, when the cell asks for one, is started before the guest and its
+# log is the evidence that the installation went through it.
+if [ -n "${PROXY:-}" ]; then
+  sh "$ROOT/scripts/rig/proxy-up.sh" start "$B"
+fi
+
 # 2. install phase: CD first, blank disk, share with the answer file.
 # The pid and monitor files are removed with the transcript: a stale one makes
 # qemu refuse to start ("cannot lock pid file") and the cell then waits out its
@@ -79,7 +85,21 @@ test -f "$ISO"
 rm -f "$B/disk.qcow2" "$B/serial-install.log" "$B/qemu.pid" "$B/mon-install.sock"
 qemu-img create -f qcow2 "$B/disk.qcow2" 20G >/dev/null
 DRIVE2=""
-if [ -n "$DISK2" ]; then
+# An adopted volume is the opposite of a blank disk: it is written before the
+# install and must come out unchanged.  mke2fs -d builds the file system and
+# its contents without a mount, which is what lets this run unprivileged.
+if [ -n "${ADOPT:-}" ]; then
+  rm -f "$B/disk2.raw" "$B/disk2.qcow2" "$B/marker.out"
+  mkdir -p "$B/adopt-data"
+  printf 'preserved by the operator\n' > "$B/adopt-data/marker.txt"
+  sha256sum "$B/adopt-data/marker.txt" | cut -d' ' -f1 > "$B/marker.sha"
+  truncate -s 2G "$B/disk2.raw"
+  guix shell -q e2fsprogs -- \
+    mke2fs -q -t ext4 -L DATA -d "$B/adopt-data" "$B/disk2.raw"
+  qemu-img convert -O qcow2 "$B/disk2.raw" "$B/disk2.qcow2"
+  rm -f "$B/disk2.raw"
+  DRIVE2="-drive file=$B/disk2.qcow2,if=virtio,format=qcow2"
+elif [ -n "$DISK2" ]; then
   rm -f "$B/disk2.qcow2"
   qemu-img create -f qcow2 "$B/disk2.qcow2" "$DISK2" >/dev/null
   DRIVE2="-drive file=$B/disk2.qcow2,if=virtio,format=qcow2"
@@ -134,6 +154,29 @@ while [ -n "$install_pid" ] && kill -0 "$install_pid" 2>/dev/null && [ $i -lt 30
 done
 grep -q "installed;" "$B/serial-install.log" || {
   echo "INSTALL FAILED ($FS/$FW):"; tail -8 "$B/serial-install.log"; exit 1; }
+if [ -n "${PROXY:-}" ]; then
+  sh "$ROOT/scripts/rig/proxy-up.sh" stop "$B"
+  if grep -qE "Connect|CONNECT|GET |POST " "$B/proxy.log" 2>/dev/null; then
+    echo "fetched through the proxy: $(grep -cE 'Connect|GET |CONNECT' "$B/proxy.log") requests logged"
+  else
+    echo "PROXY FAILED ($FS/$FW): the installation logged no request through the proxy"
+    exit 1
+  fi
+fi
+if [ -n "${ADOPT:-}" ]; then
+  qemu-img convert -O raw "$B/disk2.qcow2" "$B/disk2-check.raw"
+  guix shell -q e2fsprogs -- \
+    debugfs -R "dump /marker.txt $B/marker.out" "$B/disk2-check.raw" >/dev/null 2>&1 || true
+  rm -f "$B/disk2-check.raw"
+  got=$(sha256sum "$B/marker.out" 2>/dev/null | cut -d' ' -f1 || true)
+  want=$(cat "$B/marker.sha")
+  if [ "$got" = "$want" ]; then
+    echo "preserved: the adopted volume still holds the operator's file"
+  else
+    echo "PRESERVATION FAILED ($FS/$FW): the adopted volume changed"
+    exit 1
+  fi
+fi
 echo "install OK ($FS/$FW)"
 
 # 3. boot phase: disk only, no CD, no share

@@ -38,6 +38,8 @@ lvm-bios|SMP=8 MODE=lvm|ext4|bios
 luks-bios|SMP=8 MODE=luks PASSPHRASE=graduspass|ext4|bios
 none-bios|SMP=8 MODE=none|ext4|bios
 ext4-bios-msdos|SMP=8 TABLE=msdos|ext4|bios
+adopt-bios|SMP=8 MODE=adopt ADOPT=1|ext4|bios
+proxy-bios|SMP=8 PROXY=1|ext4|bios
 # UEFI with an msdos table is deliberately unsupported: the firmware finds its
 # loader through a GPT entry, so answers.scm refuses the combination and the
 # unit test covers it.  BIOS is the side that may use either table.
