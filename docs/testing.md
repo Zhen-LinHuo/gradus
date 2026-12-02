@@ -9,6 +9,17 @@ catch the embarrassing failures.
 **Question:** can someone who has never heard of this project install a normal
 desktop system with it?
 
+T1 is performed against a **release medium**, not against a development image:
+a stranger installing from an ISO built for the release is the question this
+test asks, and a medium that assumes the operator's network, presets or notes
+would answer a different one.
+
+The shape of that medium is a release decision still open — a DVD that installs
+without a network, a smaller medium that installs online, or two media — and
+this procedure is written against whichever one the release ships. Until that
+decision is taken, T1-i is not scheduled; T1-u stands as the gate it always
+was.
+
 T1 depends on the interactive pages and cannot be fully performed until the
 milestone that ships them. It is therefore staged:
 
