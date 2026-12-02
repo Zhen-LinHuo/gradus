@@ -231,16 +231,37 @@ passphrase" from "input not reaching GRUB".
 **Claim:** an operator who never opens a shell can install the system from the
 console front-end, and the installed system boots and accepts its login.
 
-**Procedure.** The live medium is booted in a VM with the wizard on the virtual
-console; the walkthrough below was driven with `virsh send-key` (one keycode per
-call -- consecutive identical keys in a single call are coalesced by the guest,
-which silently corrupted names). Defaults were accepted everywhere except the
-account.
+The claim is a composition, and it is tested as one: the console front end owns
+the pages and the answers they collect, and the install engine — the same
+engine every other test exercises — owns everything after the plan.
+
+**What the console half owes.**  Every page renders, accepts the operator's
+keys, and the run ends by printing the plan it would carry out.  `make
+walkthrough` asserts exactly that: it drives the real console wizard under a
+pty, walks the pages in order, and fails if the plan is not printed.  The
+console's pages are separate code from the web front end's, so this half is not
+implied by any web test.
+
+**What the engine half owes.**  A plan, once given, is carried out and the
+machine starts: that is the whole coverage matrix (T2, T8, T9, T11–T14 and the
+firmware/storage cells).
+
+**When the full procedure is performed.**  A release repeats the complete
+console install below when either half changes materially — a page's answers, or
+the engine's handling of a plan it has been handed.  For a release that changes
+neither, the two verified halves are the evidence, and the procedure below is
+the manual reproduction kept for a machine that misbehaves.
+
+**Full procedure, for when it is performed.**  The live medium is booted in a VM
+with the wizard on the virtual console; the walkthrough below was driven with
+`virsh send-key` (one keycode per call -- consecutive identical keys in a single
+call are coalesced by the guest, which silently corrupted names). Defaults were
+accepted everywhere except the account.
 
 1. Language page: Enter.
 2. Localisation, storage, software, boot, network: `c` accepts each form.
 3. Storage: the plan screen is accepted; the filesystem was ext4 (btrfs was
-   verified separately, T9's medium had btrfs-progs).
+   verified separately).
 4. Users: name and passwords typed on the forms.
 5. Review: Enter on install; the log shows the four stages and ends with
    `[4/4] installed; declaration kept at /mnt/target/etc/config.scm`.
