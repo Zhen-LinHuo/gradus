@@ -550,6 +550,9 @@ ignored.  Nothing is written when the answers do not ask for one."
 declaration it renders.  ANSWERS-FILE is where the answers are recorded for
 provenance.  Return two values: the declaration path and the device map the
 prepare step read back, which a later re-render needs."
+  (log-line "==> [1/4] preparing the target beneath ~a" root)
+  (when (eq? (assq-ref (assq-ref answers 'boot) 'bootloader) 'none)
+    (log-line "warning: no bootloader will be installed; the machine will not boot unaided"))
   (let* ((answers (validate-answers answers))
          ;; Ignored: the point is the side effect, which also refuses a
          ;; source that is not a certificate before any disk is written.
@@ -560,7 +563,7 @@ prepare step read back, which a later re-render needs."
     (apply-proxy-environment answers)
     (restart-guix-daemon answers)
     (serialize-to-file declaration answers device-map)
-    (log-line "mounting the target beneath ~a" root)
+    (log-line "==> [2/4] mounting the target beneath ~a" root)
     (catch #t
       (lambda () (mount-plan (configuration-plan os) root))
       (lambda (key . args)
@@ -574,7 +577,7 @@ prepare step read back, which a later re-render needs."
 result.  The declaration is built before the target is written, so a
 declaration that does not build stops the install before it reaches the
 system."
-  (log-line "installing")
+  (log-line "==> [3/4] installing the system (downloads may take 10-30 minutes)")
   (let* ((urls (selection-substitute-urls answers))
          (options (if (null? urls) '()
                       (list (string-append "--substitute-urls="
@@ -597,7 +600,7 @@ system."
   (install-target-files! answers root)
   (run-post-install! answers root)
   (finish-target root)
-  (log-line "installed; declaration kept at ~a/etc/config.scm" root))
+  (log-line "==> [4/4] installed; declaration kept at ~a/etc/config.scm" root))
 
 (define (install-answers/alist answers answers-file root)
   "Prepare the target from the ANSWERS alist, render, mount and install.

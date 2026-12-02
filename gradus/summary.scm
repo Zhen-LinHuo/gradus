@@ -102,14 +102,22 @@
           (cons "Erase target" (if erase "yes" "no")))))
 
 (define (summary-boot answers)
-  (let ((boot (answers? answers 'boot)))
-    (list (cons "Bootloader" (shown (and boot (assq-ref boot 'bootloader))
-                                    "not set"))
-          (cons "Kernel" (shown (and boot (assq-ref boot 'kernel)) "linux-libre"))
-          (cons "Menu timeout"
-                (format #f "~a s" (or (and boot (assq-ref boot 'timeout)) 5)))
-          (cons "Keep generations"
-                (format #f "~a" (or (and boot (assq-ref boot 'keep-generations)) 5))))))
+  (let* ((boot (answers? answers 'boot))
+         (kind (and boot (assq-ref boot 'bootloader))))
+    (append
+     (list (cons "Bootloader" (shown kind "not set"))
+           (cons "Kernel" (shown (and boot (assq-ref boot 'kernel)) "linux-libre"))
+           (cons "Menu timeout"
+                 (format #f "~a s" (or (and boot (assq-ref boot 'timeout)) 5)))
+           (cons "Keep generations"
+                 (format #f "~a" (or (and boot (assq-ref boot 'keep-generations)) 5))))
+     ;; A system with no bootloader does not start on its own.  The operator
+     ;; confirms the settings screen, so the warning belongs there and not only
+     ;; in a transcript (docs/testing.md, T8).
+     (if (eq? kind 'none)
+         (list (cons "Warning"
+                     "no bootloader: the machine will not boot unaided"))
+         '()))))
 
 (define (summary-software answers)
   (let* ((software (answers? answers 'software))
