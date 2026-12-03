@@ -8,7 +8,7 @@ GUILE_TLS = guix shell --pure -q guix guile coreutils gnutls -- guile
 check-parens:
 	@$(GUILE) --no-auto-compile scripts/check-syntax.scm $(shell git ls-files "*.scm")
 
-.PHONY: check check-parens walkthrough webwalk iso vm-install vm-clean site site-deploy
+.PHONY: check check-parens walkthrough webwalk iso vm-install vm-clean site site-deploy FORCE
 
 check: check-parens
 	$(GUILE) -L . tests/script.scm
@@ -100,9 +100,21 @@ iso: .build/gradus-src.tar.gz
 	   [ "$$iso" = "$$current" ] || echo "$$iso"; \
 	 done | xargs -r guix gc -D 2>/dev/null || true
 
-.build/gradus-src.tar.gz: $(shell git ls-files 2>/dev/null)
+# The archive follows the *contents* of the tree, not its file list.  Depending
+# on `git ls-files` alone means an edit to a file that already exists never
+# rebuilds the archive — and every ISO after it carries the previous code, so a
+# fix ships silently missing.  The stamp is a hash of the tracked files.
+SRC_STAMP = $(shell git ls-files -z 2>/dev/null | xargs -0 sha1sum 2>/dev/null | sha1sum | cut -c1-16)
+
+.build/gradus-src.tar.gz: .build/src.stamp
 	@mkdir -p .build
 	tar czf $@ --exclude=.git --exclude=.build .
+
+.build/src.stamp: FORCE
+	@mkdir -p .build
+	@echo '$(SRC_STAMP)' | cmp -s - $@ 2>/dev/null || echo '$(SRC_STAMP)' > $@
+
+FORCE:
 
 # One cell of the install matrix:  make vm-install FS=ext4 FW=bios
 # (FS: ext4|btrfs|xfs — FW: bios|uefi; uefi needs OVMF=<firmware image>)
