@@ -1,5 +1,5 @@
 # Build the documentation site on every change, publish it on every push to
-# main.  The site used to be deployed by hand with `mike`, and the published
+# master.  The site used to be deployed by hand with `mike`, and the published
 # copy fell behind the source the moment a change was not followed by one —
 # which is how the site came to show a section the repository had deleted.
 #
@@ -13,9 +13,9 @@ name: docs
 
 on:
   push:
-    branches: [main]
+    branches: [master]
   pull_request:
-    branches: [main]
+    branches: [master]
   workflow_dispatch:
 
 permissions:
@@ -118,7 +118,7 @@ jobs:
           timeout 1800 guix shell -m guix.scm -- make site
 
   deploy:
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    if: github.event_name == 'push' && github.ref == 'refs/heads/master'
     needs: build
     runs-on: ubuntu-latest
     container:

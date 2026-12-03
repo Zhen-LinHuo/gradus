@@ -24,9 +24,74 @@ machine afterwards.
 > installer does not exist yet; options the software does not implement are
 > marked *(planned)* below and in `gradus --help`.
 
+## Installing
+
+Two ways: from a release image, or from the channel on a machine that already
+runs Guix.
+
+### From an image
+
+Download `guix-system-gradus-<version>-x86_64-netinst.iso` from the
+[releases page](https://github.com/Zhen-LinHuo/gradus/releases), write it to a
+USB stick, and boot it. The medium starts the installer; it fetches what it
+installs, so it needs a network.
+
+```sh
+# write it (the device, not a partition)
+sudo dd if=guix-system-gradus-0.5.0-x86_64-netinst.iso of=/dev/sdX bs=4M status=progress oflag=sync
+```
+
+To install without a network, build the DVD — it carries every guided
+installation's closure, so any path through the wizard finishes offline. It is
+several gigabytes and is not published; build it from the tag:
+
+```sh
+git clone https://github.com/Zhen-LinHuo/gradus && cd gradus
+git checkout v0.5.0
+guix shell -m guix.scm -- make dvd-iso
+```
+
+### From the channel
+
+Every release attaches a `gradus-<version>-channels.scm` that pins the channel
+commit for that version. Save it, then:
+
+```sh
+guix pull -C channels.scm
+guix install gradus
+```
+
+On a machine that already has its own channel file, add this channel to the
+list rather than replacing it — the file is a `cons*` for exactly that reason.
+
+The channel is signed. Its introduction names the commit at which the signing
+key first appears and the fingerprint it must have, so a rewrite of the
+channel's history is refused rather than trusted. To check a channel
+declaration before using it:
+
+```sh
+guix git authenticate <intro-commit> <fingerprint> -r <clone-of-capsa>
+```
+
+### Verifying a download
+
+Each release carries `gradus-<version>-SHA256SUMS`:
+
+```sh
+sha256sum -c gradus-0.5.0-SHA256SUMS
+```
+
+CI builds the images and writes the checksums; it does not hold a signing key,
+so an automatically built release carries no signature of its own. The channel
+declaration is the signed artefact that matters — the images it points at are
+the ones the channel's own package builds. `make sign-release` produces
+signatures over the checksums and the channel declaration, for a maintainer
+signing a release by hand.
+
 ## Running from a checkout
 
-Gradus is not packaged yet; you run it straight from a clone. You need Guix
+A release is packaged in a channel (see *Installing* above), but the tree is
+also runnable straight from a clone while working on it. You need Guix
 (`guix shell` drives everything, and the target is installed with
 `guix system init`).
 

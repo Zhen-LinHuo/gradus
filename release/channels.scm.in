@@ -1,0 +1,23 @@
+;;; channels.scm — the channel that carries this release of Gradus.
+;;;
+;;; This file is generated at release time; the commit below names the capsa
+;;; commit that packages this version.  Put it somewhere and run:
+;;;
+;;;   guix pull -C channels.scm
+;;;   guix install gradus
+;;;
+;;; A machine that already has a channel file adds this one to its list
+;;; instead of replacing it.
+
+(cons*
+ (channel
+  (name 'capsa)
+  (url "@CAPSA_URL@")
+  (branch "master")
+  (commit "@CAPSA_COMMIT@")
+  (introduction
+   (make-channel-introduction
+    "@INTRO@"
+    (openpgp-fingerprint
+     "@FPR@"))))
+ %default-channels)

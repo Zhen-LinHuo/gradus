@@ -1,0 +1,175 @@
+# Build the release assets when a release is tagged, and publish them.
+#
+# A tag is the only thing that starts this.  The tree that is tagged is the
+# tree that is released, so nothing here rewrites the source: the image, the
+# archive and the channel declaration all come from the checkout at $GITHUB_REF.
+#
+# The convention this workflow follows, in three layers:
+#   guix  locks the environment  — from guix.scm, in the executor image;
+#   make  knows the steps        — `release-assets` builds and checksums;
+#   CI    does nothing else      — it runs make, then publishes what make made.
+#
+# The executor image is the one the other projects in this fleet build from
+# (reproducible-executors).  --privileged is not cargo-culted: Guix's build
+# daemon calls clone(2), which the default seccomp profile refuses.
+name: release
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'existing tag to rebuild the assets for'
+        required: true
+
+permissions:
+  contents: write
+
+concurrency:
+  # Two runs building images for the same tag would fight over the same store
+  # paths and the same release.
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    container:
+      image: ghcr.io/zhen-linhuo/reproducible-executors/executor-guixsd:v0.2.2
+      options: --privileged
+    steps:
+      - name: put the system profile on PATH (must precede checkout)
+        run: echo "/run/current-system/profile/bin" >> "$GITHUB_PATH"
+
+      - name: TLS trust and workspace ownership (must precede checkout)
+        run: |
+          {
+            echo "SSL_CERT_FILE=/run/current-system/profile/etc/ssl/certs/ca-certificates.crt"
+            echo "SSL_CERT_DIR=/run/current-system/profile/etc/ssl/certs"
+            echo "CURL_CA_BUNDLE=/run/current-system/profile/etc/ssl/certs/ca-certificates.crt"
+            echo "GIT_SSL_CAINFO=/run/current-system/profile/etc/ssl/certs/ca-certificates.crt"
+            echo "GIT_CONFIG_COUNT=1"
+            echo "GIT_CONFIG_KEY_0=safe.directory"
+            echo "GIT_CONFIG_VALUE_0=*"
+          } >> "$GITHUB_ENV"
+
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.inputs.tag || github.ref }}
+          fetch-depth: 0
+          fetch-tags: true
+
+      - name: restore the Guix store across runs
+        # The container is disposable and /gnu/store starts empty.  Keyed on
+        # the file that locks the environment; an image build that has to
+        # fetch its whole closure again takes hours instead of minutes.
+        uses: actions/cache@v4
+        with:
+          path: |
+            /gnu/store
+            /var/guix
+            /root/.cache/guix/checkouts
+          key: gradus-release-${{ hashFiles('guix.scm') }}-${{ github.run_id }}
+          restore-keys: |
+            gradus-release-${{ hashFiles('guix.scm') }}-
+            gradus-release-
+
+      - name: authorise the official substitute keys
+        # Without them every narinfo is refused and guix rebuilds the world
+        # from seed.  The daemon reads the ACL when it starts, so this is first.
+        run: |
+          for key in /run/current-system/profile/share/guix/*.pub /gnu/store/*-guix-*/share/guix/*.pub; do
+            [ -f "$key" ] || continue
+            guix archive --authorize < "$key" && echo "authorised: $(basename "$key")"
+          done
+
+      - name: start guix-daemon
+        run: |
+          /run/current-system/profile/bin/guix-daemon \
+            --build-users-group=guixbuild \
+            --substitute-urls="https://ci.guix.gnu.org https://bordeaux.guix.gnu.org" \
+            </dev/null >/var/log/guix-daemon.log 2>&1 &
+          for i in $(seq 1 60); do
+            [ -S /var/guix/daemon-socket/socket ] && break
+            sleep 1
+          done
+          guix describe >/dev/null
+
+      - name: the tag must name the tree it claims to
+        # A tag pushed onto the wrong commit is a release of something nobody
+        # tested.  VERSION and the tag have to agree before anything is built.
+        run: |
+          tag="${GITHUB_REF_NAME}"
+          version=$(cat VERSION)
+          echo "VERSION=$version"
+          echo "tag=$tag"
+          if [ "v$version" != "$tag" ]; then
+            echo "::error::VERSION is $version but the tag is $tag"
+            exit 1
+          fi
+
+      - name: read the channel commit
+        # The channel declaration has to pin the capsa commit that packages
+        # this version.  A constant in the Makefile would drift; so ask the
+        # channel repository what its master is now.
+        id: channel
+        run: |
+          commit=$(git ls-remote https://github.com/Zhen-LinHuo/capsa.git refs/heads/master | cut -f1)
+          test -n "$commit" || { echo "::error::cannot read the channel's master"; exit 1; }
+          echo "commit=$commit" >> "$GITHUB_OUTPUT"
+          echo "capsa master: $commit"
+
+      - name: Build
+        # Bounded: a hung image build must fail with its log rather than run
+        # for six hours.  The DVD is deliberately not built here — six
+        # gigabytes of desktops that substitutes serve for free.
+        run: |
+          make release-assets CAPSA_COMMIT="${{ steps.channel.outputs.commit }}"
+
+      - name: checksums
+        run: cat .build/gradus-*-SHA256SUMS
+
+      - name: publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="${GITHUB_REF_NAME}"
+          if gh release view "$tag" >/dev/null 2>&1; then
+            echo "release $tag exists; attaching the rebuilt assets"
+            gh release upload "$tag" .build/gradus-* --clobber
+          else
+            gh release create "$tag" \
+              --title "Gradus $tag" \
+              --notes-file CHANGELOG.md \
+              .build/gradus-*
+          fi
+
+      - name: the DVD's build command, in the release notes
+        # The DVD is not published — it is far larger than a release asset
+        # should be — but the command that produces one belongs with the
+        # release, or the offline install is a rumour.
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="${GITHUB_REF_NAME}"
+          {
+            gh release view "$tag" --json body --jq .body
+            printf '\n\n## Building the DVD\n\n'
+            printf 'The DVD carries every guided installation'"'"'s closure, so any\n'
+            printf 'guided install finishes without a network.  It is not published:\n'
+            printf 'build it from this tag.\n\n'
+            printf '```\ngit clone https://github.com/Zhen-LinHuo/gradus.git\n'
+            printf 'cd gradus && git checkout %s\nguix shell -m guix.scm -- make dvd-iso\n```\n' "$tag"
+          } > /tmp/notes.md
+          gh release edit "$tag" --notes-file /tmp/notes.md
+
+      - name: keep the build logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-log-${{ github.ref_name }}
+          path: |
+            /var/log/guix-daemon.log
+          retention-days: 14
+          if-no-files-found: ignore
