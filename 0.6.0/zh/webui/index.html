@@ -1,0 +1,1357 @@
+
+<!doctype html>
+<html lang="zh" class="no-js">
+  <head>
+    
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width,initial-scale=1">
+      
+        <meta name="description" content="A declarative installer for GNU Guix System">
+      
+      
+      
+        <link rel="canonical" href="https://zhen-linhuo.github.io/gradus/0.6.0/zh/webui/">
+      
+      
+        <link rel="prev" href="../testing/">
+      
+      
+      
+        
+          <link rel="alternate" href="../../webui/" hreflang="en">
+        
+          <link rel="alternate" href="./" hreflang="zh">
+        
+      
+      
+      <link rel="icon" href="../../assets/images/favicon.png">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.2">
+    
+    
+      
+        <title>Web 前端 - Gradus</title>
+      
+    
+    
+      <link rel="stylesheet" href="../../assets/stylesheets/main.57a0d79d.min.css">
+      
+        
+        <link rel="stylesheet" href="../../assets/stylesheets/palette.fb2fffe2.min.css">
+      
+      
+
+
+    
+    
+      
+    
+    
+      
+        
+        
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+        <link rel="stylesheet" href="https://fonts.googleapis.com/css?family=Roboto:300,300i,400,400i,700,700i%7CRoboto+Mono:400,400i,700,700i&display=fallback">
+        <style>:root{--md-text-font:"Roboto";--md-code-font:"Roboto Mono"}</style>
+      
+    
+    
+    <script>__md_scope=new URL("../..",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    
+      
+
+    
+    
+  </head>
+  
+  
+    
+    
+      
+    
+    
+    
+    
+    <body dir="ltr" data-md-color-scheme="default" data-md-color-primary="custom" data-md-color-accent="indigo">
+  
+    
+    <input class="md-toggle" data-md-toggle="drawer" type="checkbox" id="__drawer" autocomplete="off">
+    <input class="md-toggle" data-md-toggle="search" type="checkbox" id="__search" autocomplete="off">
+    <label class="md-overlay" for="__drawer"></label>
+    <div data-md-component="skip">
+      
+        
+        <a href="#gradus-web-ui" class="md-skip">
+          跳转至
+        </a>
+      
+    </div>
+    <div data-md-component="announce">
+      
+    </div>
+    
+    
+      
+
+  
+
+<header class="md-header md-header--shadow" data-md-component="header">
+  <nav class="md-header__inner md-grid" aria-label="页眉">
+    <a href="../" title="Gradus" class="md-header__button md-logo" aria-label="Gradus" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
+
+    </a>
+    <label class="md-header__button md-icon" for="__drawer">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M3 6h18v2H3zm0 5h18v2H3zm0 5h18v2H3z"/></svg>
+    </label>
+    <div class="md-header__title" data-md-component="header-title">
+      <div class="md-header__ellipsis">
+        <div class="md-header__topic">
+          <span class="md-ellipsis">
+            Gradus
+          </span>
+        </div>
+        <div class="md-header__topic" data-md-component="header-topic">
+          <span class="md-ellipsis">
+            
+              Web 前端
+            
+          </span>
+        </div>
+      </div>
+    </div>
+    
+      
+        <form class="md-header__option" data-md-component="palette">
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="" data-md-color-scheme="default" data-md-color-primary="custom" data-md-color-accent="indigo"  aria-label="Switch to dark mode"  type="radio" name="__palette" id="__palette_0">
+    
+      <label class="md-header__button md-icon" title="Switch to dark mode" for="__palette_1" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a4 4 0 0 0-4 4 4 4 0 0 0 4 4 4 4 0 0 0 4-4 4 4 0 0 0-4-4m0 10a6 6 0 0 1-6-6 6 6 0 0 1 6-6 6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"/></svg>
+      </label>
+    
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="" data-md-color-scheme="slate" data-md-color-primary="custom" data-md-color-accent="indigo"  aria-label="Switch to light mode"  type="radio" name="__palette" id="__palette_1">
+    
+      <label class="md-header__button md-icon" title="Switch to light mode" for="__palette_0" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 18c-.89 0-1.74-.2-2.5-.55C11.56 16.5 13 14.42 13 12s-1.44-4.5-3.5-5.45C10.26 6.2 11.11 6 12 6a6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"/></svg>
+      </label>
+    
+  
+</form>
+      
+    
+    
+      <script>var palette=__md_get("__palette");if(palette&&palette.color){if("(prefers-color-scheme)"===palette.color.media){var media=matchMedia("(prefers-color-scheme: light)"),input=document.querySelector(media.matches?"[data-md-color-media='(prefers-color-scheme: light)']":"[data-md-color-media='(prefers-color-scheme: dark)']");palette.color.media=input.getAttribute("data-md-color-media"),palette.color.scheme=input.getAttribute("data-md-color-scheme"),palette.color.primary=input.getAttribute("data-md-color-primary"),palette.color.accent=input.getAttribute("data-md-color-accent")}for(var[key,value]of Object.entries(palette.color))document.body.setAttribute("data-md-color-"+key,value)}</script>
+    
+    
+      <div class="md-header__option">
+  <div class="md-select">
+    
+    <button class="md-header__button md-icon" aria-label="选择当前语言">
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="m12.87 15.07-2.54-2.51.03-.03A17.5 17.5 0 0 0 14.07 6H17V4h-7V2H8v2H1v2h11.17C11.5 7.92 10.44 9.75 9 11.35 8.07 10.32 7.3 9.19 6.69 8h-2c.73 1.63 1.73 3.17 2.98 4.56l-5.09 5.02L4 19l5-5 3.11 3.11zM18.5 10h-2L12 22h2l1.12-3h4.75L21 22h2zm-2.62 7 1.62-4.33L19.12 17z"/></svg>
+    </button>
+    <div class="md-select__inner">
+      <ul class="md-select__list">
+        
+          <li class="md-select__item">
+            <a href="../../webui/" hreflang="en" class="md-select__link">
+              English
+            </a>
+          </li>
+        
+          <li class="md-select__item">
+            <a href="./" hreflang="zh" class="md-select__link">
+              中文
+            </a>
+          </li>
+        
+      </ul>
+    </div>
+  </div>
+</div>
+    
+    
+      
+      
+        <label class="md-header__button md-icon" for="__search">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        </label>
+        <div class="md-search" data-md-component="search" role="dialog">
+  <label class="md-search__overlay" for="__search"></label>
+  <div class="md-search__inner" role="search">
+    <form class="md-search__form" name="search">
+      <input type="text" class="md-search__input" name="query" aria-label="搜索" placeholder="搜索" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" data-md-component="search-query" required>
+      <label class="md-search__icon md-icon" for="__search">
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"/></svg>
+      </label>
+      <nav class="md-search__options" aria-label="查找">
+        
+        <button type="reset" class="md-search__icon md-icon" title="清空当前内容" aria-label="清空当前内容" tabindex="-1">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
+        </button>
+      </nav>
+      
+    </form>
+    <div class="md-search__output">
+      <div class="md-search__scrollwrap" tabindex="0" data-md-scrollfix>
+        <div class="md-search-result" data-md-component="search-result">
+          <div class="md-search-result__meta">
+            正在初始化搜索引擎
+          </div>
+          <ol class="md-search-result__list" role="presentation"></ol>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+      
+    
+    
+      <div class="md-header__source">
+        <a href="https://github.com/Zhen-LinHuo/gradus" title="前往仓库" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"/></svg>
+  </div>
+  <div class="md-source__repository">
+    GitHub
+  </div>
+</a>
+      </div>
+    
+  </nav>
+  
+</header>
+    
+    <div class="md-container" data-md-component="container">
+      
+      
+        
+          
+        
+      
+      <main class="md-main" data-md-component="main">
+        <div class="md-main__inner md-grid">
+          
+            
+              
+              <div class="md-sidebar md-sidebar--primary" data-md-component="sidebar" data-md-type="navigation" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+
+
+<nav class="md-nav md-nav--primary" aria-label="导航栏" data-md-level="0">
+  <label class="md-nav__title" for="__drawer">
+    <a href="../" title="Gradus" class="md-nav__button md-logo" aria-label="Gradus" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
+
+    </a>
+    Gradus
+  </label>
+  
+    <div class="md-nav__source">
+      <a href="https://github.com/Zhen-LinHuo/gradus" title="前往仓库" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"/></svg>
+  </div>
+  <div class="md-source__repository">
+    GitHub
+  </div>
+</a>
+    </div>
+  
+  <ul class="md-nav__list" data-md-scrollfix>
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    首页
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../architecture/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    架构
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../contract/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    安装器契约
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../pages/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    页面规格
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../install-flow/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    安装流程
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../implementation/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    实现
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../testing/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    验收测试
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+    
+  
+  
+  
+    <li class="md-nav__item md-nav__item--active">
+      
+      <input class="md-nav__toggle md-toggle" type="checkbox" id="__toc">
+      
+      
+        
+      
+      
+        <label class="md-nav__link md-nav__link--active" for="__toc">
+          
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Web 前端
+  
+
+    
+  </span>
+  
+  
+
+          <span class="md-nav__icon md-icon"></span>
+        </label>
+      
+      <a href="./" class="md-nav__link md-nav__link--active">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Web 前端
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+      
+        
+
+<nav class="md-nav md-nav--secondary" aria-label="目录">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      目录
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#_1" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        技术栈
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#_2" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        主题
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="主题">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#_3" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        署名
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#_4" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        布局
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#_5" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        浏览器做得更好的地方
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#api" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        API
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="API">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#_6" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        消息形状
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#_7" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        表格、分组与汇总块（线格式）
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#_8" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        从设置到安装
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#_9" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        可达性
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#_10" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        两种机器
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#_11" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        鉴权
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#tls" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        TLS
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#live" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        live 介质
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#_12" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        用哪个前端
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#_13" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        非目标
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+      
+    </li>
+  
+
+    
+  </ul>
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+            
+              
+              <div class="md-sidebar md-sidebar--secondary" data-md-component="sidebar" data-md-type="toc" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+<nav class="md-nav md-nav--secondary" aria-label="目录">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      目录
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#_1" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        技术栈
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#_2" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        主题
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="主题">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#_3" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        署名
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#_4" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        布局
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#_5" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        浏览器做得更好的地方
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#api" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        API
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="API">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#_6" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        消息形状
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#_7" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        表格、分组与汇总块（线格式）
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#_8" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        从设置到安装
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#_9" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        可达性
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#_10" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        两种机器
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#_11" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        鉴权
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#tls" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        TLS
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#live" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        live 介质
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#_12" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        用哪个前端
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#_13" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        非目标
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+          
+          
+            <div class="md-content" data-md-component="content">
+              
+              <article class="md-content__inner md-typeset">
+                
+                  
+
+
+
+<h1 id="gradus-web-ui">Gradus Web UI<a class="headerlink" href="#gradus-web-ui" title="Permanent link">&para;</a></h1>
+<p>安装器的 Web 面：与驱动 TUI 相同的核心状态机
+（<code>gradus/review.scm</code>、<code>gradus/wizard.scm</code>、<code>gradus/selection.scm</code>、
+<code>gradus/fs.scm</code>），由浏览器渲染。按 <code>architecture.md</code> 所述，Web 前端是核心的
+客户端——它渲染字段、提交答案、轮询进度——从不持有安装状态。</p>
+<h2 id="_1">技术栈<a class="headerlink" href="#_1" title="Permanent link">&para;</a></h2>
+<p>刻意<strong>原生</strong>：静态 HTML + CSS + JS，由 Guile web 服务器与 XML API 一同直接提供。
+没有构建链、没有 npm、没有 CI 的 node 步骤——资源直接运行于安装环境（live ISO、
+离线局域网）。交互就是 <code>fetch</code> + DOM；若某个界面需要更重的状态，可以加入一份
+内置的 <code>preact/htm</code> 文件，同样无需构建步骤。</p>
+<div class="highlight"><pre><span></span><code>gradus/web/
+  index.html      单页外壳：步骤导航 + 视图容器
+  frame.css       布局骨架（顶部步骤条、表单列、底部动作区）
+  tokens/*.css    每个在册风格一份（自定义属性，亮色 + 暗色）
+  app.js          核心 API 客户端 + 字段渲染器 + 进度轮询器
+</code></pre></div>
+<h2 id="_2">主题<a class="headerlink" href="#_2" title="Permanent link">&para;</a></h2>
+<p>令牌遵循在册词汇表约定：每种风格是一个 <code>tokens/＜style＞.css</code> 的自定义属性
+（<code>--color-*</code>、<code>--font-*</code>、<code>--space-*</code>、<code>--radius-*</code>），亮色作用域在 <code>:root</code>，
+暗色在 <code>[data-theme="dark"]</code>。框架只读取自定义属性，因此换风格 = 换一张样式表。
+暗色模式跟随 <code>prefers-color-scheme</code>，并通过 <code>data-theme</code> 提供手动覆盖。</p>
+<p>当前提供的令牌文件：<strong>apple</strong>、<strong>expo</strong>、<strong>dell-1996</strong>、<strong>opencode</strong>。
+外壳默认加载 <strong>opencode</strong> —— 这块屏幕大多由标识符而非散文构成，因此它的等宽
+只用在值上、正文仍保持无衬线 —— 其余三套在切换器上一键可达。其他在册风格
+随时可以按同样方式生成。</p>
+<p>离线规则：不使用网络字体。每个令牌文件都指明系统/内置字体栈；其身份依赖授权字体
+（Sohne、Aeonik Pro）的风格按各自的替换表回退。</p>
+<h3 id="_3">署名<a class="headerlink" href="#_3" title="Permanent link">&para;</a></h3>
+<p>风格词汇——存在哪些风格、它们叫什么——沿用 <code>VoltAgent/awesome-design-md</code>
+（MIT）中的 DESIGN.md 合集，apple、expo、dell-1996、opencode 均列于其中；
+DESIGN.md 格式本身是 Google 的规范（<code>google-labs-code/design.md</code>，
+Apache-2.0）。两者都与本仓库的 AGPL-3.0-or-later 兼容。</p>
+<p>令牌文件是为本项目撰写的：没有从那些文档中复制任何调色板、组件样式或规则。
+这些名字描述的是它们所模仿的观感，不暗示与背后公司存在任何关联；也不打包
+任何字体——每个字体栈都指明系统字体加回退。</p>
+<p>从外部引入一种风格时适用两条规则。其许可必须是 MIT、Apache-2.0 或 CC-BY；
+任何非商业或禁止演绎的许可（CC-BY-NC、CC-BY-ND、SSPL）一律拒绝，因为
+AGPL-3.0 承载不了它们。并且它的来源必须在此具名，使读者能分清哪些是我们的、
+哪些不是。提供给 Guix 上游的任何内容都不出自 <code>tokens/</code>：那些补丁是 GPL-3.0，
+且是为那棵树写的（见 <code>implementation.md</code>）。</p>
+<h2 id="_4">布局<a class="headerlink" href="#_4" title="Permanent link">&para;</a></h2>
+<p>步骤列表放在<strong>左侧栏</strong>，而不是横向铺在顶部：竖排能容纳向导未来的任意步骤数
+而不需要换行成第二行，同时整条路径一眼看全——YaST 与 Agama 出于同一理由
+采用这个形状。风格选择与深浅色切换是<strong>侧栏底部的两个控件</strong>——一个风格下拉，
+一个三态按钮（跟随系统/浅色/深色）——不干扰步骤列表，且随路径滚动时始终可见。
+页面内容在侧栏让出的空间里居中。</p>
+<h2 id="_5">浏览器做得更好的地方<a class="headerlink" href="#_5" title="Permanent link">&para;</a></h2>
+<p><code>pages.md</code> 中的页面集合对两个前端是相同的。浏览器只是改变了其中两个页面的<em>手感</em>，
+而不是它们收集什么：</p>
+<ul>
+<li><strong>每个列表都完整可见且可过滤。</strong> 语言、时区、键盘、包组与磁盘列表渲染为原生
+  可滚动控件并带过滤框。没有任何内容被藏在操作者够不到的折叠之下，也没有任何
+  选项需要盲选。核心始终返回完整的选项列表；前端只决定一次在屏幕上显示多少。</li>
+<li><strong>存储以表格编辑，而不是表单。</strong> <code>storage.mounts</code> 中的每块盘是一行：设备、同意、
+  挂载点、文件系统、尺寸、挂载选项。挂载点一列提供四个<strong>预设</strong>（<code>/</code>、<code>/home</code>、
+  <code>/data</code>、<code>/gnu</code>）加上任何绝对路径，且 <code>/gnu</code> 那一行内嵌 <code>pages.md</code> 中的说明——
+  那里放着什么，以及那块盘丢失会发生什么。加一块盘就是加一行；删一块盘就是删一行。</li>
+</ul>
+<p>两者都是对 schema 已接受的答案所做的渲染选择，因此 TUI 与 <code>--answers</code>
+无需等待浏览器就能获得同样的能力。</p>
+<h2 id="api">API<a class="headerlink" href="#api" title="Permanent link">&para;</a></h2>
+<p>核心通过同一台状态机暴露一个 XML API。前端读取向导状态、提交字段值、轮询进度；
+核心在每次状态转移时校验，因此一个无效答案会被拒绝，所用的类型化条件与 CLI 报告的
+完全相同。</p>
+<p>选择 XML 作线格式，是因为 Guile 自己当不了线格式：核心的数据是 S 表达式，而浏览器
+没有读取 S 表达式的读取器。XML 是 S 表达式最接近的可移植形态——两者都是由具名节点
+构成、没有固定元数的树——所以 <code>sxml-&gt;xml</code> 与 <code>xml-&gt;sxml</code> 把同一结构原样搬过去，途中
+不发明任何东西：不改键名，也不必在"列表"与"对象"之间做区分。浏览器回传的是按字段
+顺序排列的值，正是 <code>page-apply</code> 要接收的形状。</p>
+<table>
+<thead>
+<tr>
+<th style="text-align: left;">方法</th>
+<th style="text-align: left;">路径</th>
+<th style="text-align: left;">用途</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;">POST</td>
+<td style="text-align: left;"><code>/api/pair</code></td>
+<td style="text-align: left;">用配对码换取会话 cookie——LAN 监听器上其他端点都要求它；它是唯一开放的路由</td>
+</tr>
+<tr>
+<td style="text-align: left;">GET</td>
+<td style="text-align: left;"><code>/api/wizard</code></td>
+<td style="text-align: left;">当前步骤、其字段、字段值与选项列表</td>
+</tr>
+<tr>
+<td style="text-align: left;">POST</td>
+<td style="text-align: left;"><code>/api/wizard/next</code></td>
+<td style="text-align: left;">前进一个步骤；执行该步骤的校验</td>
+</tr>
+<tr>
+<td style="text-align: left;">POST</td>
+<td style="text-align: left;"><code>/api/wizard/back</code></td>
+<td style="text-align: left;">后退一个步骤</td>
+</tr>
+<tr>
+<td style="text-align: left;">POST</td>
+<td style="text-align: left;"><code>/api/wizard/jump</code></td>
+<td style="text-align: left;">按索引跳到某步骤；中间若有页面必须先答，则拒绝</td>
+</tr>
+<tr>
+<td style="text-align: left;">POST</td>
+<td style="text-align: left;"><code>/api/wizard/values</code></td>
+<td style="text-align: left;">设置当前步骤的字段值</td>
+</tr>
+<tr>
+<td style="text-align: left;">POST</td>
+<td style="text-align: left;"><code>/api/install/begin</code></td>
+<td style="text-align: left;">第一次确认（擦除同意）</td>
+</tr>
+<tr>
+<td style="text-align: left;">GET</td>
+<td style="text-align: left;"><code>/api/review</code></td>
+<td style="text-align: left;">渲染出的声明及其背后的 answers</td>
+</tr>
+<tr>
+<td style="text-align: left;">POST</td>
+<td style="text-align: left;"><code>/api/install/run</code></td>
+<td style="text-align: left;">第二次确认；启动安装</td>
+</tr>
+<tr>
+<td style="text-align: left;">GET</td>
+<td style="text-align: left;"><code>/api/progress</code></td>
+<td style="text-align: left;">阶段、日志尾部、退出状态</td>
+</tr>
+</tbody>
+</table>
+<p>该 API 是状态机的传输层，而不是状态机的第二份实现：每一次变更都经过 TUI 所调用的
+同一套校验，而安装本身就是同一次 <code>guix system init</code>。</p>
+<h3 id="_6">消息形状<a class="headerlink" href="#_6" title="Permanent link">&para;</a></h3>
+<p>每个响应一个元素。属性说明"这是什么"，子元素说明"它说什么"。</p>
+<div class="highlight"><pre><span></span><code><span class="cm">&lt;!-- GET /api/wizard --&gt;</span>
+<span class="nt">&lt;wizard</span><span class="w"> </span><span class="na">step=</span><span class="s">"locale"</span><span class="w"> </span><span class="na">index=</span><span class="s">"1"</span><span class="w"> </span><span class="na">language=</span><span class="s">"1"</span><span class="w"> </span><span class="na">can-back=</span><span class="s">"yes"</span><span class="w"> </span><span class="na">can-next=</span><span class="s">"yes"</span><span class="nt">&gt;</span>
+<span class="w">  </span><span class="nt">&lt;title&gt;</span>Localisation<span class="nt">&lt;/title&gt;</span>
+<span class="w">  </span><span class="nt">&lt;intro&gt;&lt;/intro&gt;</span>
+<span class="w">  </span><span class="nt">&lt;steps&gt;</span>
+<span class="w">    </span><span class="nt">&lt;step</span><span class="w"> </span><span class="na">name=</span><span class="s">"language"</span><span class="w"> </span><span class="na">index=</span><span class="s">"0"</span><span class="w"> </span><span class="na">title=</span><span class="s">"Interface language"</span><span class="w"> </span><span class="na">current=</span><span class="s">"no"</span><span class="nt">/&gt;</span>
+<span class="w">    </span><span class="nt">&lt;step</span><span class="w"> </span><span class="na">name=</span><span class="s">"locale"</span><span class="w"> </span><span class="na">index=</span><span class="s">"1"</span><span class="w"> </span><span class="na">title=</span><span class="s">"Localisation"</span><span class="w"> </span><span class="na">current=</span><span class="s">"yes"</span><span class="nt">/&gt;</span>
+<span class="w">    </span><span class="cm">&lt;!-- 每步一个，按向导顺序 --&gt;</span>
+<span class="w">  </span><span class="nt">&lt;/steps&gt;</span>
+<span class="w">  </span><span class="nt">&lt;fields&gt;</span>
+<span class="w">    </span><span class="nt">&lt;field</span><span class="w"> </span><span class="na">label=</span><span class="s">"Keyboard layout"</span><span class="w"> </span><span class="na">kind=</span><span class="s">"menu"</span><span class="w"> </span><span class="na">value=</span><span class="s">"us"</span><span class="nt">&gt;</span>
+<span class="w">      </span><span class="nt">&lt;option&gt;</span>us<span class="nt">&lt;/option&gt;</span>
+<span class="w">      </span><span class="nt">&lt;option&gt;</span>gb<span class="nt">&lt;/option&gt;</span>
+<span class="w">      </span><span class="cm">&lt;!-- 完整列表，绝不只给样例 --&gt;</span>
+<span class="w">    </span><span class="nt">&lt;/field&gt;</span>
+<span class="w">    </span><span class="nt">&lt;field</span><span class="w"> </span><span class="na">label=</span><span class="s">"NTP servers"</span><span class="w"> </span><span class="na">kind=</span><span class="s">"text"</span><span class="w"> </span><span class="na">value=</span><span class="s">"0.pool.ntp.org"</span><span class="nt">&gt;&lt;/field&gt;</span>
+<span class="w">  </span><span class="nt">&lt;/fields&gt;</span>
+<span class="nt">&lt;/wizard&gt;</span>
+</code></pre></div>
+<table>
+<thead>
+<tr>
+<th style="text-align: left;">消息</th>
+<th style="text-align: left;">形状</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;"><code>POST /api/wizard/values</code></td>
+<td style="text-align: left;"><code>&lt;values&gt;&lt;value&gt;…&lt;/value&gt;&lt;/values&gt;</code>——每个字段一个，按字段顺序</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>POST /api/wizard/jump</code></td>
+<td style="text-align: left;"><code>&lt;jump&gt;&lt;index&gt;3&lt;/index&gt;&lt;/jump&gt;</code></td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>POST /api/pair</code></td>
+<td style="text-align: left;"><code>&lt;pair&gt;&lt;code&gt;…&lt;/code&gt;&lt;/pair&gt;</code></td>
+</tr>
+<tr>
+<td style="text-align: left;">无需多言的成功</td>
+<td style="text-align: left;"><code>&lt;status ok="yes"/&gt;</code></td>
+</tr>
+<tr>
+<td style="text-align: left;">任何拒绝</td>
+<td style="text-align: left;"><code>&lt;error code="400"&gt;&lt;message&gt;…&lt;/message&gt;&lt;detail&gt;…&lt;/detail&gt;&lt;/error&gt;</code></td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>GET /api/review</code></td>
+<td style="text-align: left;"><code>&lt;review prepared="no"&gt;…&lt;summary&gt;&lt;row&gt;&lt;key&gt;…&lt;/key&gt;&lt;value&gt;…&lt;/value&gt;&lt;/row&gt;…&lt;/summary&gt;&lt;/review&gt;</code></td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>GET /api/progress</code></td>
+<td style="text-align: left;"><code>&lt;progress stage="idle"&gt;&lt;log&gt;…&lt;/log&gt;&lt;/progress&gt;</code></td>
+</tr>
+</tbody>
+</table>
+<p><code>kind</code> 只能是 <code>text</code>、<code>secret</code>、<code>menu</code>、<code>check</code>、<code>multi</code>、<code>table</code>、<code>action</code>
+与 <code>note</code>——即 <code>pages.md</code> 定义的那套词汇，也就是全部。值按字段顺序
+传递，因为那正是 <code>page-fields</code> 产出它们的顺序、也是 <code>page-apply</code> 接收它们的顺序
+—— 与控制台读取的顺序相同。</p>
+<p>声明了实体（<code>&lt;!DOCTYPE</code>）的请求体会在解析器看到之前被拒绝：Guile 的解析器会解析
+外部实体，而一个请求绝不应该指定本机上的文件。</p>
+<h3 id="_7">表格、分组与汇总块（线格式）<a class="headerlink" href="#_7" title="Permanent link">&para;</a></h3>
+<p>一个 <code>table</code> 控件携带它的列、它的行，以及本页允许的行操作。行以 <code>&lt;row&gt;</code> 传递，
+单元格按列顺序以 <code>&lt;cell&gt;</code> 传递，菜单列与字段一样用 <code>&lt;option&gt;</code> 列出选项：</p>
+<div class="highlight"><pre><span></span><code><span class="nt">&lt;field</span><span class="w"> </span><span class="na">label=</span><span class="s">"替代服务"</span><span class="w"> </span><span class="na">kind=</span><span class="s">"table"</span><span class="nt">&gt;</span>
+<span class="w">  </span><span class="nt">&lt;column</span><span class="w"> </span><span class="na">name=</span><span class="s">"Name"</span><span class="w"> </span><span class="na">kind=</span><span class="s">"text"</span><span class="nt">/&gt;</span>
+<span class="w">  </span><span class="nt">&lt;column</span><span class="w"> </span><span class="na">name=</span><span class="s">"URL"</span><span class="w"> </span><span class="na">kind=</span><span class="s">"text"</span><span class="nt">/&gt;</span>
+<span class="w">  </span><span class="nt">&lt;column</span><span class="w"> </span><span class="na">name=</span><span class="s">"Kind"</span><span class="w"> </span><span class="na">kind=</span><span class="s">"menu"</span><span class="nt">&gt;</span>
+<span class="w">    </span><span class="nt">&lt;option&gt;</span>official<span class="nt">&lt;/option&gt;&lt;option&gt;</span>mirror<span class="nt">&lt;/option&gt;&lt;option&gt;</span>builder<span class="nt">&lt;/option&gt;</span>
+<span class="w">  </span><span class="nt">&lt;/column&gt;</span>
+<span class="w">  </span><span class="nt">&lt;actions&gt;&lt;action&gt;</span>add<span class="nt">&lt;/action&gt;&lt;action&gt;</span>edit<span class="nt">&lt;/action&gt;</span>
+<span class="w">           </span><span class="nt">&lt;action&gt;</span>remove<span class="nt">&lt;/action&gt;&lt;action&gt;</span>up<span class="nt">&lt;/action&gt;&lt;action&gt;</span>down<span class="nt">&lt;/action&gt;&lt;/actions&gt;</span>
+<span class="w">  </span><span class="nt">&lt;detail&gt;</span>
+<span class="w">    </span><span class="nt">&lt;column</span><span class="w"> </span><span class="na">name=</span><span class="s">"Key"</span><span class="w"> </span><span class="na">kind=</span><span class="s">"text"</span><span class="nt">/&gt;</span>
+<span class="w">    </span><span class="nt">&lt;column</span><span class="w"> </span><span class="na">name=</span><span class="s">"Test result"</span><span class="w"> </span><span class="na">kind=</span><span class="s">"text"</span><span class="nt">/&gt;</span>
+<span class="w">  </span><span class="nt">&lt;/detail&gt;</span>
+<span class="w">  </span><span class="nt">&lt;row&gt;&lt;cell&gt;</span>sjtu<span class="nt">&lt;/cell&gt;&lt;cell&gt;</span>https://mirror.sjtu.edu.cn/guix<span class="nt">&lt;/cell&gt;</span>
+<span class="w">       </span><span class="nt">&lt;cell&gt;</span>mirror<span class="nt">&lt;/cell&gt;&lt;cell&gt;&lt;/cell&gt;&lt;cell&gt;&lt;/cell&gt;&lt;/row&gt;</span>
+<span class="nt">&lt;/field&gt;</span>
+</code></pre></div>
+<p><code>&lt;detail&gt;</code> 是<strong>行页</strong>收集的列：表格只显示摘要列，<code>edit</code> 打开该行的页面。
+没有 <code>&lt;detail&gt;</code> 的表格把所有内容都放在摘要列里。只读汇总表就是<strong>没有 <code>&lt;actions&gt;</code></strong>
+的同一个元素——前端渲染行，不画按钮。</p>
+<p><strong>分组</strong>是只有标题的控件，它开启一段控件；页面结束时关闭该段。它像任何无值控件
+一样在值列表里贡献一个空值，因此真实值的位置不会移动：</p>
+<div class="highlight"><pre><span></span><code><span class="nt">&lt;field</span><span class="w"> </span><span class="na">label=</span><span class="s">"System disk"</span><span class="w"> </span><span class="na">kind=</span><span class="s">"section"</span><span class="w"> </span><span class="na">value=</span><span class="s">""</span><span class="nt">/&gt;</span>
+</code></pre></div>
+<p><strong>「安装设置」屏</strong>是一页，其控件是 <code>summary</code>。每个 summary 指名它所代表的页面，
+所以「更改」是一次跳转，而不是另一种调用：</p>
+<div class="highlight"><pre><span></span><code><span class="nt">&lt;wizard</span><span class="w"> </span><span class="na">step=</span><span class="s">"settings"</span><span class="w"> </span><span class="na">index=</span><span class="s">"1"</span><span class="w"> </span><span class="err">…</span><span class="nt">&gt;</span>
+<span class="w">  </span><span class="nt">&lt;fields&gt;</span>
+<span class="w">    </span><span class="nt">&lt;field</span><span class="w"> </span><span class="na">kind=</span><span class="s">"summary"</span><span class="w"> </span><span class="na">label=</span><span class="s">"本地化"</span><span class="w"> </span><span class="na">page=</span><span class="s">"locale"</span><span class="nt">&gt;</span>
+<span class="w">      </span><span class="nt">&lt;row</span><span class="w"> </span><span class="na">key=</span><span class="s">"语言"</span><span class="nt">&gt;&lt;value&gt;</span>English<span class="nt">&lt;/value&gt;&lt;/row&gt;</span>
+<span class="w">      </span><span class="nt">&lt;row</span><span class="w"> </span><span class="na">key=</span><span class="s">"键盘"</span><span class="nt">&gt;&lt;value&gt;</span>us<span class="nt">&lt;/value&gt;&lt;/row&gt;</span>
+<span class="w">    </span><span class="nt">&lt;/field&gt;</span>
+<span class="w">    </span><span class="nt">&lt;field</span><span class="w"> </span><span class="na">kind=</span><span class="s">"summary"</span><span class="w"> </span><span class="na">label=</span><span class="s">"存储"</span><span class="w"> </span><span class="na">page=</span><span class="s">"storage"</span><span class="w"> </span><span class="na">read_only=</span><span class="s">"no"</span><span class="nt">&gt;</span>
+<span class="w">      </span><span class="nt">&lt;row</span><span class="w"> </span><span class="na">key=</span><span class="s">"磁盘"</span><span class="nt">&gt;&lt;value&gt;</span>/dev/vda（24<span class="w"> </span>GiB）<span class="nt">&lt;/value&gt;&lt;/row&gt;</span>
+<span class="w">    </span><span class="nt">&lt;/field&gt;</span>
+<span class="w">    </span><span class="nt">&lt;field</span><span class="w"> </span><span class="na">kind=</span><span class="s">"summary"</span><span class="w"> </span><span class="na">label=</span><span class="s">"live 环境"</span><span class="w"> </span><span class="na">page=</span><span class="s">""</span><span class="w"> </span><span class="na">read_only=</span><span class="s">"yes"</span><span class="nt">&gt;</span>
+<span class="w">      </span><span class="nt">&lt;row</span><span class="w"> </span><span class="na">key=</span><span class="s">"固件"</span><span class="nt">&gt;&lt;value&gt;</span>BIOS<span class="nt">&lt;/value&gt;&lt;/row&gt;</span>
+<span class="w">    </span><span class="nt">&lt;/field&gt;</span>
+<span class="w">    </span><span class="nt">&lt;field</span><span class="w"> </span><span class="na">kind=</span><span class="s">"action"</span><span class="w"> </span><span class="na">label=</span><span class="s">"查看声明"</span><span class="w"> </span><span class="na">value=</span><span class="s">""</span><span class="nt">/&gt;</span>
+<span class="w">    </span><span class="nt">&lt;field</span><span class="w"> </span><span class="na">kind=</span><span class="s">"action"</span><span class="w"> </span><span class="na">label=</span><span class="s">"安装"</span><span class="w"> </span><span class="na">value=</span><span class="s">""</span><span class="nt">/&gt;</span>
+<span class="w">  </span><span class="nt">&lt;/fields&gt;</span>
+<span class="nt">&lt;/wizard&gt;</span>
+</code></pre></div>
+<p>summary <strong>不携带任何值</strong>：它的行是其它页面拥有的答案的渲染，把它们回传，等于给同一个
+设置安排第二个写者（<code>pages.md</code> 规则 4）。<code>page</code> 属性是「更改」要打开的页面；
+为空表示该块不可打开，<code>read_only="yes"</code> 对否则会提供该动作的前端明说这一点。</p>
+<p>「安装设置」屏<strong>没有「下一步」</strong>：跳到 <code>install</code> 是唯一的前进方式，用
+<code>POST /api/wizard/jump</code> 指向安装步骤来完成。</p>
+<h3 id="_8">从设置到安装<a class="headerlink" href="#_8" title="Permanent link">&para;</a></h3>
+<p>「安装设置」屏上按「安装」即调用 <code>POST /api/install/begin</code>
+（<code>contract.md</code> 的擦除同意）：声明被准备好，审查变为 <code>prepared="yes"</code>，
+随后进入 Install 屏。Install 屏提供<strong>开始</strong>，调用 <code>POST /api/install/run</code>，
+并持续读取 <code>GET /api/progress</code>，直到日志显示安装完成。</p>
+<p>从设置屏跳到任一子页<strong>不需要回答任何东西</strong>；返回时回到设置屏。
+跳到 Install 而声明尚未准备好，会被 <code>409</code> 拒绝并给出原因。</p>
+<h2 id="_9">可达性<a class="headerlink" href="#_9" title="Permanent link">&para;</a></h2>
+<p>服务器绑定到 live 环境的地址，使同一网络上的第二台机器能够驱动安装——
+控制台 TUI 通过串口服务的无头场景，改由 HTTP 提供。地址与自签名证书的指纹
+打印在被安装机器的控制台上，因为一张无人能核验的证书，等于邀请别人把 root
+口令敲进错误的页面。</p>
+<p>监听地址是一个<strong>参数</strong>而非常量：只有本机要访问时用 <code>127.0.0.1</code>；live 介质上用
+<code>0.0.0.0</code>——介质自己没有浏览器，页面要从网络上另一台机器读取，绑 loopback 就没有
+可连之处。</p>
+<h2 id="_10">两种机器<a class="headerlink" href="#_10" title="Permanent link">&para;</a></h2>
+<p>Web 前端是一条路径，不是唯一路径，且绝不可假设控制台存在。</p>
+<ul>
+<li><strong>机器有某种输出，而操作者在别处。</strong> 屏幕、串口、服务处理器的控制台——
+  存在某个可读之处，会话的信任锚就取自它。这是 Web 前端唯一会驱动安装的情形。</li>
+<li><strong>机器完全没有输出</strong> —— 没有视频口也没有串口的 NAS 或软路由。安装是
+  <strong>无人值守</strong>的：答案在另一台机器上准备好，随介质携带或在启动时取回，
+  浏览器不驱动任何东西。这正是 <code>contract.md</code> 中的 <code>--answers</code>，
+  它不需要配对、不需要指纹、也不需要控制台。</li>
+</ul>
+<p>交互路径无法建立其信任锚时，答案是走无人值守路径，而不是放松检查。
+控制台从不被假设；唯一被假设的是：谁要交互式驱动，谁就得拿出会话建立时所用的凭据。</p>
+<h2 id="_11">鉴权<a class="headerlink" href="#_11" title="Permanent link">&para;</a></h2>
+<p>loopback 监听器什么都不问。本机上的浏览器没有可被攻击的网络路径，而本地安装正是
+这种情形。</p>
+<p>LAN 监听器要求证明操作者能读到这台机器的输出。证明就是<strong>配对码</strong>，与其他输出印在
+同一处：</p>
+<div class="highlight"><pre><span></span><code>Web UI:              https://192.168.1.5:8443/
+pairing code:        K7M2QDXZ
+certificate SHA-256: a65fdc99d251d045ee97a079261080f675e67ce9e85456bd84c256ffde52fde1
+</code></pre></div>
+<p>配对码在服务器启动时生成，在 <code>POST /api/pair</code> 处一次性换取会话 cookie，此后每个
+LAN 请求都必须携带它；没有它，API 回 <code>401</code>，什么都不渲染。</p>
+<p>它精确买到的是：网络上的其他人无法驱动这次安装。它买不到的是：它不能证明这台机器
+是它自称的那台——那是指纹的职责，而两者都来自只有身处这台机器的人才能读到的输出。
+两者互不替代。</p>
+<h2 id="tls">TLS<a class="headerlink" href="#tls" title="Permanent link">&para;</a></h2>
+<p>LAN 监听器是 HTTPS，因为配对码以及随后的口令本会沿同一条明文线路传输。</p>
+<ul>
+<li>服务器启动时由 <code>certtool</code> 生成自签名证书与私钥，放在一个全新的临时目录里，
+  控制台打印证书的 SHA-256。操作者拿它与浏览器拒绝信任的那个比对——同一种形状，
+  肉眼可比。</li>
+<li>loopback 监听器保持纯 HTTP。没有任何东西离开本机，而本地安装不该为一条不可能
+  被监听的连接弹出证书警告。</li>
+<li>两个监听器在同一进程中并行。若 LAN 那个起不来——没有 gnutls、没有 certtool、
+  端口被占——它会说明原因，而 loopback 继续服务：一种传输不可用，不许把安装器
+  一起拖下水。</li>
+</ul>
+<p><code>gradus/tls.scm</code> 是唯一触碰 gnutls 的模块，且按需加载，因此那些从不在 LAN 上
+监听的模式永远不需要它。</p>
+<h2 id="live">live 介质<a class="headerlink" href="#live" title="Permanent link">&para;</a></h2>
+<p>Web 前端从介质上运行，所以介质要带上它——离线局域网的全部所需都来自这个镜像：
+没有 CDN、没有 npm、没有 registry。</p>
+<ul>
+<li><code>gradus/web/</code> —— 外壳、四个 token 文件、<code>app.js</code>。服务器从磁盘提供它们，
+  不从任何别处取。</li>
+<li><code>GRADUS_WEB_ROOT</code> —— 这些文件的位置，为 live 系统设置好，免得安装器去猜。
+  既不在检出目录里、又没有这个变量时，交互模式回退到控制台（见上节）：不在场的
+  资源无法凭空变出来。</li>
+<li><code>gnutls</code> —— Scheme 绑定与 <code>certtool</code>（证书由它生成）。只有 LAN 监听器需要它：
+  控制台前端与 loopback 都不需要；缺失时安装器会说明，并继续在 loopback 地址上
+  服务，而不是拒绝启动。</li>
+</ul>
+<h2 id="_12">用哪个前端<a class="headerlink" href="#_12" title="Permanent link">&para;</a></h2>
+<p>交互式安装——契约 §2 中不带任何选项的 <code>gradus</code>——先试 Web 前端：它更友好，
+openSUSE 的安装器也做了同样的选择。控制台是<strong>回退</strong>，而不是一个模式：当 Web 服务器
+起不来（缺资源、端口被占），安装器仍以 TUI 出现。恰好哪种界面可用，绝不能决定这台
+机器能不能被安装。</p>
+<p><code>--tui</code> 直接要求控制台；校验模式（<code>--dry-run</code>）也留在那里：Web 服务器没有
+dry-run 的概念，把它送过去会真的开始安装。</p>
+<p>无人值守安装两者都不经过——见上一节。</p>
+<h2 id="_13">非目标<a class="headerlink" href="#_13" title="Permanent link">&para;</a></h2>
+<ul>
+<li>不引入构建工具、框架运行时或远程注册表资源。</li>
+<li>浏览器端除当前步骤索引外不持有状态——刷新后从核心恢复。</li>
+<li>暗色模式切换除 <code>localStorage</code> 外不持久化（纯外观）。</li>
+</ul>
+
+
+
+
+
+
+
+
+
+
+
+
+                
+              </article>
+            </div>
+          
+          
+<script>var target=document.getElementById(location.hash.slice(1));target&&target.name&&(target.checked=target.name.startsWith("__tabbed_"))</script>
+        </div>
+        
+          <button type="button" class="md-top md-icon" data-md-component="top" hidden>
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M13 20h-2V8l-5.5 5.5-1.42-1.42L12 4.16l7.92 7.92-1.42 1.42L13 8z"/></svg>
+  回到页面顶部
+</button>
+        
+      </main>
+      
+        <footer class="md-footer">
+  
+  <div class="md-footer-meta md-typeset">
+    <div class="md-footer-meta__inner md-grid">
+      <div class="md-copyright">
+  
+  
+    Made with
+    <a href="https://squidfunk.github.io/mkdocs-material/" target="_blank" rel="noopener">
+      Material for MkDocs
+    </a>
+  
+</div>
+      
+    </div>
+  </div>
+</footer>
+      
+    </div>
+    <div class="md-dialog" data-md-component="dialog">
+      <div class="md-dialog__inner md-typeset"></div>
+    </div>
+    
+    
+    
+      
+      
+      <script id="__config" type="application/json">{"annotate": null, "base": "../..", "features": ["navigation.sections", "navigation.top", "navigation.indexes", "search.highlight", "content.code.copy"], "search": "../../assets/javascripts/workers/search.a7633da7.min.js", "tags": null, "translations": {"clipboard.copied": "\u5df2\u590d\u5236", "clipboard.copy": "\u590d\u5236", "search.result.more.one": "\u5728\u8be5\u9875\u4e0a\u8fd8\u6709 1 \u4e2a\u7b26\u5408\u6761\u4ef6\u7684\u7ed3\u679c", "search.result.more.other": "\u5728\u8be5\u9875\u4e0a\u8fd8\u6709 # \u4e2a\u7b26\u5408\u6761\u4ef6\u7684\u7ed3\u679c", "search.result.none": "\u6ca1\u6709\u627e\u5230\u7b26\u5408\u6761\u4ef6\u7684\u7ed3\u679c", "search.result.one": "\u627e\u5230 1 \u4e2a\u7b26\u5408\u6761\u4ef6\u7684\u7ed3\u679c", "search.result.other": "# \u4e2a\u7b26\u5408\u6761\u4ef6\u7684\u7ed3\u679c", "search.result.placeholder": "\u952e\u5165\u4ee5\u5f00\u59cb\u641c\u7d22", "search.result.term.missing": "\u7f3a\u5c11", "select.version": "\u9009\u62e9\u5f53\u524d\u7248\u672c"}, "version": null}</script>
+    
+    
+      <script src="../../assets/javascripts/bundle.a5f9d56c.min.js"></script>
+      
+    
+  </body>
+</html>

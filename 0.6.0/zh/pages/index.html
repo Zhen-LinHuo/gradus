@@ -1,0 +1,2080 @@
+
+<!doctype html>
+<html lang="zh" class="no-js">
+  <head>
+    
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width,initial-scale=1">
+      
+        <meta name="description" content="A declarative installer for GNU Guix System">
+      
+      
+      
+        <link rel="canonical" href="https://zhen-linhuo.github.io/gradus/0.6.0/zh/pages/">
+      
+      
+        <link rel="prev" href="../contract/">
+      
+      
+        <link rel="next" href="../install-flow/">
+      
+      
+        
+          <link rel="alternate" href="../../pages/" hreflang="en">
+        
+          <link rel="alternate" href="./" hreflang="zh">
+        
+      
+      
+      <link rel="icon" href="../../assets/images/favicon.png">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.2">
+    
+    
+      
+        <title>页面规格 - Gradus</title>
+      
+    
+    
+      <link rel="stylesheet" href="../../assets/stylesheets/main.57a0d79d.min.css">
+      
+        
+        <link rel="stylesheet" href="../../assets/stylesheets/palette.fb2fffe2.min.css">
+      
+      
+
+
+    
+    
+      
+    
+    
+      
+        
+        
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+        <link rel="stylesheet" href="https://fonts.googleapis.com/css?family=Roboto:300,300i,400,400i,700,700i%7CRoboto+Mono:400,400i,700,700i&display=fallback">
+        <style>:root{--md-text-font:"Roboto";--md-code-font:"Roboto Mono"}</style>
+      
+    
+    
+    <script>__md_scope=new URL("../..",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    
+      
+
+    
+    
+  </head>
+  
+  
+    
+    
+      
+    
+    
+    
+    
+    <body dir="ltr" data-md-color-scheme="default" data-md-color-primary="custom" data-md-color-accent="indigo">
+  
+    
+    <input class="md-toggle" data-md-toggle="drawer" type="checkbox" id="__drawer" autocomplete="off">
+    <input class="md-toggle" data-md-toggle="search" type="checkbox" id="__search" autocomplete="off">
+    <label class="md-overlay" for="__drawer"></label>
+    <div data-md-component="skip">
+      
+        
+        <a href="#_1" class="md-skip">
+          跳转至
+        </a>
+      
+    </div>
+    <div data-md-component="announce">
+      
+    </div>
+    
+    
+      
+
+  
+
+<header class="md-header md-header--shadow" data-md-component="header">
+  <nav class="md-header__inner md-grid" aria-label="页眉">
+    <a href="../" title="Gradus" class="md-header__button md-logo" aria-label="Gradus" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
+
+    </a>
+    <label class="md-header__button md-icon" for="__drawer">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M3 6h18v2H3zm0 5h18v2H3zm0 5h18v2H3z"/></svg>
+    </label>
+    <div class="md-header__title" data-md-component="header-title">
+      <div class="md-header__ellipsis">
+        <div class="md-header__topic">
+          <span class="md-ellipsis">
+            Gradus
+          </span>
+        </div>
+        <div class="md-header__topic" data-md-component="header-topic">
+          <span class="md-ellipsis">
+            
+              页面规格
+            
+          </span>
+        </div>
+      </div>
+    </div>
+    
+      
+        <form class="md-header__option" data-md-component="palette">
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="" data-md-color-scheme="default" data-md-color-primary="custom" data-md-color-accent="indigo"  aria-label="Switch to dark mode"  type="radio" name="__palette" id="__palette_0">
+    
+      <label class="md-header__button md-icon" title="Switch to dark mode" for="__palette_1" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a4 4 0 0 0-4 4 4 4 0 0 0 4 4 4 4 0 0 0 4-4 4 4 0 0 0-4-4m0 10a6 6 0 0 1-6-6 6 6 0 0 1 6-6 6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"/></svg>
+      </label>
+    
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="" data-md-color-scheme="slate" data-md-color-primary="custom" data-md-color-accent="indigo"  aria-label="Switch to light mode"  type="radio" name="__palette" id="__palette_1">
+    
+      <label class="md-header__button md-icon" title="Switch to light mode" for="__palette_0" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 18c-.89 0-1.74-.2-2.5-.55C11.56 16.5 13 14.42 13 12s-1.44-4.5-3.5-5.45C10.26 6.2 11.11 6 12 6a6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"/></svg>
+      </label>
+    
+  
+</form>
+      
+    
+    
+      <script>var palette=__md_get("__palette");if(palette&&palette.color){if("(prefers-color-scheme)"===palette.color.media){var media=matchMedia("(prefers-color-scheme: light)"),input=document.querySelector(media.matches?"[data-md-color-media='(prefers-color-scheme: light)']":"[data-md-color-media='(prefers-color-scheme: dark)']");palette.color.media=input.getAttribute("data-md-color-media"),palette.color.scheme=input.getAttribute("data-md-color-scheme"),palette.color.primary=input.getAttribute("data-md-color-primary"),palette.color.accent=input.getAttribute("data-md-color-accent")}for(var[key,value]of Object.entries(palette.color))document.body.setAttribute("data-md-color-"+key,value)}</script>
+    
+    
+      <div class="md-header__option">
+  <div class="md-select">
+    
+    <button class="md-header__button md-icon" aria-label="选择当前语言">
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="m12.87 15.07-2.54-2.51.03-.03A17.5 17.5 0 0 0 14.07 6H17V4h-7V2H8v2H1v2h11.17C11.5 7.92 10.44 9.75 9 11.35 8.07 10.32 7.3 9.19 6.69 8h-2c.73 1.63 1.73 3.17 2.98 4.56l-5.09 5.02L4 19l5-5 3.11 3.11zM18.5 10h-2L12 22h2l1.12-3h4.75L21 22h2zm-2.62 7 1.62-4.33L19.12 17z"/></svg>
+    </button>
+    <div class="md-select__inner">
+      <ul class="md-select__list">
+        
+          <li class="md-select__item">
+            <a href="../../pages/" hreflang="en" class="md-select__link">
+              English
+            </a>
+          </li>
+        
+          <li class="md-select__item">
+            <a href="./" hreflang="zh" class="md-select__link">
+              中文
+            </a>
+          </li>
+        
+      </ul>
+    </div>
+  </div>
+</div>
+    
+    
+      
+      
+        <label class="md-header__button md-icon" for="__search">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        </label>
+        <div class="md-search" data-md-component="search" role="dialog">
+  <label class="md-search__overlay" for="__search"></label>
+  <div class="md-search__inner" role="search">
+    <form class="md-search__form" name="search">
+      <input type="text" class="md-search__input" name="query" aria-label="搜索" placeholder="搜索" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" data-md-component="search-query" required>
+      <label class="md-search__icon md-icon" for="__search">
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"/></svg>
+      </label>
+      <nav class="md-search__options" aria-label="查找">
+        
+        <button type="reset" class="md-search__icon md-icon" title="清空当前内容" aria-label="清空当前内容" tabindex="-1">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
+        </button>
+      </nav>
+      
+    </form>
+    <div class="md-search__output">
+      <div class="md-search__scrollwrap" tabindex="0" data-md-scrollfix>
+        <div class="md-search-result" data-md-component="search-result">
+          <div class="md-search-result__meta">
+            正在初始化搜索引擎
+          </div>
+          <ol class="md-search-result__list" role="presentation"></ol>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+      
+    
+    
+      <div class="md-header__source">
+        <a href="https://github.com/Zhen-LinHuo/gradus" title="前往仓库" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"/></svg>
+  </div>
+  <div class="md-source__repository">
+    GitHub
+  </div>
+</a>
+      </div>
+    
+  </nav>
+  
+</header>
+    
+    <div class="md-container" data-md-component="container">
+      
+      
+        
+          
+        
+      
+      <main class="md-main" data-md-component="main">
+        <div class="md-main__inner md-grid">
+          
+            
+              
+              <div class="md-sidebar md-sidebar--primary" data-md-component="sidebar" data-md-type="navigation" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+
+
+<nav class="md-nav md-nav--primary" aria-label="导航栏" data-md-level="0">
+  <label class="md-nav__title" for="__drawer">
+    <a href="../" title="Gradus" class="md-nav__button md-logo" aria-label="Gradus" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
+
+    </a>
+    Gradus
+  </label>
+  
+    <div class="md-nav__source">
+      <a href="https://github.com/Zhen-LinHuo/gradus" title="前往仓库" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"/></svg>
+  </div>
+  <div class="md-source__repository">
+    GitHub
+  </div>
+</a>
+    </div>
+  
+  <ul class="md-nav__list" data-md-scrollfix>
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    首页
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../architecture/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    架构
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../contract/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    安装器契约
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+    
+  
+  
+  
+    <li class="md-nav__item md-nav__item--active">
+      
+      <input class="md-nav__toggle md-toggle" type="checkbox" id="__toc">
+      
+      
+        
+      
+      
+        <label class="md-nav__link md-nav__link--active" for="__toc">
+          
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    页面规格
+  
+
+    
+  </span>
+  
+  
+
+          <span class="md-nav__icon md-icon"></span>
+        </label>
+      
+      <a href="./" class="md-nav__link md-nav__link--active">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    页面规格
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+      
+        
+
+<nav class="md-nav md-nav--secondary" aria-label="目录">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      目录
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#_2" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        步骤与页面
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#_3" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        控件
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="控件">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#sections" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        分组（Sections）
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#_4" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        汇总块
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#_5" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        表格
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#_6" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        进度与运行结束
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#_7" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        页面序列
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#_8" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        页面详情
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="页面详情">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#1" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1. 本地化
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#2" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2. 源
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#3" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        3. 桌面
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#4" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        4. 存储
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="4. 存储">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#_9" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        磁盘与同意
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#_10" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        系统盘
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#_11" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        附加磁盘与挂载点
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#_12" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        子卷
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#_13" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        数据卷
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#_14" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        拒绝
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#5" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        5. 引导
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#6" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        6. 软件
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#7" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        7. 网络
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="7. 网络">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#_15" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        认证方式不止口令的网络
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#8" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        8. 用户
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#9" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        9. 安装设置屏
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#10" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        10. 安装
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#_16" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        刻意缺席
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#_17" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        这套页面从何而来
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../install-flow/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    安装流程
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../implementation/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    实现
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../testing/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    验收测试
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../webui/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Web 前端
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+  </ul>
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+            
+              
+              <div class="md-sidebar md-sidebar--secondary" data-md-component="sidebar" data-md-type="toc" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+<nav class="md-nav md-nav--secondary" aria-label="目录">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      目录
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#_2" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        步骤与页面
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#_3" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        控件
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="控件">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#sections" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        分组（Sections）
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#_4" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        汇总块
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#_5" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        表格
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#_6" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        进度与运行结束
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#_7" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        页面序列
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#_8" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        页面详情
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="页面详情">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#1" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1. 本地化
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#2" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2. 源
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#3" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        3. 桌面
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#4" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        4. 存储
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="4. 存储">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#_9" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        磁盘与同意
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#_10" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        系统盘
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#_11" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        附加磁盘与挂载点
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#_12" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        子卷
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#_13" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        数据卷
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#_14" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        拒绝
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#5" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        5. 引导
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#6" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        6. 软件
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#7" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        7. 网络
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="7. 网络">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#_15" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        认证方式不止口令的网络
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#8" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        8. 用户
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#9" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        9. 安装设置屏
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#10" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        10. 安装
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#_16" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        刻意缺席
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#_17" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        这套页面从何而来
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+          
+          
+            <div class="md-content" data-md-component="content">
+              
+              <article class="md-content__inner md-typeset">
+                
+                  
+
+
+
+<h1 id="_1">页面规格<a class="headerlink" href="#_1" title="Permanent link">&para;</a></h1>
+<p>交互式安装器是一系列页面，覆盖 Guix System 的通用配置面。本文件定义每个页面收集什么、
+默认什么，以及哪条规则使它保持通用。</p>
+<p>规则 0：<strong>任何页面都不得提及舰队、角色、厂商或站点。</strong> 页面只了解磁盘、接口、包与引导器。
+如果一个页面需要一个并非标准系统概念的专有名词，那它是一个预设，而不是一个页面。</p>
+<p>规则 1：<strong>每个页面都可跳过。</strong> 如果值由 <code>--config</code> 或答案文件提供，该页面就不显示。
+交互模式是所有其值仍然未知的页面的并集。</p>
+<p>规则 2：<strong>操作者安装的是他看过的东西。</strong> 任何无法先被审阅的配置都不会被写入：
+「安装设置」屏显示所有将被写入的值，而渲染出的声明离它只有一次点击。不存在
+绕过这两者的 <code>install/run</code> 路径。</p>
+<p>规则 3：<strong>声明无法表达的值，在本应收集它的那一页被拒绝</strong>，并在那里说明原因。
+页面从不收集一个它无法兑现的值。</p>
+<p>规则 4：<strong>每个设置只有一个归属页。</strong> 每个值只在一页收集，并且是<strong>那一页</strong>——
+不是汇总、不是设置屏、不是另一个前端——定义它的形状与校验。同一个值被两处写入，
+正是它们出现分歧的方式。</p>
+<h2 id="_2">步骤与页面<a class="headerlink" href="#_2" title="Permanent link">&para;</a></h2>
+<p>向导有两层，把它们分开，才使「可审阅的提案」成为可能：</p>
+<ul>
+<li><strong>步骤（step）</strong> 是操作者在侧边栏看到的，共三个：
+  <code>语言</code>、<code>安装设置</code>、<code>安装</code>。</li>
+<li><strong>页面（page）</strong> 是可到达的编辑屏，共八个，<strong>全都挂在「安装设置」之下</strong>。</li>
+</ul>
+<div class="highlight"><pre><span></span><code>语言
+安装设置  ──┬── 本地化 ─┐
+ （每一块是   ├── 源      │
+  一项设置的  ├── 桌面    │  每块点开进入对应页，
+  摘要，带    ├── 存储    │  完成后回到这里
+  「更改…」） ├── 引导    │
+              ├── 软件    │
+              ├── 网络    │
+              └── 用户 ───┘
+  [ 查看声明 ] ── 渲染出的 config.scm，只读
+  [ 安装 ]
+安装
+</code></pre></div>
+<p>形状带来的规则：</p>
+<ul>
+<li><strong>「安装设置」既是提案也是审阅。</strong> 是同一屏：操作者在这里读完整份配置，点开
+  想改的那块，按「安装」即确认。<strong>没有单独的审阅步骤</strong>——一份要走完九页才能看到的
+  汇总，不是汇总。</li>
+<li><strong>从设置屏进入任一页不需要回答任何东西</strong>；返回时回到设置屏，绝不回到上一页。
+  因此这些页<strong>根本不是一条序列</strong>：它们的排列顺序是<strong>被提供的顺序</strong>，不是必须走过的路径。</li>
+<li><strong>设置屏没有「下一步」。</strong> 它唯一的前进动作是「安装」，这就是"确认"在这里的含义。</li>
+<li><strong>从设置屏进入的页面是"必需"的</strong>，但只在一种意义上：值仍未知的页显示为
+  <code>未设置</code> 而不是某个默认值，并且在它被回答之前「安装」被拒绝。<strong>有默认值的页永远
+  不算"未知"</strong>——在操作者另有指示之前，默认值就是答案。</li>
+</ul>
+<p>控制台前端仍把八个页面当作线性序列走查，并把渲染出的声明作为最后一屏。它是同一个
+模型的另一种视图，不是第二个模型：页面、默认值与校验完全相同。让控制台也遵循三步
+形状是<strong>以后的问题，刻意推迟</strong>——hub 是一种呈现提案的方式，而控制台的线性走查
+本来就在最后给出了提案。</p>
+<h2 id="_3">控件<a class="headerlink" href="#_3" title="Permanent link">&para;</a></h2>
+<p>一个页面由一组<strong>控件</strong>描述。控件是<strong>数据</strong>，不是某个具体窗体：同一份列表在控制台、
+浏览器以及其它前端里都成立，前端按它拿到的 kind 选择对应的窗体。下面这些种类就是
+全部词汇；如果某页看起来还需要一种新的，那说明那一页还没想清楚。</p>
+<table>
+<thead>
+<tr>
+<th style="text-align: left;">种类</th>
+<th style="text-align: left;">携带</th>
+<th style="text-align: left;">前端必须提供</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;"><code>text</code></td>
+<td style="text-align: left;">一行文本</td>
+<td style="text-align: left;">输入框；当前值即默认值</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>secret</code></td>
+<td style="text-align: left;">一行文本，不回显</td>
+<td style="text-align: left;">打码输入框，且绝不把值写进 transcript、日志或 DOM 文本</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>menu</code></td>
+<td style="text-align: left;"><code>options</code> 中的一个选择</td>
+<td style="text-align: left;">列表；<strong>完整列表，绝不只给样例</strong>——截断的列表正是操作者选错值的原因</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>check</code></td>
+<td style="text-align: left;">一个布尔值</td>
+<td style="text-align: left;">开关；答案是 <code>yes</code>/<code>no</code></td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>multi</code></td>
+<td style="text-align: left;"><code>options</code> 中的任意多个</td>
+<td style="text-align: left;">带独立开关的列表</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>table</code></td>
+<td style="text-align: left;">列、行，以及本页允许的操作</td>
+<td style="text-align: left;">按这些列渲染的表格，每个操作一个按钮；详见下文</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>action</code></td>
+<td style="text-align: left;">无值，是一件要做的事</td>
+<td style="text-align: left;">以控件 <code>label</code> 为文字的按钮</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>note</code></td>
+<td style="text-align: left;">无值，是一段要读的文字</td>
+<td style="text-align: left;">静态文本，不可编辑</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>section</code></td>
+<td style="text-align: left;">无值，是随后控件的小标题</td>
+<td style="text-align: left;">一个小标题；值仍按控件顺序传递</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>summary</code></td>
+<td style="text-align: left;">标题、键/值行，以及拥有它们的页面</td>
+<td style="text-align: left;">只读的块，标题上带一个 <strong>更改</strong> 动作打开该页；见"汇总块"</td>
+</tr>
+</tbody>
+</table>
+<p>值按控件顺序传递；除 <code>table</code> 按行传递外，每个控件的值在线格式里都是一个字符串；
+<code>summary</code> 不携带任何值（它是其它页已经拥有的值的视图）。</p>
+<h3 id="sections">分组（Sections）<a class="headerlink" href="#sections" title="Permanent link">&para;</a></h3>
+<p>控件超过六个左右的页面，用<strong>分组</strong>把它们收拢：一个小标题，以及紧随其后的控件。
+分组是<strong>一段控件上的标签</strong>，不是带自己值的容器——值仍按控件顺序传递，因此
+<code>page-apply</code> 完全不受影响，分组无法改变一个答案的含义。</p>
+<p>分组依据是<strong>操作者的心智模型</strong>，不是数据模型：一页把"一起决定的东西"放在一起。
+于是存储页有<em>系统盘</em>、<em>挂载点</em>、<em>擦除同意</em>三个分组，尽管三者都落进同一个
+<code>(storage …)</code> alist。</p>
+<p><code>section</code> 类型的控件，其值就是标题文字，它开启一段；页面结束时关闭自己开启的段。
+两个相邻、之间没有控件的分组是页面结构错误，不是渲染情形。</p>
+<h3 id="_4">汇总块<a class="headerlink" href="#_4" title="Permanent link">&para;</a></h3>
+<p>「安装设置」屏是一串 <code>summary</code> 控件，每个有值得展示答案的页面一块。一块携带：</p>
+<ul>
+<li><strong>标题</strong>——该页的标题；</li>
+<li><strong>行</strong>——每行一个键与一个渲染后的值，顺序由该页决定；</li>
+<li>它所属的<strong>页面</strong>，其 <strong>更改</strong> 动作会打开该页；</li>
+<li>可选的 <strong>read_only</strong>，用于前端必须显示、但不许操作者打开的一块
+  （例如来自 live 环境、无法更改的值）。</li>
+</ul>
+<p>汇总行的文字由<strong>拥有该值的页面</strong>产生，且两个前端用<strong>同一个函数</strong>——浏览器与控制台
+绝不能对"一项设置读起来是什么"给出不同答案。无法自我汇总的页面显示原始答案，
+这标志该页尚未完成，而不是一个特性。</p>
+<p>该屏还带两个不属于任何页的动作：<strong>查看声明</strong>（只读显示渲染出的 <code>config.scm</code>）
+与 <strong>安装</strong>（唯一的前进方式）。</p>
+<h3 id="_5">表格<a class="headerlink" href="#_5" title="Permanent link">&para;</a></h3>
+<p><strong>表格</strong>是所有"重复决策"的原语：分区与挂载点、substitute 服务、NTP 服务器、
+附加文件、SSH 公钥。把它们建模成自由文本，正是本节存在的理由——文本块无法逐行校验、
+无法排序、事后也无法汇总。</p>
+<p>一个 <code>table</code> 控件携带：</p>
+<ul>
+<li><strong>列（columns）</strong>：每列有名、种类（<code>text</code>、<code>menu</code>、<code>check</code>）以及 <code>menu</code> 的选项
+  —— 单元格与普通字段遵循同一套规则；</li>
+<li><strong>行（rows）</strong>：按页面显示顺序，每格的值形状与其列的种类一致；</li>
+<li><strong>行操作（row-actions）</strong>：页面允许哪些 <code>add</code>、<code>remove</code>、<code>up</code>、<code>down</code>。
+  <code>add</code> 追加一行默认值并把焦点交给它；<code>remove</code> 删掉选中行；<code>up</code>/<code>down</code> 上移/下移一位。
+  <strong>页面不提供某个操作，就不显示该按钮</strong>，前端不得自行发明。</li>
+</ul>
+<p>表格的<strong>行顺序是数据</strong>。对 substitute 服务与 NTP 服务器，顺序就是尝试顺序；对挂载点，
+顺序就是挂载顺序；对附加文件，顺序就是写入顺序。因此重排是<strong>真正的编辑</strong>，不是显示偏好。</p>
+<p>三条规则保证表格的诚实：</p>
+<ol>
+<li><strong>逐行校验，并指名那一行。</strong> 拒绝时要说明是哪一行、哪一格、为什么，且发生在拥有
+   该表格的那一页——绝不等到声明构建之后。规则 3 逐格适用。</li>
+<li><strong>汇总表格不可编辑。</strong> 当某页展示的是其它值的后果（最终挂载表、分区布局）时，
+   它由答案渲染而来、不带行操作；这类表格在 Review 页被<strong>阅读</strong>。</li>
+<li><strong>空表格也是一个值。</strong> "没有额外 NTP 服务器""没有附加文件""没有授权公钥"都是
+   合法答案，显示为带 <code>add</code> 按钮的空表格，而不是缺失的控件。</li>
+</ol>
+<h3 id="_6">进度与运行结束<a class="headerlink" href="#_6" title="Permanent link">&para;</a></h3>
+<p>安装页必须报告它在做什么——一个半小时一言不发的页面，与一个已经失败的页面无法区分：</p>
+<ul>
+<li><strong>stage</strong>：<code>idle</code>、<code>preparing</code>、<code>installing</code>、<code>done</code>、<code>failed</code> 之一；</li>
+<li><strong>percent</strong>：可选，但一旦给出就必须诚实——无法得知比例的阶段宁可<strong>不给百分比</strong>，也不猜；</li>
+<li><strong>transcript</strong>：安装日志的尾部，随日志增长而追加，操作者看到的与日志文件中的是同一批行；</li>
+<li><strong>日志位置</strong>：写在页面上，需要时可以到别处读全文。</li>
+</ul>
+<p>当 stage 变为 <code>done</code>，页面停止收集，进入<strong>收尾</strong>状态——装了什么、装到哪里、接下来做什么：</p>
+<ul>
+<li><code>done</code>：装了什么、装到哪里，并只留一个 <strong>Reboot</strong> 控件；</li>
+<li><code>failed</code>：失败的步骤、transcript 与退出状态，提供 <strong>Reboot</strong> 与 <strong>Retry</strong>——
+  绝不静默跳回更早的页面。</li>
+</ul>
+<p>收尾状态也是一个普通页面：它是因为 <code>install/run</code> 结束才到达的，任何前端都不得自行
+判定工作已经完成。</p>
+<h2 id="_7">页面序列<a class="headerlink" href="#_7" title="Permanent link">&para;</a></h2>
+<table>
+<thead>
+<tr>
+<th style="text-align: left;">步骤</th>
+<th style="text-align: left;">页面</th>
+<th style="text-align: left;">收集</th>
+<th style="text-align: left;">默认</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;">语言</td>
+<td style="text-align: left;">本地化</td>
+<td style="text-align: left;">界面语言</td>
+<td style="text-align: left;">live 环境的语言</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>安装设置</strong></td>
+<td style="text-align: left;"><em>（提案：下列每一页的摘要）</em></td>
+<td style="text-align: left;">—</td>
+<td style="text-align: left;">—</td>
+</tr>
+<tr>
+<td style="text-align: left;">↳</td>
+<td style="text-align: left;">本地化</td>
+<td style="text-align: left;">地域、键盘布局与变体、时区、NTP 策略与服务器</td>
+<td style="text-align: left;">live 环境的 locale，NTP 作为守护进程</td>
+</tr>
+<tr>
+<td style="text-align: left;">↳</td>
+<td style="text-align: left;">源</td>
+<td style="text-align: left;">频道文件、替代服务（名称、URL、类型、密钥）、代理与 <code>no_proxy</code>、要信任的 TLS 证书</td>
+<td style="text-align: left;">官方频道、官方替代、无代理、仅系统证书</td>
+</tr>
+<tr>
+<td style="text-align: left;">↳</td>
+<td style="text-align: left;">桌面</td>
+<td style="text-align: left;">桌面环境（多选）</td>
+<td style="text-align: left;">无 —— headless</td>
+</tr>
+<tr>
+<td style="text-align: left;">↳</td>
+<td style="text-align: left;">存储</td>
+<td style="text-align: left;">系统盘、分区表类型、方案、尺寸、根文件系统及其挂载选项、加密、交换；附加磁盘（各自带同意与分区）；数据卷</td>
+<td style="text-align: left;">未选磁盘；擦除关闭；GPT；<code>/</code> 在 ext4 上</td>
+</tr>
+<tr>
+<td style="text-align: left;">↳</td>
+<td style="text-align: left;">引导</td>
+<td style="text-align: left;">引导器（含 <code>none</code>）、目标、内核、额外内核参数、菜单策略、串口控制台、NVRAM 策略、保留代数</td>
+<td style="text-align: left;">ESP 上的 GRUB EFI、超时 5、无串口控制台、更新 NVRAM</td>
+</tr>
+<tr>
+<td style="text-align: left;">↳</td>
+<td style="text-align: left;">软件</td>
+<td style="text-align: left;">配置档（派生）、包组、额外包、清单文件</td>
+<td style="text-align: left;">headless 基础</td>
+</tr>
+<tr>
+<td style="text-align: left;">↳</td>
+<td style="text-align: left;">网络</td>
+<td style="text-align: left;">主机名、连接表（接口、DHCP 或静态寻址、无线、802.1X、角色）、代理与 <code>no_proxy</code></td>
+<td style="text-align: left;">对所有 carrier 接口探测 DHCP，检测到的租约成为默认</td>
+</tr>
+<tr>
+<td style="text-align: left;">↳</td>
+<td style="text-align: left;">用户</td>
+<td style="text-align: left;">root 策略（含 SSH 登录）、用户账户、组、SSH 密钥</td>
+<td style="text-align: left;">一个管理用户，root 登录禁用</td>
+</tr>
+<tr>
+<td style="text-align: left;">安装</td>
+<td style="text-align: left;">— <em>（进度、记录、收尾状态）</em></td>
+<td style="text-align: left;">—</td>
+<td style="text-align: left;">—</td>
+</tr>
+</tbody>
+</table>
+<p>还有两样东西位于<strong>「安装设置」屏</strong>上、不属于任何页：<strong>查看声明</strong>（渲染出的
+<code>config.scm</code>，只读）与「<strong>安装</strong>」动作本身。</p>
+<p><code>--config</code> 模式用单个校验步骤替换所有页面，直接进入「安装」。</p>
+<h2 id="_8">页面详情<a class="headerlink" href="#_8" title="Permanent link">&para;</a></h2>
+<h3 id="1">1. 本地化<a class="headerlink" href="#1" title="Permanent link">&para;</a></h3>
+<p>语言、地域、键盘布局、键盘变体与时区。它们影响 live 环境<em>以及</em>目标机；
+它们被写入配置，而不只是写入本次会话。这里没有任何东西从网络推断：
+错误的时区修起来很便宜，但被悄悄猜出来的时区很难被发现。</p>
+<p>布局与变体是分开的字段，因为仅凭布局名无法确定键位图 —— <code>us</code> 与 <code>us-intl</code>
+在要紧之处并不相同。该页面提供一个<strong>测试字段</strong>：操作者在其中打字，
+看到所选布局产生的字符，于是在写入目标机之前就发现选错。</p>
+<p>时间页面还收集 <strong>NTP 策略</strong>，取三个值之一：</p>
+<table>
+<thead>
+<tr>
+<th style="text-align: left;">策略</th>
+<th style="text-align: left;">live 环境</th>
+<th style="text-align: left;">目标机</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;"><code>off</code></td>
+<td style="text-align: left;">安装时校准时钟</td>
+<td style="text-align: left;">无时间服务</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>once</code></td>
+<td style="text-align: left;">现在同步一次</td>
+<td style="text-align: left;">无时间服务</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>daemon</code></td>
+<td style="text-align: left;">现在同步一次</td>
+<td style="text-align: left;"><code>ntp-service-type</code>，使用所选服务器</td>
+</tr>
+</tbody>
+</table>
+<p>默认是 <code>daemon</code>，因为一台时钟漂移的机器，其日志无法与任何其他机器的日志比较。
+服务器列表是一张<strong>表格</strong>，只有一列（<code>Server</code>），行操作为 <code>add</code>、<code>remove</code>、<code>up</code>、
+<code>down</code>，默认是标准池；处于隔离网络上的操作者会设为 <code>off</code>
+或指名自己的服务器，而不是干等超时。行顺序即尝试顺序，所以 <code>up</code>/<code>down</code>
+是对<strong>答案</strong>的编辑，而不是对视图的编辑。</p>
+<h3 id="2">2. 源<a class="headerlink" href="#2" title="Permanent link">&para;</a></h3>
+<p>官方安装器所缺的那一页。它收集：</p>
+<ul>
+<li>一个频道文件（路径或 URL），默认为发行版自己的；</li>
+<li>一个有序的<strong>替代服务</strong>列表，每项带名称、URL、类型（<code>official</code>、<code>mirror</code>
+  或 <code>builder</code>），以及对 builder 而言的签名密钥——以一张<strong>表格</strong>收集，四列
+  （<code>Name</code>、<code>URL</code>、<code>Kind</code>、<code>Key</code>），其中 <code>Kind</code> 是菜单，<code>Key</code> 仅在 <code>builder</code>
+  行必填。行操作为 <code>add</code>、<code>remove</code>、<code>up</code>、<code>down</code>；顺序即尝试顺序。某行的
+  <code>Kind</code> 不允许密钥却带了密钥，就在<strong>那一行</strong>被拒绝；</li>
+<li>一个代理，含 <code>http</code>、<code>https</code> 与 <code>no_proxy</code> 值；</li>
+<li><strong>要信任的 TLS 证书</strong>，作为 PEM 文件或路径。</li>
+</ul>
+<p>同样的值必须到达两处，而该页面必须把两处都显示出来：</p>
+<ol>
+<li><strong>live</strong> 环境，使安装本身能够使用替代；</li>
+<li><strong>目标机的</strong> <code>guix-configuration</code>，使已安装系统继续使用它们。
+   当 <code>authorize-key?</code> 为真（默认）时，目标机的 <code>/etc/guix/acl</code> 事后无法编辑；
+   密钥必须从一开始就出现在声明里。</li>
+</ol>
+<p>一个输入，两个去处，绝不是两份列表。</p>
+<p>该页的形状与 YaST 的<strong>软件源</strong>一致，理由也相同：源列表正是操作者会反复编辑的东西，
+而每一源都有名称、地址、类型与自己的信任。<strong>四张表</strong>，各自带它需要的操作，
+没有一样藏在文本框后面：</p>
+<table>
+<thead>
+<tr>
+<th style="text-align: left;">表格</th>
+<th style="text-align: left;">列</th>
+<th style="text-align: left;">行操作</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;">替代服务</td>
+<td style="text-align: left;"><code>Name</code>、<code>URL</code>、<code>Kind</code>、<code>Key</code></td>
+<td style="text-align: left;"><code>add</code>、<code>remove</code>、<code>up</code>、<code>down</code>、<code>test</code></td>
+</tr>
+<tr>
+<td style="text-align: left;">频道</td>
+<td style="text-align: left;"><code>Channel</code>、<code>Pin</code>、<code>Resolved</code></td>
+<td style="text-align: left;"><code>add</code>、<code>remove</code>、<code>up</code>、<code>down</code></td>
+</tr>
+<tr>
+<td style="text-align: left;">TLS 证书</td>
+<td style="text-align: left;"><code>Name</code>、<code>Source</code>（<code>file</code>/<code>url</code>/<code>media</code>）、<code>Subject</code></td>
+<td style="text-align: left;"><code>add</code>、<code>remove</code></td>
+</tr>
+<tr>
+<td style="text-align: left;">目标的附加文件</td>
+<td style="text-align: left;"><code>Source</code>、<code>Destination</code>、<code>Mode</code></td>
+<td style="text-align: left;"><code>add</code>、<code>remove</code>、<code>up</code>、<code>down</code></td>
+</tr>
+</tbody>
+</table>
+<p><code>test</code> 与其它行操作一样：它经配置的代理抓取一条 narinfo，并在<strong>那一行</strong>上报告
+该源是否应答——于是拼错的缓存能在这里被发现，而不是安装进行到二十分钟时。
+频道表的 <code>Resolved</code> 由安装器填写、只读；操作者的 <code>Pin</code> 永不被改写。</p>
+<p>列表就地编辑：添加、删除、重排。顺序可见，因为顺序就是策略 ——
+最快的可达来源排在前面。</p>
+<p><code>kind</code> 的区分是显示出来的，不是藏起来的：镜像不需要密钥，构建者需要。
+把两者都呈现为"替代服务器"，会教操作者不看就接受密钥提示。</p>
+<p><strong>证书</strong>是同一形状的问题：一个用私有证书颁发机构经 HTTPS 提供的替代服务器或频道，
+在第一次抓取时就会失败，除非该机构被信任；而安装之后，它在目标机上会以同样的方式失败。
+在这里给出的证书，在安装期间被 live 环境信任，并被装进目标机的证书包，
+于是新系统上的第一次 <code>guix pull</code> 也能成功。证书绝不通过它们本要认证的连接去获取：
+它们从文件、URL、或操作者正在安装所用的可移动介质读取。</p>
+<p>频道文件可以把每个频道固定到某个提交。安装器读取它，把解析出的提交记录在溯源产物中，
+绝不改写它 —— 钉住的是操作者的决定，而一个被悄悄推进的频道会让同一份答案文件
+产生的两次安装不同。</p>
+<h3 id="3">3. 桌面<a class="headerlink" href="#3" title="Permanent link">&para;</a></h3>
+<p>环境，按官方 Guix 安装器提供的方式：GNOME、Xfce、MATE 与 KDE Plasma
+作为系统服务到来；Ic​​ewm、Openbox、awesome、i3、ratpoison、Emacs EXWM 与 Sway
+作为包集合到来。选择是多选的 —— 多个环境可以共存，登录管理器在登录时提供选择。
+选择"无"保持 headless 配置，而配置跟随选择：选了任何一项就变成 <code>desktop</code>，
+什么都不选则保持 <code>headless</code>。手写答案文件必须让两者保持一致。</p>
+<p>桌面会通过 <code>%desktop-services</code> 带来 NetworkManager，于是安装器自己的 DHCP
+与静态网络服务不在这台主机上运行，而 Xorg 的键盘来自本地化页面。
+桌面还带来覆盖世界各文字的字体，与官方安装器一致。</p>
+<h3 id="4">4. 存储<a class="headerlink" href="#4" title="Permanent link">&para;</a></h3>
+<p>磁盘选择、分区、文件系统、挂载点、加密、交换与数据卷。这是决定最多的一页，
+也是错误会损失数据的一页，因此它把常被混为一谈的三件事分开：
+<strong>哪些盘可以被写入</strong>、<strong>在它们上创建什么</strong>、<strong>什么被原样收养</strong>。</p>
+<h4 id="_9">磁盘与同意<a class="headerlink" href="#_9" title="Permanent link">&para;</a></h4>
+<p>安装写入的每一块盘都携带自己的同意。系统盘与每块附加盘被单独命名，
+<code>erase</code> 是逐盘的：一块已带有文件系统的盘会被如此显示，并在它自己的同意另行说明之前
+被拒绝。一份同意绝不覆盖两块盘。</p>
+<p>一块盘只有在一次指名它的显式确认之后才被写入。确认会重复设备名及其尺寸，
+因为在匆忙中 <code>/dev/sdb</code> 与 <code>/dev/sdc</code> 无法区分。</p>
+<h4 id="_10">系统盘<a class="headerlink" href="#_10" title="Permanent link">&para;</a></h4>
+<p>系统盘承载引导分区、交换（如有）与 <code>/</code>。它收集：</p>
+<ul>
+<li><strong>分区表类型</strong>：<code>gpt</code>（默认）或 <code>msdos</code>。默认 GPT 是因为它能承受大于 2 TiB
+  的磁盘并带有备份头；<code>msdos</code> 是为无法读取 GPT 的固件而存在的。</li>
+<li><strong>方案</strong>：<code>simple</code> 或 <code>lvm</code>。</li>
+<li><strong>尺寸</strong>：ESP（或 BIOS 启动分区）、交换、根 —— 每项要么是 MiB 的精确尺寸，
+  要么是磁盘的剩余部分。</li>
+<li><strong>根文件系统</strong>及其<strong>挂载选项</strong>。挂载选项是传给文件系统的一个字符串，
+  例如 <code>noatime</code> 或 <code>compress=zstd:3,noatime</code>。它们以生效选项的列表展示，
+  而不是一个需要操作者记住的自由文本字段：页面把常用选项作为开关提供，
+  并显示结果字符串。</li>
+<li><strong>加密</strong>：LUKS，带口令。在安装器无法兑现之处被拒绝 —— 见下文。</li>
+</ul>
+<h4 id="_11">附加磁盘与挂载点<a class="headerlink" href="#_11" title="Permanent link">&para;</a></h4>
+<p><strong>这一页是两级：先磁盘，再分区。</strong> 磁盘是第一张表里的一行；它的分区是第二张表的行，
+按磁盘的设备名归属。这是熟悉安装器的操作者见过的形状，也正是 <code>contract.md</code> 已有的形状
+——<code>storage.mounts</code> 就是一串磁盘，每块磁盘带自己的 <code>erase</code>、<code>table-type</code> 与 <code>partitions</code>。</p>
+<table>
+<thead>
+<tr>
+<th style="text-align: left;">表</th>
+<th style="text-align: left;">列（摘要）</th>
+<th style="text-align: left;">行操作</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;">附加磁盘</td>
+<td style="text-align: left;"><code>Device</code>、<code>Erase</code>、<code>Table type</code></td>
+<td style="text-align: left;"><code>add</code>、<code>edit</code>、<code>remove</code></td>
+</tr>
+<tr>
+<td style="text-align: left;">分区</td>
+<td style="text-align: left;"><code>Device</code>、<code>Mount point</code>、<code>File system</code>、<code>Size</code></td>
+<td style="text-align: left;"><code>add</code>、<code>edit</code>、<code>remove</code>、<code>up</code>、<code>down</code></td>
+</tr>
+</tbody>
+</table>
+<p>磁盘行的<strong>详情页</strong>承载设备、同意与表类型；分区行的详情页承载挂载点、文件系统、尺寸、
+挂载选项，以及（btrfs 时）子卷。<strong>编辑一个分区是打开一页，而不是编辑一个单元格</strong>：
+一个分区的设置与一条连接一样多，理由与"网络页是列表"完全相同（见"表格"）。</p>
+<p>一块磁盘出现在分区表里，只因为某个分区点了它的名；一块没有任何分区的磁盘，
+是操作者尚未完成的磁盘——页面这么说，而不是把它藏起来。</p>
+<p>第二块盘通过命名它、同意写入它、并给它一个挂载点来添加。页面提供四个<strong>预设</strong>
+并接受任何其他绝对路径：</p>
+<table>
+<thead>
+<tr>
+<th style="text-align: left;">预设</th>
+<th style="text-align: left;">它装什么</th>
+<th style="text-align: left;">为什么提供</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;"><code>/</code></td>
+<td style="text-align: left;">系统</td>
+<td style="text-align: left;">始终存在；选中它会把系统移到这块盘</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>/home</code></td>
+<td style="text-align: left;">用户数据</td>
+<td style="text-align: left;">在重装系统盘后仍存活</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>/data</code></td>
+<td style="text-align: left;">大宗数据</td>
+<td style="text-align: left;">让大容量或共享数据离开系统盘</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>/gnu</code></td>
+<td style="text-align: left;">Guix store</td>
+<td style="text-align: left;">每次安装与升级都会写入 store</td>
+</tr>
+</tbody>
+</table>
+<p><code>/gnu</code> 值得它的说明，因为它不是一个常规挂载点。Guix store —— 每个包、
+每个系统代、机器启动所用的内核 —— 都住在 <code>/gnu/store</code> 下，并随每次安装与升级增长。
+把一块独立磁盘挂载到 <code>/gnu</code>，会把这种读写从系统盘移走，使系统盘保持精简且可预测。
+该页面在收益旁边说明后果：<strong>如果那块盘丢失，机器将无法再次启动</strong>，
+因为内核与引导条目也住在 store 里。声明在系统盘上存活；重建 store 即可恢复这台机器。</p>
+<p>每个挂载点收集一个<strong>文件系统</strong>、一个<strong>尺寸</strong>（精确值或剩余部分），
+以及与根文件系统同样开关形式的<strong>挂载选项</strong>。<code>/gnu</code> 预设预填
+<code>compress=zstd:3,noatime</code>，因为 store 被写入和读取的次数远多于它被原地更新的次数，
+压缩在那里划算。</p>
+<p>一个挂载点也可以按标签或 UUID 指名一个<strong>既有的文件系统</strong>，此时它被收养：
+挂载，绝不格式化。重装保存数据靠的就是这一条，也是下面数据卷所遵循的同一条规则。</p>
+<h4 id="_12">子卷<a class="headerlink" href="#_12" title="Permanent link">&para;</a></h4>
+<p>当文件系统是 btrfs 时，一个挂载点可以声明<strong>子卷</strong>：一个在其下创建的名称列表，
+每个带自己的挂载点。安装器在安装时创建它们并逐一声明，于是一个 btrfs 卷内的
+快照策略或独立 <code>/home</code> 不需要第二个分区。该页面以列表形式提供布局，
+并<strong>显示结果的挂载表</strong>：一张可编辑的挂载点表格（<code>Mount point</code>、<code>File system</code>、
+<code>Size</code>、<code>Encrypt</code>），行操作为 <code>add</code>、<code>remove</code>、<code>up</code>、<code>down</code>；另有一张只读表，
+显示这些答案最终会产生什么。两者是不同的对象，不可混淆：可编辑表是决策所在地，
+只读表是后果，<strong>只有前者带按钮</strong>。</p>
+<h4 id="_13">数据卷<a class="headerlink" href="#_13" title="Permanent link">&para;</a></h4>
+<p><code>erase? = #f</code> 的数据卷被挂载，绝不被准备。重装保存数据靠的就是这一条。
+数据卷按标签或 UUID 寻址，而不是按设备名，因为声明比枚举顺序活得更久。</p>
+<h4 id="_14">拒绝<a class="headerlink" href="#_14" title="Permanent link">&para;</a></h4>
+<p>在任何写入之前，本页面拒绝安装器无法兑现的组合：</p>
+<ul>
+<li><strong><code>lvm</code> 存储下的加密</strong>，以及<strong>与交换分区一起的加密</strong> —— 交换会位于容器之外，
+  成为明文。操作者要么去掉交换分区，要么不加密安装；页面会说明是哪一种。</li>
+<li><strong>非绝对路径的挂载点</strong>，或会遮蔽某个既有挂载点之父级的挂载点。</li>
+<li><strong>能力表不认识的文件系统</strong> —— <code>architecture.md</code> 中的那张表就是清单，
+  未知名称是错误，不是默认值。</li>
+<li><strong><code>storage.mounts</code> 中带有文件系统却没有自己 <code>erase</code> 的盘</strong> —— 同意点名的是一块盘，
+  缺失的同意是拒绝，而不是假设。</li>
+</ul>
+<p>本页面产出的一切都按 UUID 寻址，而不是按内核设备名，因为声明比枚举顺序活得更久。</p>
+<h3 id="5">5. 引导<a class="headerlink" href="#5" title="Permanent link">&para;</a></h3>
+<p>引导器家族、目标与策略、内核包、额外内核参数、菜单行为、串口控制台，
+以及保留多少个先前的代。</p>
+<p>不可妥协的行为：</p>
+<ul>
+<li><strong><code>none</code> 是一个值。</strong> 选中它就不安装引导器，既有的保持不动。页面会说明
+  这台机器不会自行启动；它不拒绝这个选择。</li>
+<li><strong>额外内核参数是逐条列出的，不是被静默拼接的。</strong> 无头机器需要 <code>console=ttyS0</code>；
+  一个变通办法可能再需要一个参数。完整的最终行显示在审阅页面上。</li>
+<li><strong>菜单行为是显式的</strong>：等待时间、停在菜单（等价于无限期等待）、以及默认项。</li>
+<li><strong>内核包在这里选择。</strong> <code>linux-libre</code> 是默认；来自所选频道的另一个内核
+  改变信任边界，页面会这样说，而不是把它呈现为一个驱动选择。</li>
+</ul>
+<p><strong>串口控制台</strong>在这里收集，因为它既是内核的决定也是引导器的决定：
+控制台必须为引导器的输出<em>以及</em>内核的输出命名，否则机器会打印在一个没人监听的端口上。
+该页面收集单元号与速率，把常见组合（115200 的 <code>ttyS0</code>）作为默认提供，
+并把两个结果设置 —— 引导器的终端与内核参数 —— 一起显示。</p>
+<p><strong>NVRAM 策略</strong>是在 Guix 已经表达的两样东西之间做选择：标准 EFI 引导器
+（把一个启动条目写入固件）与可移动介质引导器（安装到固件的回退路径，
+不动 NVRAM）。页面两者都提供并说明后果：更新 NVRAM 可能挤掉操作者想要的条目；
+不更新则意味着机器只能通过回退路径启动。</p>
+<p><strong>GRUB 密码</strong>在本页被拒绝。Guix 的 <code>bootloader-configuration</code> 没有该字段，
+因此在这里收集的密码无法写入声明，而一份静默丢弃安全设置的声明，
+比从不提供它更糟。设置引导器密码是在安装之后、在声明里、手工完成的。</p>
+<p>官方安装器这些都不问，这就是为什么无头机器在安装时无法被赋予串口控制台。</p>
+<h3 id="6">6. 软件<a class="headerlink" href="#6" title="Permanent link">&para;</a></h3>
+<p>包组选择、自由格式的包名，以及可选的清单。它刻意<strong>不是</strong>一个目录浏览器：Guix 有
+数万个包，一个假装能给它们排名的选择器，比一个带补全的文本框更糟。<strong>安装某个具体包
+是装完之后的事</strong>，在声明里做，那里已经有完整的查找工具链。</p>
+<p><strong>包组（package-groups）不是 patterns，这个差别要写出来。</strong> openSUSE 的 pattern 是
+一等对象：它拥有自己的名称、摘要、分类、图标、依赖，能表达"其中之一""推荐""冲突"
+以及按产品的变体。Guix 没有这样的对象——它只有包与包含规格。因此这里的<strong>包组</strong>是一份
+以本仓库版本化的<strong>包名清单</strong>，它<strong>模仿了 pattern 的思路，但（目前）尚未复刻它</strong>：
+它不能推荐、不能冲突、不能按产品变化，也不会作为对象出现在已安装系统里。页面把这个
+差别说出来，于是熟悉 pattern 的操作者知道自己拿到的是什么。</p>
+<p><strong>配置档（profile）是派生的，不是选择的。</strong> 它记录这次安装带了多少桌面成分，是操作者
+所做选择的函数：</p>
+<table>
+<thead>
+<tr>
+<th style="text-align: left;">情形</th>
+<th style="text-align: left;">profile</th>
+<th style="text-align: left;">它改变什么</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;">未选任何环境</td>
+<td style="text-align: left;"><code>headless</code></td>
+<td style="text-align: left;">基础包；安装器自带的 DHCP/静态网络</td>
+</tr>
+<tr>
+<td style="text-align: left;">至少选了一个环境</td>
+<td style="text-align: left;"><code>desktop</code></td>
+<td style="text-align: left;">基础包加桌面服务、字体与 NetworkManager</td>
+</tr>
+<tr>
+<td style="text-align: left;">操作者打开 <strong>custom</strong></td>
+<td style="text-align: left;"><code>custom</code></td>
+<td style="text-align: left;">不自动加任何东西；由包组与额外包名决定一切</td>
+</tr>
+</tbody>
+</table>
+<p>于是该页把 profile 显示为<strong>带说明的只读文字</strong>（"这是桌面，因为你选了 GNOME"），
+只提供一个开关：<em>custom</em>，给想亲手控制包清单的操作者。它<strong>不是</strong>第二个能与桌面页
+分歧的地方（规则 4）——它是那个决定的一个视图，外加一个逃生门。</p>
+<p><strong>X 是后果，不是复选框。</strong> 目标是否需要 X 服务器，由所选环境决定：<code>gnome</code> 自带
+（Wayland 加 X 兼容层），<code>sway</code> 是 Wayland、完全不需要 X，而 <code>i3</code>、<code>openbox</code>、
+<code>icewm</code>、<code>ratpoison</code>、<code>exwm</code> 需要 X 服务器及其键盘配置。因此该页：</p>
+<ul>
+<li><strong>只在所选环境确实需要时</strong>才加入 X 服务与 X 键盘配置——一个纯 Wayland 的目标
+  不应该被塞进一个它永远不会启动的 X 服务器；</li>
+<li>把 <code>xorg-server</code> 作为一个普通的<strong>额外包</strong>提供，给"想要 X 程序但不要桌面环境"的
+  操作者。那是 X 真正成为"选择"的唯一情形。</li>
+</ul>
+<p>其余由包组覆盖：一个桌面组携带它的环境所期望的合成器、终端与启动器，所以选 "sway"
+得到的是一个可用的 Wayland 会话，而不是一个光秃秃的合成器。</p>
+<p>选择一个配置档是选择一个起始配置，而不是进入一条代码路径。结果的
+<code>operating-system</code> 显示在审阅页面上，而一个无法表达为配置的配置文件，
+是配置文件本身的缺陷。</p>
+<h3 id="7">7. 网络<a class="headerlink" href="#7" title="Permanent link">&para;</a></h3>
+<p>该页从机器<strong>实际拥有的东西</strong>出发，而不是从"接口通常叫什么"出发。<strong>先探测，再呈现</strong>：</p>
+<ol>
+<li><strong>枚举接口</strong>：从系统枚举（<code>/sys/class/net</code>，跳过 loopback 与 live 环境自己创建的接口），
+   每项带名称、种类（<code>ethernet</code>、<code>wireless</code>、<code>bond</code>、<code>bridge</code>）与 <strong>carrier 状态</strong>
+   —— 网线插没插、是否已关联。无 carrier 的接口如实显示，并在操作者显式覆盖前
+   不作为管理接口提供。</li>
+<li><strong>检测寻址</strong>：若某接口已有地址——来自 live 环境的 DHCP、来自内核命令行 <code>ip=</code>、
+   或来自操作者启动时的配置——页面把它作为<strong>已检测状态</strong>（连同租约与 DNS）显示，
+   而不是默默再提一次 DHCP。操作者可以接受检测结果，也可以编辑。</li>
+<li><strong>在页面出现之前就尝试自动配置</strong>：有 carrier 的接口会被拉起来跑 DHCP；
+   页面<strong>逐接口</strong>报告是否拿到租约、租约是什么。正是这一点，让没人手输地址的机器
+   也能网络安装——也是 YaST 与 Agama 共同的起点。</li>
+<li><strong>绝不为可避免的超时阻塞页面</strong>。没有 DHCP 服务器是常态（隔离交换机、实验台网线）：
+   探测会结束，页面说明没拿到地址，静态输入就在一个字段之外。</li>
+</ol>
+<p>网络模型是<strong>一张连接列表</strong>，不是单一管理接口——与 YaST、Agama 同形，因为一台机器
+可能有两个有线口、一张无线卡和一个 bond，而安装可能落在其中不止一个上。
+一个连接就是表格的一行：</p>
+<table>
+<thead>
+<tr>
+<th style="text-align: left;">输出</th>
+<th style="text-align: left;">列</th>
+<th style="text-align: left;">行操作</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;">连接</td>
+<td style="text-align: left;"><code>Interface</code>、<code>Kind</code>（<code>ethernet</code>/<code>wireless</code>）、<code>Method</code>（<code>auto</code>/<code>static</code>/<code>disabled</code>）、<code>Security</code>（<code>none</code>/<code>wpa-psk</code>/<code>wpa-eap</code>）、<code>SSID</code>、<code>Address</code>、<code>Gateway</code>、<code>DNS</code></td>
+<td style="text-align: left;"><code>add</code>、<code>remove</code>、<code>up</code>、<code>down</code>、<code>test</code></td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li><code>Method = auto</code> 即 DHCP，其 <code>Address</code>/<code>Gateway</code>/<code>DNS</code> 单元格<strong>由检测填入</strong>且只读
+  —— 它们是租约给的，不是用来手填的字段。</li>
+<li><code>Method = static</code> 要求 CIDR 形式的地址与网关；单元格可编辑，且不一致时<strong>在那一行</strong>
+  被拒绝（控件一节的逐行规则）。</li>
+<li><code>Method = disabled</code> 使该接口不出现在目标配置中。</li>
+<li>其中一个连接被标为<strong>管理连接</strong>（安装器自己的 Web UI 可达的那条）；会话依赖它时
+  不可删除，页面会明说。</li>
+<li><code>test</code> 对那一行重跑检测并就地报告结果。</li>
+</ul>
+<p><strong>无线</strong>是一组列，而不是单独一页：<code>Wireless SSID</code>，口令是 <code>secret</code> 单元格，仅在操作者
+要求时才写入目标；否则只存活于 live 会话并被丢弃。未关联的无线接口，在
+内核能枚举到的情况下，把可用网络作为 <code>SSID</code> 单元格的菜单选项。</p>
+<h4 id="_15">认证方式不止口令的网络<a class="headerlink" href="#_15" title="Permanent link">&para;</a></h4>
+<p>只要一个个人口令的网络是最简单的情形，而它并不是唯一的一种。另外三类必须覆盖，
+因为<strong>装不进这些网络的安装器什么都装不了</strong>——也因为我们自己最先使用的机器，
+恰恰就在这些网络后面。</p>
+<p><strong>802.1X（EAP）</strong>。有线或无线，身份由 RADIUS 服务器校验，而不是共享密钥。
+连接行因此多出一个 <code>Security</code> 单元格，菜单为 <code>none</code>、<code>wpa-psk</code>、<code>wpa-eap</code>；
+当它是 <code>wpa-eap</code> 时，该行展开一张自己的子表：</p>
+<table>
+<thead>
+<tr>
+<th style="text-align: left;">字段</th>
+<th style="text-align: left;">取值</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;">EAP 方法</td>
+<td style="text-align: left;"><code>PEAP</code>、<code>TTLS</code>、<code>TLS</code>、<code>PWD</code></td>
+</tr>
+<tr>
+<td style="text-align: left;">内层方法（PEAP/TTLS）</td>
+<td style="text-align: left;"><code>MSCHAPv2</code>、<code>GTC</code>、<code>PAP</code></td>
+</tr>
+<tr>
+<td style="text-align: left;">身份</td>
+<td style="text-align: left;">服务器看到的外层身份</td>
+</tr>
+<tr>
+<td style="text-align: left;">匿名身份</td>
+<td style="text-align: left;">可选；当所属域不应知道真实用户时使用</td>
+</tr>
+<tr>
+<td style="text-align: left;">口令或客户端证书</td>
+<td style="text-align: left;">一个 <code>secret</code>，或从源页 TLS 表中选择的证书——绝不让同一路径输两遍</td>
+</tr>
+<tr>
+<td style="text-align: left;">CA 证书</td>
+<td style="text-align: left;">同一张表，或 <strong><code>none</code>——但页面必须直陈：此时服务器身份不被校验</strong></td>
+</tr>
+</tbody>
+</table>
+<p>最后一行才是关键。在自签 RADIUS 服务器的网络上，操作者<strong>可以</strong>接入，
+而页面要说明这样做的代价，而不是把选项藏起来或拒绝继续。页面绝不可以做的，
+是<strong>静默地</strong>接受任意证书：风险要在承载它的那一行里说明一次。</p>
+<p><strong>强制门户（captive portal）</strong>。接口拿到了租约、域名也解析，但在某处浏览器登录之前，
+其余一切都不通。这样的网络承载不了安装，诚实的行为是直接说出来：探测会报告存在强制门户
+（探测请求打到了门户而不是互联网），页面说明该网络需要通过浏览器登录、给出门户地址，
+并允许操作者在安装器自己的 Web UI 里完成登录。它绝不能做的，是让操作者按下"安装"、
+然后在二十分钟后以一次替代源超时的形式得知真相。</p>
+<p>因此探测最后以一份<strong>可达性报告</strong>收尾，逐连接列出：
+<em>链路已起 / 已获租约 / 有默认路由 / 名称解析 / 替代源可达</em>。最后一项是唯一能预测
+"这次安装能不能成"的指标，也正是让页面能说出"这个网络对安装器够用"，而不是
+"这个网络还缺你没配的东西"的依据。</p>
+<p><strong>产生的配置在写入之前就被显示</strong>——逐连接、目标将收到的接口配置——作为可编辑表下方的
+只读表。</p>
+<p><strong>表格是收集界面，不是答案的形状。</strong> 答案文件与声明保持 <code>contract.md</code> 的单条
+<code>(network …)</code>：一个管理接口、一种方式。因此表格必须说明<strong>哪一行就是那条答案</strong>，
+并且是显式说明，而不是"取第一行"：</p>
+<ul>
+<li>恰好一行带 <code>management</code>——即安装器自身可达的那条连接，在其 <code>Role</code> 单元格中标出；</li>
+<li>操作者改动角色、或删掉被标记的那行时，页面要求<strong>先标出新的一行才能继续</strong>。
+  悄悄把第二行提升上去，等于替操作者选了网络；</li>
+<li>非管理连接的行仍会被收集：当它们的 method 为 <code>static</code> 时，作为附加的
+  <code>static-networking</code> 写入目标。而 method 为 <code>auto</code> 的非管理行<strong>不向声明贡献任何东西</strong>：
+  目标里的 <code>dhcpcd</code> 本来就会处理所有有 carrier 的接口，点名其中一个会是声明无法承载的值。</li>
+</ul>
+<p>最后一点是当前 schema 的诚实边界，页面会直说：<strong>一个接口的寻址可以表达，多个不行</strong>。
+需要两个静态接口的操作者，会在页面上被告知，而不是在装完之后。</p>
+<p><strong>主机名</strong>在此收集，默认取 live 环境已有的值；若主机名已被注册（当产品有注册步骤时），
+页面直陈其后不可更改。</p>
+<p>代理设置在此收集，因为本页之后的一切都可能需要它们：频道、替代源，
+以及一个远程答案文件。<code>http_proxy</code> 与 <code>https_proxy</code> 可以不同。
+<code>no_proxy</code> 列表是一等字段，而不是高级选项 —— 一个本地替代缓存通常必须绕过
+提供外部访问的代理，把它送进代理会把一个快速缓存变成一次超时。</p>
+<h3 id="8">8. 用户<a class="headerlink" href="#8" title="Permanent link">&para;</a></h3>
+<p>创建一个管理账户。root 登录默认禁用，页面提供 Guix 表达的另外两种设置：</p>
+<table>
+<thead>
+<tr>
+<th style="text-align: left;">root 设置</th>
+<th style="text-align: left;"><code>permit-root-login</code></th>
+<th style="text-align: left;">含义</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;">disabled（默认）</td>
+<td style="text-align: left;"><code>#f</code></td>
+<td style="text-align: left;">完全不允许通过 SSH 登录 root</td>
+</tr>
+<tr>
+<td style="text-align: left;">仅密钥</td>
+<td style="text-align: left;"><code>'prohibit-password</code></td>
+<td style="text-align: left;">root 可用被授权的密钥登录，绝不用口令</td>
+</tr>
+<tr>
+<td style="text-align: left;">口令</td>
+<td style="text-align: left;"><code>#t</code></td>
+<td style="text-align: left;">root 可用口令登录</td>
+</tr>
+</tbody>
+</table>
+<p>页面会说明每一项对一台将被网络访问的机器意味着什么，因为"通过 SSH 的 root"
+要么是预期的访问路径，要么是一起事故，而区别只是一个设置。</p>
+<p>被授权的 SSH 密钥以文本、从文件或从 URL 收集——以一张<strong>表格</strong>表示，三列
+（<code>Source</code>、<code>Where</code>、<code>Key</code>），其中 <code>Source</code> 是 <code>text</code>/<code>file</code>/<code>url</code> 的菜单，
+行操作为 <code>add</code> 与 <code>remove</code>（顺序对密钥无意义）；页面显示每个密钥将被安装到哪里 ——
+管理账户或 root，取决于上面的 root 设置。空表格是允许的，
+它让口令认证成为唯一的路径，页面会直陈这一点。</p>
+<h3 id="9">9. 安装设置屏<a class="headerlink" href="#9" title="Permanent link">&para;</a></h3>
+<p><strong>这就是提案，也就是审阅。</strong> 操作者在这里确认整份配置，也是唯一能按下「安装」的地方。
+<strong>不存在名为"审阅"的页面</strong>：一份要走完九页才能看到的汇总，不是汇总（见"步骤与页面"）。</p>
+<p>该屏显示将要安装什么——主机名、目标、布局、挂载表、引导器、替代源、包、账户与
+系统身份——每页一块，每块带一个 <strong>更改</strong> 动作，跳到拥有这些值的页面并返回这里。
+在目标被准备之前，各块来自答案；此后它们从声明读回，因此屏上显示的就是手工编辑的结果。</p>
+<p>有两组设置从这里编辑，而不是在各自的页面上，因为它们不是关于机器形状的决定，
+而是关于机器将遭遇什么的决定：</p>
+<ul>
+<li><strong>附加文件</strong> —— 要放进目标机的文件，每项带其源（内容或 URL）、目标、
+  所有者与模式。一张证书、一个 sysctl 附加配置、或一个既有账户的 SSH 密钥
+  就是这样进入系统的，而不需要自己的页面。</li>
+<li><strong>脚本</strong> —— 一个前置脚本，在目标被写入之前于 live 环境中运行；
+  一个后置脚本，在声明安装之后、目标卸载之前于目标机内运行。
+  两者在运行前都完整显示，且 <code>--dry-run</code> 两者都不运行。</li>
+</ul>
+<p><strong>安装</strong>会请求擦除同意 —— 默认回答是"否" —— 然后准备目标。
+从那时起，声明文件就是真相：各块从 <code>config.scm</code> 读回。
+<strong>查看声明</strong>只读显示整个文件；<strong>编辑声明</strong>把它交给控制台上的编辑器。
+此后更改任何设置都会重新渲染该文件，从而丢弃手工编辑 —— 存在手工编辑时
+该屏会这样说。一份不再能被读作系统声明的文件，会在这里报告、并在安装确认时
+再次报告，且无法被安装。</p>
+<p>完整的声明也可以与产生它的答案一起保存到可移动介质，
+而与起始配置的差异则显示答案改了什么 —— 即 <code>contract.md</code> §5 所列的产物，
+写入操作者选择的介质。</p>
+<h3 id="10">10. 安装<a class="headerlink" href="#10" title="Permanent link">&para;</a></h3>
+<p>第二次显式确认 —— 默认回答是"否" —— 最后一次点名那块盘。此后页面归安装日志：
+声明被构建并安装，页面报告 <strong>stage</strong>、<strong>percent</strong>（可知时）、<strong>transcript</strong>
+与日志位置，细节见"控件"一节。因为构建发生在目标被写入之前，
+一份构建不了的声明会在抵达系统之前就停止安装。失败时，报告是目标的实际状态，
+而不是它本应有的状态，页面提供 <strong>Reboot</strong> 与 <strong>Retry</strong>；成功时只提供 <strong>Reboot</strong>。</p>
+<h2 id="_16">刻意缺席<a class="headerlink" href="#_16" title="Permanent link">&para;</a></h2>
+<ul>
+<li>包目录浏览器。</li>
+<li>除启用/停用与服务以普通值暴露的字段之外的服务配置页面。服务在声明中配置；
+  一个针对任意 Scheme 记录的通用表单生成器是另一个项目，而且更糟。</li>
+<li>GRUB 密码字段 —— Guix 的引导配置没有该字段（第 5 页）。</li>
+<li>硬件时钟 UTC/local 开关 —— Guix 自己设置硬件时钟且不暴露该字段。</li>
+<li>任何内容依赖站点、舰队或厂商的页面。</li>
+</ul>
+<h2 id="_17">这套页面从何而来<a class="headerlink" href="#_17" title="Permanent link">&para;</a></h2>
+<p>阶段边界与各项设置取自那些经受住了十年硬件与操作者习惯考验的安装器 ——
+openSUSE 上的 YaST 与 Agama、AlmaLinux 系上的 Anaconda —— 并在 <code>install-flow.md</code>
+中记录了随 Guix 模型而来的差异。本页面集合所增加的是源页面、作为审阅对象的声明，
+以及上面那些拒绝：无法表达的设置就不收集。</p>
+
+
+
+
+
+
+
+
+
+
+
+
+                
+              </article>
+            </div>
+          
+          
+<script>var target=document.getElementById(location.hash.slice(1));target&&target.name&&(target.checked=target.name.startsWith("__tabbed_"))</script>
+        </div>
+        
+          <button type="button" class="md-top md-icon" data-md-component="top" hidden>
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M13 20h-2V8l-5.5 5.5-1.42-1.42L12 4.16l7.92 7.92-1.42 1.42L13 8z"/></svg>
+  回到页面顶部
+</button>
+        
+      </main>
+      
+        <footer class="md-footer">
+  
+  <div class="md-footer-meta md-typeset">
+    <div class="md-footer-meta__inner md-grid">
+      <div class="md-copyright">
+  
+  
+    Made with
+    <a href="https://squidfunk.github.io/mkdocs-material/" target="_blank" rel="noopener">
+      Material for MkDocs
+    </a>
+  
+</div>
+      
+    </div>
+  </div>
+</footer>
+      
+    </div>
+    <div class="md-dialog" data-md-component="dialog">
+      <div class="md-dialog__inner md-typeset"></div>
+    </div>
+    
+    
+    
+      
+      
+      <script id="__config" type="application/json">{"annotate": null, "base": "../..", "features": ["navigation.sections", "navigation.top", "navigation.indexes", "search.highlight", "content.code.copy"], "search": "../../assets/javascripts/workers/search.a7633da7.min.js", "tags": null, "translations": {"clipboard.copied": "\u5df2\u590d\u5236", "clipboard.copy": "\u590d\u5236", "search.result.more.one": "\u5728\u8be5\u9875\u4e0a\u8fd8\u6709 1 \u4e2a\u7b26\u5408\u6761\u4ef6\u7684\u7ed3\u679c", "search.result.more.other": "\u5728\u8be5\u9875\u4e0a\u8fd8\u6709 # \u4e2a\u7b26\u5408\u6761\u4ef6\u7684\u7ed3\u679c", "search.result.none": "\u6ca1\u6709\u627e\u5230\u7b26\u5408\u6761\u4ef6\u7684\u7ed3\u679c", "search.result.one": "\u627e\u5230 1 \u4e2a\u7b26\u5408\u6761\u4ef6\u7684\u7ed3\u679c", "search.result.other": "# \u4e2a\u7b26\u5408\u6761\u4ef6\u7684\u7ed3\u679c", "search.result.placeholder": "\u952e\u5165\u4ee5\u5f00\u59cb\u641c\u7d22", "search.result.term.missing": "\u7f3a\u5c11", "select.version": "\u9009\u62e9\u5f53\u524d\u7248\u672c"}, "version": null}</script>
+    
+    
+      <script src="../../assets/javascripts/bundle.a5f9d56c.min.js"></script>
+      
+    
+  </body>
+</html>

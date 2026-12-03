@@ -1,0 +1,1442 @@
+
+<!doctype html>
+<html lang="en" class="no-js">
+  <head>
+    
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width,initial-scale=1">
+      
+        <meta name="description" content="A declarative installer for GNU Guix System">
+      
+      
+      
+        <link rel="canonical" href="https://zhen-linhuo.github.io/gradus/0.6.0/testing/">
+      
+      
+        <link rel="prev" href="../implementation/">
+      
+      
+        <link rel="next" href="../webui/">
+      
+      
+        
+          <link rel="alternate" href="./" hreflang="en">
+        
+          <link rel="alternate" href="../zh/testing/" hreflang="zh">
+        
+      
+      
+      <link rel="icon" href="../assets/images/favicon.png">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.2">
+    
+    
+      
+        <title>Testing - Gradus</title>
+      
+    
+    
+      <link rel="stylesheet" href="../assets/stylesheets/main.57a0d79d.min.css">
+      
+        
+        <link rel="stylesheet" href="../assets/stylesheets/palette.fb2fffe2.min.css">
+      
+      
+
+
+    
+    
+      
+    
+    
+      
+        
+        
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+        <link rel="stylesheet" href="https://fonts.googleapis.com/css?family=Roboto:300,300i,400,400i,700,700i%7CRoboto+Mono:400,400i,700,700i&display=fallback">
+        <style>:root{--md-text-font:"Roboto";--md-code-font:"Roboto Mono"}</style>
+      
+    
+    
+    <script>__md_scope=new URL("..",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    
+      
+
+    
+    
+  </head>
+  
+  
+    
+    
+      
+    
+    
+    
+    
+    <body dir="ltr" data-md-color-scheme="default" data-md-color-primary="custom" data-md-color-accent="indigo">
+  
+    
+    <input class="md-toggle" data-md-toggle="drawer" type="checkbox" id="__drawer" autocomplete="off">
+    <input class="md-toggle" data-md-toggle="search" type="checkbox" id="__search" autocomplete="off">
+    <label class="md-overlay" for="__drawer"></label>
+    <div data-md-component="skip">
+      
+        
+        <a href="#acceptance-tests" class="md-skip">
+          Skip to content
+        </a>
+      
+    </div>
+    <div data-md-component="announce">
+      
+    </div>
+    
+    
+      
+
+  
+
+<header class="md-header md-header--shadow" data-md-component="header">
+  <nav class="md-header__inner md-grid" aria-label="Header">
+    <a href=".." title="Gradus" class="md-header__button md-logo" aria-label="Gradus" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
+
+    </a>
+    <label class="md-header__button md-icon" for="__drawer">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M3 6h18v2H3zm0 5h18v2H3zm0 5h18v2H3z"/></svg>
+    </label>
+    <div class="md-header__title" data-md-component="header-title">
+      <div class="md-header__ellipsis">
+        <div class="md-header__topic">
+          <span class="md-ellipsis">
+            Gradus
+          </span>
+        </div>
+        <div class="md-header__topic" data-md-component="header-topic">
+          <span class="md-ellipsis">
+            
+              Testing
+            
+          </span>
+        </div>
+      </div>
+    </div>
+    
+      
+        <form class="md-header__option" data-md-component="palette">
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="" data-md-color-scheme="default" data-md-color-primary="custom" data-md-color-accent="indigo"  aria-label="Switch to dark mode"  type="radio" name="__palette" id="__palette_0">
+    
+      <label class="md-header__button md-icon" title="Switch to dark mode" for="__palette_1" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a4 4 0 0 0-4 4 4 4 0 0 0 4 4 4 4 0 0 0 4-4 4 4 0 0 0-4-4m0 10a6 6 0 0 1-6-6 6 6 0 0 1 6-6 6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"/></svg>
+      </label>
+    
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="" data-md-color-scheme="slate" data-md-color-primary="custom" data-md-color-accent="indigo"  aria-label="Switch to light mode"  type="radio" name="__palette" id="__palette_1">
+    
+      <label class="md-header__button md-icon" title="Switch to light mode" for="__palette_0" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 18c-.89 0-1.74-.2-2.5-.55C11.56 16.5 13 14.42 13 12s-1.44-4.5-3.5-5.45C10.26 6.2 11.11 6 12 6a6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"/></svg>
+      </label>
+    
+  
+</form>
+      
+    
+    
+      <script>var palette=__md_get("__palette");if(palette&&palette.color){if("(prefers-color-scheme)"===palette.color.media){var media=matchMedia("(prefers-color-scheme: light)"),input=document.querySelector(media.matches?"[data-md-color-media='(prefers-color-scheme: light)']":"[data-md-color-media='(prefers-color-scheme: dark)']");palette.color.media=input.getAttribute("data-md-color-media"),palette.color.scheme=input.getAttribute("data-md-color-scheme"),palette.color.primary=input.getAttribute("data-md-color-primary"),palette.color.accent=input.getAttribute("data-md-color-accent")}for(var[key,value]of Object.entries(palette.color))document.body.setAttribute("data-md-color-"+key,value)}</script>
+    
+    
+      <div class="md-header__option">
+  <div class="md-select">
+    
+    <button class="md-header__button md-icon" aria-label="Select language">
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="m12.87 15.07-2.54-2.51.03-.03A17.5 17.5 0 0 0 14.07 6H17V4h-7V2H8v2H1v2h11.17C11.5 7.92 10.44 9.75 9 11.35 8.07 10.32 7.3 9.19 6.69 8h-2c.73 1.63 1.73 3.17 2.98 4.56l-5.09 5.02L4 19l5-5 3.11 3.11zM18.5 10h-2L12 22h2l1.12-3h4.75L21 22h2zm-2.62 7 1.62-4.33L19.12 17z"/></svg>
+    </button>
+    <div class="md-select__inner">
+      <ul class="md-select__list">
+        
+          <li class="md-select__item">
+            <a href="./" hreflang="en" class="md-select__link">
+              English
+            </a>
+          </li>
+        
+          <li class="md-select__item">
+            <a href="../zh/testing/" hreflang="zh" class="md-select__link">
+              中文
+            </a>
+          </li>
+        
+      </ul>
+    </div>
+  </div>
+</div>
+    
+    
+      
+      
+        <label class="md-header__button md-icon" for="__search">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        </label>
+        <div class="md-search" data-md-component="search" role="dialog">
+  <label class="md-search__overlay" for="__search"></label>
+  <div class="md-search__inner" role="search">
+    <form class="md-search__form" name="search">
+      <input type="text" class="md-search__input" name="query" aria-label="Search" placeholder="Search" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" data-md-component="search-query" required>
+      <label class="md-search__icon md-icon" for="__search">
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"/></svg>
+      </label>
+      <nav class="md-search__options" aria-label="Search">
+        
+        <button type="reset" class="md-search__icon md-icon" title="Clear" aria-label="Clear" tabindex="-1">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
+        </button>
+      </nav>
+      
+    </form>
+    <div class="md-search__output">
+      <div class="md-search__scrollwrap" tabindex="0" data-md-scrollfix>
+        <div class="md-search-result" data-md-component="search-result">
+          <div class="md-search-result__meta">
+            Initializing search
+          </div>
+          <ol class="md-search-result__list" role="presentation"></ol>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+      
+    
+    
+      <div class="md-header__source">
+        <a href="https://github.com/Zhen-LinHuo/gradus" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"/></svg>
+  </div>
+  <div class="md-source__repository">
+    GitHub
+  </div>
+</a>
+      </div>
+    
+  </nav>
+  
+</header>
+    
+    <div class="md-container" data-md-component="container">
+      
+      
+        
+          
+        
+      
+      <main class="md-main" data-md-component="main">
+        <div class="md-main__inner md-grid">
+          
+            
+              
+              <div class="md-sidebar md-sidebar--primary" data-md-component="sidebar" data-md-type="navigation" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+
+
+<nav class="md-nav md-nav--primary" aria-label="Navigation" data-md-level="0">
+  <label class="md-nav__title" for="__drawer">
+    <a href=".." title="Gradus" class="md-nav__button md-logo" aria-label="Gradus" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
+
+    </a>
+    Gradus
+  </label>
+  
+    <div class="md-nav__source">
+      <a href="https://github.com/Zhen-LinHuo/gradus" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"/></svg>
+  </div>
+  <div class="md-source__repository">
+    GitHub
+  </div>
+</a>
+    </div>
+  
+  <ul class="md-nav__list" data-md-scrollfix>
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href=".." class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Home
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../architecture/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Architecture
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../contract/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Contract
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../pages/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Pages
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../install-flow/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Install flow
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../implementation/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Implementation
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+    
+  
+  
+  
+    <li class="md-nav__item md-nav__item--active">
+      
+      <input class="md-nav__toggle md-toggle" type="checkbox" id="__toc">
+      
+      
+        
+      
+      
+        <label class="md-nav__link md-nav__link--active" for="__toc">
+          
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Testing
+  
+
+    
+  </span>
+  
+  
+
+          <span class="md-nav__icon md-icon"></span>
+        </label>
+      
+      <a href="./" class="md-nav__link md-nav__link--active">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Testing
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+      
+        
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#t1-stranger-test" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        T1 — Stranger test
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#t2-unattended-test" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        T2 — Unattended test
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#t3-weaning-test" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        T3 — Weaning test
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#t4-preservation-test" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        T4 — Preservation test
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#t5-refusal-test" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        T5 — Refusal test
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#t6-proxy-test" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        T6 — Proxy test
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#t7-self-hosted-cache-test" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        T7 — Self-hosted cache test
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#t8-no-bootloader-test" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        T8 — No bootloader test
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#t9-encrypted-root-boots" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        T9 — Encrypted root boots
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#t10-the-console-front-end-installs-end-to-end" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        T10 — The console front-end installs, end to end
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#t11-mount-points-and-mount-options-land-in-the-declaration" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        T11 — Mount points and mount options land in the declaration
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#t12-network-time-and-access-settings-reach-the-system" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        T12 — Network, time and access settings reach the system
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#t13-a-private-certificate-authority-is-trusted-twice" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        T13 — A private certificate authority is trusted twice
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#t14-files-and-scripts-run-where-they-are-said-to-run" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        T14 — Files and scripts run where they are said to run
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#coverage-matrix" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Coverage matrix
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#evidence" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Evidence
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#environment" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Environment
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../webui/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Web front-end
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+  </ul>
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+            
+              
+              <div class="md-sidebar md-sidebar--secondary" data-md-component="sidebar" data-md-type="toc" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#t1-stranger-test" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        T1 — Stranger test
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#t2-unattended-test" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        T2 — Unattended test
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#t3-weaning-test" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        T3 — Weaning test
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#t4-preservation-test" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        T4 — Preservation test
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#t5-refusal-test" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        T5 — Refusal test
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#t6-proxy-test" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        T6 — Proxy test
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#t7-self-hosted-cache-test" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        T7 — Self-hosted cache test
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#t8-no-bootloader-test" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        T8 — No bootloader test
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#t9-encrypted-root-boots" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        T9 — Encrypted root boots
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#t10-the-console-front-end-installs-end-to-end" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        T10 — The console front-end installs, end to end
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#t11-mount-points-and-mount-options-land-in-the-declaration" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        T11 — Mount points and mount options land in the declaration
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#t12-network-time-and-access-settings-reach-the-system" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        T12 — Network, time and access settings reach the system
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#t13-a-private-certificate-authority-is-trusted-twice" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        T13 — A private certificate authority is trusted twice
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#t14-files-and-scripts-run-where-they-are-said-to-run" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        T14 — Files and scripts run where they are said to run
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#coverage-matrix" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Coverage matrix
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#evidence" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Evidence
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#environment" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Environment
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+          
+          
+            <div class="md-content" data-md-component="content">
+              
+              <article class="md-content__inner md-typeset">
+                
+                  
+
+
+
+<h1 id="acceptance-tests">Acceptance tests<a class="headerlink" href="#acceptance-tests" title="Permanent link">&para;</a></h1>
+<p>A release is not a release until every test below passes on the release
+candidate. Tests are listed in the order they should be run: the cheap ones
+catch the embarrassing failures.</p>
+<h2 id="t1-stranger-test">T1 — Stranger test<a class="headerlink" href="#t1-stranger-test" title="Permanent link">&para;</a></h2>
+<p><strong>Question:</strong> can someone who has never heard of this project install a normal
+desktop system with it?</p>
+<p>T1 is performed against a <strong>release medium</strong>, not against a development image:
+a stranger installing from an ISO built for the release is the question this
+test asks, and a medium that assumes the operator's network, presets or notes
+would answer a different one.</p>
+<p>The shape of that medium is a release decision still open — a DVD that installs
+without a network, a smaller medium that installs online, or two media — and
+this procedure is written against whichever one the release ships. Until that
+decision is taken, T1-i is not scheduled; T1-u stands as the gate it always
+was.</p>
+<p>T1 depends on the interactive pages and cannot be fully performed until the
+milestone that ships them. It is therefore staged:</p>
+<ul>
+<li><strong>T1-u (from v0.1):</strong> an operator who has read only this repository's README
+  and <code>docs/contract.md</code> installs a system unattended from a configuration they
+  wrote themselves, using <code>--config</code>, and finds the installed declaration where
+  the contract says it is. No private identifiers anywhere in the output.</li>
+<li><strong>T1-i (from the pages milestone):</strong> the full stranger walk-through of the
+  interactive installer, as described below.</li>
+</ul>
+<p>Procedure (T1-i): a person who has not read the source boots the image,
+installs a desktop configuration with a wired network and one user, and logs
+in.</p>
+<p>Pass criteria:</p>
+<ul>
+<li>the installation completes without a shell;</li>
+<li>the login session starts and the network works;</li>
+<li>no page, message or artefact mentions a site, a fleet, a vendor or a proper
+  noun outside standard system vocabulary.</li>
+</ul>
+<p>This test is also a grep: the installer's user-facing strings and documentation
+must contain no private identifiers.</p>
+<h2 id="t2-unattended-test">T2 — Unattended test<a class="headerlink" href="#t2-unattended-test" title="Permanent link">&para;</a></h2>
+<p><strong>Question:</strong> does an answer file produce exactly the system it declares?</p>
+<p>Procedure: <code>gradus --answers answers.scm --target DEV --erase</code>,
+with no terminal attached.</p>
+<p>Pass criteria:</p>
+<ul>
+<li>exit status 0, no prompt, no hang;</li>
+<li><code>--dry-run</code> prints the plan it would carry out, and two runs with the same
+  answers print the same plan; <code>/etc/config.scm</code> is the declaration the run
+  reported rendering, and the declaration is not regenerated afterwards;</li>
+<li><code>/etc/gradus/provenance.scm</code> records installer version, contract
+  version and Guix revision;</li>
+<li>a second run with the same inputs produces the same declaration.</li>
+</ul>
+<h2 id="t3-weaning-test">T3 — Weaning test<a class="headerlink" href="#t3-weaning-test" title="Permanent link">&para;</a></h2>
+<p><strong>Question:</strong> is the installer generic, or does it secretly depend on a
+particular configuration repository?</p>
+<p>Procedure: install from a configuration written by hand for the test, with the
+preset directory removed from the image.</p>
+<p>Pass criteria: installation succeeds. If it does not, the installer has grown a
+dependency on a preset and the dependency is the bug.</p>
+<h2 id="t4-preservation-test">T4 — Preservation test<a class="headerlink" href="#t4-preservation-test" title="Permanent link">&para;</a></h2>
+<p><strong>Question:</strong> can a machine be reinstalled without destroying its data?</p>
+<p>Procedure: install with a second disk carrying an existing file system declared
+as a data volume with <code>erase? = #f</code>; reinstall the system disk.</p>
+<p>Pass criteria:</p>
+<ul>
+<li>the data volume's contents are unchanged (compare checksums before and after);</li>
+<li>the installer never writes to it;</li>
+<li>a device carrying a file system is refused as a system disk unless <code>--erase</code>
+  is given.</li>
+</ul>
+<h2 id="t5-refusal-test">T5 — Refusal test<a class="headerlink" href="#t5-refusal-test" title="Permanent link">&para;</a></h2>
+<p><strong>Question:</strong> does it stop instead of guessing?</p>
+<p>Cases that must fail with the documented exit status and a readable message:</p>
+<table>
+<thead>
+<tr>
+<th style="text-align: left;">Case</th>
+<th style="text-align: left;">Expected</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;"><code>--target</code> points at a mounted device</td>
+<td style="text-align: left;">3</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>--target</code> is the live medium</td>
+<td style="text-align: left;">3</td>
+</tr>
+<tr>
+<td style="text-align: left;">configuration references a label absent from the target</td>
+<td style="text-align: left;">2</td>
+</tr>
+<tr>
+<td style="text-align: left;">unknown key in the answer file</td>
+<td style="text-align: left;">2</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>--erase</code> without <code>--target</code></td>
+<td style="text-align: left;">1</td>
+</tr>
+<tr>
+<td style="text-align: left;">UEFI bootloader declared, no ESP among the file systems</td>
+<td style="text-align: left;">2</td>
+</tr>
+<tr>
+<td style="text-align: left;">mount point that is not an absolute path</td>
+<td style="text-align: left;">2</td>
+</tr>
+<tr>
+<td style="text-align: left;">mount point that shadows a parent of another declared mount point</td>
+<td style="text-align: left;">2</td>
+</tr>
+<tr>
+<td style="text-align: left;">unknown file system name in <code>root-filesystem</code> or a mount point</td>
+<td style="text-align: left;">2</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>encryption</code> with <code>mode . lvm</code></td>
+<td style="text-align: left;">2</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>encryption</code> with a non-zero <code>swap-size</code></td>
+<td style="text-align: left;">2</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>storage.mounts</code> entry with no <code>erase</code> for a disk that carries a file system</td>
+<td style="text-align: left;">3</td>
+</tr>
+</tbody>
+</table>
+<h2 id="t6-proxy-test">T6 — Proxy test<a class="headerlink" href="#t6-proxy-test" title="Permanent link">&para;</a></h2>
+<p><strong>Question:</strong> can an installation complete on a network with no direct egress,
+and does the installed system keep using the proxy?</p>
+<p><strong>Where it must run.</strong> In the Guix System live environment, not on a foreign
+distribution.  Applying the proxy to substitutes means restarting the Guix
+daemon, and the installer does that through Shepherd (<code>herd</code>), which only exists
+on Guix System.  A host running Guix on top of another distribution cannot
+exercise this path; the VM runbook in <code>tests/vm/</code> is the place for it.</p>
+<p><strong>Status:</strong> not yet run end to end.  The proxy environment itself reaches the
+Guix daemon in a live system; completing the installation inside the test VM is
+blocked by the rig, not by the installer.</p>
+<p><strong>Rig notes.</strong> Three things cost time and should be settled before a run:</p>
+<ul>
+<li>A serial console backed by a file gives the guest's login shell EOF, so the
+  shell exits and typed input lands on the login prompt.  Use a pty and keep it
+  open for the life of the VM.</li>
+<li>The VM must hold a DHCP lease before <code>hostfwd</code> to port 22 can work; a refused
+  connection usually means no address, not a missing sshd.</li>
+<li>Before booting an image that is supposed to act on its own, confirm the
+  service or special file is present in the <em>built system</em> — a declaration that
+  builds is not proof that the activation ran.</li>
+</ul>
+<p>Procedure: install with <code>http_proxy</code>/<code>https_proxy</code> set to a proxy that is the
+only route out, and with a <code>no_proxy</code> entry covering the local substitute cache.
+A logging CONNECT proxy is enough to prove the route: the installation must
+appear in its log.</p>
+<p>Pass criteria:</p>
+<ul>
+<li>channels and substitutes are fetched through the proxy;</li>
+<li>the local cache is contacted <strong>directly</strong> (its access log shows the
+  installation, the proxy's log does not);</li>
+<li>after the first boot, <code>guix build</code> on the installed system still reaches the
+  network without the operator exporting variables by hand;</li>
+<li>proxy credentials do not appear in the transcript or in
+  <code>/etc/gradus/provenance.scm</code>.</li>
+</ul>
+<h2 id="t7-self-hosted-cache-test">T7 — Self-hosted cache test<a class="headerlink" href="#t7-self-hosted-cache-test" title="Permanent link">&para;</a></h2>
+<p><strong>Question:</strong> does a substitute service on the local network work during the
+installation and afterwards?</p>
+<p><strong>Procedure (automated).</strong> A <code>guix publish</code> is started with a certificate from
+a CA of the test's own making and a builder key of its own; the answers name it
+first as a <code>builder</code> with that key and that CA, and keep the public mirrors
+behind it.  The target asks for <code>hello</code>, a package a test cache certainly
+holds: substitutes are fetched for paths a system actually needs, so a cache
+with nothing the target wants proves nothing.</p>
+<p><strong>Pass criteria.</strong></p>
+<ul>
+<li>the installation takes a <strong>nar</strong> from the cache.  A narinfo request proves the
+  cache was asked; only an accepted signature is followed by a nar download, so
+  the nar count is the honest evidence, and it comes from the cache's own
+  transcript rather than from the installer's claim;</li>
+<li>the private CA is trusted during the installation (no handshake failure) and
+  is present in the installed system's bundle, with the declaration pointing the
+  daemon at that bundle;</li>
+<li>the machine boots.</li>
+</ul>
+<p><strong>Two things the rig learned the hard way.</strong>  A cache whose closure does not
+match the target's builds everything from source and looks like a slow install,
+not a broken one — hence <code>hello</code>.  And a key authorised <em>after</em> the daemon is
+restarted is a key the daemon never reads: authorisation precedes the restart.
+Disabling external substitutes entirely is impractical for a whole system whose
+closure a test cache does not hold; the mirror behind the cache is what keeps
+the cell focused, and the nar count is what keeps it honest.</p>
+<h2 id="t8-no-bootloader-test">T8 — No bootloader test<a class="headerlink" href="#t8-no-bootloader-test" title="Permanent link">&para;</a></h2>
+<p><strong>Question:</strong> is "do not install a bootloader" a real option rather than a
+refusal?</p>
+<p>Procedure: install onto a disk that already carries a bootloader, with
+<code>bootloader = none</code>.</p>
+<p>Pass criteria:</p>
+<ul>
+<li>the installation completes;</li>
+<li>the existing bootloader is byte-identical afterwards (compare the relevant
+  partition or checksum);</li>
+<li>the review stage warned that the machine will not boot unaided;</li>
+<li>the resulting <code>/etc/config.scm</code> contains no <code>bootloader</code> field.</li>
+</ul>
+<h2 id="t9-encrypted-root-boots">T9 — Encrypted root boots<a class="headerlink" href="#t9-encrypted-root-boots" title="Permanent link">&para;</a></h2>
+<p><strong>Question:</strong> after an encrypted install, does the machine actually come up?</p>
+<p>An encrypted root has two failure modes that no unit test can see: GRUB only
+learns the passphrase when the mapped device's source is a LUKS <strong>UUID</strong> (a
+device path is dropped with a warning), and the bootloader only speaks on the
+serial line when the terminals are configured. Either mistake produces a
+machine that installs perfectly and then does not start.</p>
+<p>Procedure: install unattended with <code>(encryption (mode . luks))</code> and
+<code>swap-size 0</code> (a separate swap partition would sit in plaintext outside the
+container), then boot the disk with no installation medium attached.</p>
+<p>Pass criteria:</p>
+<ul>
+<li>GRUB asks for the passphrase on the machine's console.  It runs before the
+  kernel exists, so the serial line cannot carry that prompt: GRUB draws it on
+  the primary console, and the serial transcript begins when the kernel starts;</li>
+<li>the kernel starts and the root is mounted from <code>/dev/mapper/&lt;name&gt;</code>;</li>
+<li>the account created in the answers can log in;</li>
+<li><code>/etc/gradus/provenance.scm</code> names <code>mode answers</code> and the Guix that built it.</li>
+</ul>
+<p>Two consequences worth stating, because they are the whole difficulty of this
+test: a machine with no local console cannot take the passphrase this way — give
+it an unencrypted <code>/boot</code>, or accept that it will not boot unattended — and the
+rig has to type into the console through the monitor, not into the serial line.</p>
+<p>Expected output of the same run on BIOS with LUKS1 (the first line on the
+console; from the kernel on, on the serial line):</p>
+<div class="highlight"><pre><span></span><code>Enter passphrase for hd0,gpt2 (a0a35a9e-…):
+NAME          FSTYPE      LABEL TYPE
+└─vda2        crypto_LUKS       part
+  └─cryptroot                   crypt
+findmnt -no SOURCE /   →  /dev/mapper/cryptroot
+</code></pre></div>
+<p>Two rig notes, learned the hard way: a passphrase written to the console in one
+go is swallowed (type it a character at a time), and <code>cryptsetup
+open --test-passphrase</code> against the disk is the quickest way to separate "wrong
+passphrase" from "input not reaching GRUB".</p>
+<h2 id="t10-the-console-front-end-installs-end-to-end">T10 — The console front-end installs, end to end<a class="headerlink" href="#t10-the-console-front-end-installs-end-to-end" title="Permanent link">&para;</a></h2>
+<p><strong>Claim:</strong> an operator who never opens a shell can install the system from the
+console front-end, and the installed system boots and accepts its login.</p>
+<p>The claim is a composition, and it is tested as one: the console front end owns
+the pages and the answers they collect, and the install engine — the same
+engine every other test exercises — owns everything after the plan.</p>
+<p><strong>What the console half owes.</strong>  Every page renders, accepts the operator's
+keys, and the run ends by printing the plan it would carry out.  <code>make
+walkthrough</code> asserts exactly that: it drives the real console wizard under a
+pty, walks the pages in order, and fails if the plan is not printed.  The
+console's pages are separate code from the web front end's, so this half is not
+implied by any web test.</p>
+<p><strong>What the engine half owes.</strong>  A plan, once given, is carried out and the
+machine starts: that is the whole coverage matrix (T2, T8, T9, T11–T14 and the
+firmware/storage cells).</p>
+<p><strong>When the full procedure is performed.</strong>  A release repeats the complete
+console install below when either half changes materially — a page's answers, or
+the engine's handling of a plan it has been handed.  For a release that changes
+neither, the two verified halves are the evidence, and the procedure below is
+the manual reproduction kept for a machine that misbehaves.</p>
+<p><strong>Full procedure, for when it is performed.</strong>  The live medium is booted in a VM
+with the wizard on the virtual console; the walkthrough below was driven with
+<code>virsh send-key</code> (one keycode per call -- consecutive identical keys in a single
+call are coalesced by the guest, which silently corrupted names). Defaults were
+accepted everywhere except the account.</p>
+<ol>
+<li>Language page: Enter.</li>
+<li>Localisation, storage, software, boot, network: <code>c</code> accepts each form.</li>
+<li>Storage: the plan screen is accepted; the filesystem was ext4 (btrfs was
+   verified separately).</li>
+<li>Users: name and passwords typed on the forms.</li>
+<li>Review: Enter on install; the log shows the four stages and ends with
+   <code>[4/4] installed; declaration kept at /mnt/target/etc/config.scm</code>.</li>
+</ol>
+<p><strong>Evidence.</strong> After ejecting the medium the VM boots from disk to
+<code>gradus login:</code> (the host name comes from the answers), and <code>root</code> with the
+password entered in step 4 reaches <code>root@gradus ~#</code>.</p>
+<h2 id="t11-mount-points-and-mount-options-land-in-the-declaration">T11 — Mount points and mount options land in the declaration<a class="headerlink" href="#t11-mount-points-and-mount-options-land-in-the-declaration" title="Permanent link">&para;</a></h2>
+<p><strong>Claim:</strong> a second disk mounted at a preset, with mount options, produces the
+file system the operator described — mounted, with those options, by UUID.</p>
+<p>Procedure: install with a second disk carrying
+<code>storage.mounts</code> → <code>(/gnu</code>, <code>btrfs</code>, <code>options "compress=zstd:3,noatime")</code>, plus
+a third disk adopted at <code>/data</code> with <code>erase . #f</code>.</p>
+<p>Pass criteria:</p>
+<ul>
+<li><code>/etc/config.scm</code> declares <code>/gnu</code> with the options string exactly as given,
+  addressed by UUID, and <code>/data</code> addressed by the adopted volume's UUID;</li>
+<li><code>findmnt -no OPTIONS /gnu</code> on the installed system shows <code>compress=zstd:3</code>
+  and <code>noatime</code>;</li>
+<li>the adopted disk's contents are unchanged (checksums before and after);</li>
+<li>the erased disk's previous file system is gone; the adopted one is not.</li>
+</ul>
+<h2 id="t12-network-time-and-access-settings-reach-the-system">T12 — Network, time and access settings reach the system<a class="headerlink" href="#t12-network-time-and-access-settings-reach-the-system" title="Permanent link">&para;</a></h2>
+<p><strong>Claim:</strong> static addressing, DNS, the NTP policy and the root SSH policy are
+settings of the installed system, not of the installation session.</p>
+<p>Procedure: install with <code>management . static</code>, an address, a gateway, two name
+servers, <code>ntp.policy . once</code>, and <code>root-ssh . key-only</code> with an authorised key.</p>
+<p>Pass criteria:</p>
+<ul>
+<li>the installed system has the address, gateway and name servers given —
+  <code>ip addr</code> and <code>resolv.conf</code> agree with the answers;</li>
+<li>no NTP service runs after the first boot (<code>herd status ntpd</code> reports it
+  stopped or absent) because the policy was <code>once</code>;</li>
+<li>root cannot log in with a password over SSH; the authorised key can;</li>
+<li><code>permit-root-login</code> in the installed declaration is <code>prohibit-password</code>.</li>
+</ul>
+<h2 id="t13-a-private-certificate-authority-is-trusted-twice">T13 — A private certificate authority is trusted twice<a class="headerlink" href="#t13-a-private-certificate-authority-is-trusted-twice" title="Permanent link">&para;</a></h2>
+<p><strong>Claim:</strong> a certificate given on the source page is trusted while installing
+and still trusted after the first boot.</p>
+<p>Procedure: serve substitutes over HTTPS with a private CA; give the CA on the
+source page; install with external substitutes disabled.</p>
+<p>Pass criteria:</p>
+<ul>
+<li>the installation fetches through that CA (the cache's access log, not the
+  installer's claim);</li>
+<li>after the first boot, <code>guix build</code> on the installed system succeeds without
+  the operator exporting <code>SSL_CERT_FILE</code> by hand.</li>
+</ul>
+<h2 id="t14-files-and-scripts-run-where-they-are-said-to-run">T14 — Files and scripts run where they are said to run<a class="headerlink" href="#t14-files-and-scripts-run-where-they-are-said-to-run" title="Permanent link">&para;</a></h2>
+<p><strong>Claim:</strong> <code>files</code> land at their destination with their mode, <code>pre-install</code>
+runs before the target is written, <code>post-install</code> runs inside the target
+afterwards, and <code>--dry-run</code> runs neither.</p>
+<p>Procedure: install with one file (a certificate), a <code>pre-install</code> script that
+writes a marker into the transcript, and a <code>post-install</code> script that writes a
+marker into the target.</p>
+<p>Pass criteria:</p>
+<ul>
+<li>the file exists at its destination with the declared owner and mode;</li>
+<li>the pre-install marker appears in the transcript <strong>before</strong> the first
+  partitioning line;</li>
+<li>the post-install marker exists inside the target and disappears from the
+  view when the target is unmounted;</li>
+<li><code>--dry-run</code> produces neither marker and writes nothing;</li>
+<li>a <code>post-install</code> script that exits non-zero stops the installation with
+  exit 4 and names the script.</li>
+</ul>
+<h2 id="coverage-matrix">Coverage matrix<a class="headerlink" href="#coverage-matrix" title="Permanent link">&para;</a></h2>
+<p>Every release candidate is installed at least once per row.</p>
+<table>
+<thead>
+<tr>
+<th style="text-align: left;">Axis</th>
+<th style="text-align: left;">Values</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;">Firmware</td>
+<td style="text-align: left;">BIOS, UEFI</td>
+</tr>
+<tr>
+<td style="text-align: left;">Partition table</td>
+<td style="text-align: left;">GPT (both firmwares), msdos (BIOS only — UEFI is refused)</td>
+</tr>
+<tr>
+<td style="text-align: left;">Bootloader</td>
+<td style="text-align: left;">installed, <code>none</code></td>
+</tr>
+<tr>
+<td style="text-align: left;">Storage</td>
+<td style="text-align: left;">single disk, LVM, LUKS, separate <code>/home</code>, second disk mounted at <code>/gnu</code> with options, an adopted data volume mounted at <code>/data</code>, adopted volume at <code>/data</code></td>
+</tr>
+<tr>
+<td style="text-align: left;">Console</td>
+<td style="text-align: left;">graphical, serial (<code>console=ttyS0</code>)</td>
+</tr>
+<tr>
+<td style="text-align: left;">Network</td>
+<td style="text-align: left;">DHCP wired, static wired, wireless</td>
+</tr>
+<tr>
+<td style="text-align: left;">Egress</td>
+<td style="text-align: left;">direct, HTTP proxy (a logging proxy asserts the traffic), proxy with a <code>no_proxy</code> exception, a self-hosted substitute server behind a private CA</td>
+</tr>
+<tr>
+<td style="text-align: left;">Substitutes</td>
+<td style="text-align: left;">official only, LAN mirror, LAN builder (<code>guix publish</code>)</td>
+</tr>
+<tr>
+<td style="text-align: left;">Memory</td>
+<td style="text-align: left;">2 GiB (floor), 8 GiB</td>
+</tr>
+<tr>
+<td style="text-align: left;">Architecture</td>
+<td style="text-align: left;">x86_64 (v0.1+), aarch64, RISC-V (later)</td>
+</tr>
+</tbody>
+</table>
+<p>Firmware and storage are the axes that break installers; they are never skipped
+for a release, even a documentation-only one.</p>
+<h2 id="evidence">Evidence<a class="headerlink" href="#evidence" title="Permanent link">&para;</a></h2>
+<p>An installation counts as tested only when all of the following are attached to
+the release notes:</p>
+<ul>
+<li>the installer transcript (the path the run reports: <code>/var/log/gradus-install.log</code>, or its <code>/tmp</code> fallback);</li>
+<li>the installed <code>/etc/config.scm</code>;</li>
+<li><code>guix system describe</code> output from the installed system;</li>
+<li>for T4, checksums of the preserved volume before and after.</li>
+</ul>
+<p>Screenshots are welcome but are not evidence: they cannot be diffed.</p>
+<h2 id="environment">Environment<a class="headerlink" href="#environment" title="Permanent link">&para;</a></h2>
+<p>The runbook for the virtual-machine procedure is
+<a href="https://github.com/Zhen-LinHuo/gradus/blob/master/tests/vm/README.md"><code>tests/vm/README.md</code></a>.</p>
+<p>Virtual machines use QEMU with OVMF for UEFI and SeaBIOS for legacy boot, KVM
+enabled. At least one installation per release is performed on physical
+hardware, because firmware quirks and device enumeration are exactly what a VM
+does not reproduce.</p>
+<p>Builds and VM runs are CPU- and I/O-heavy. They belong on a dedicated build host
+with KVM enabled, at least eight virtual CPUs and enough memory to hold two
+Guix System builds and a VM at once (16 GiB is a practical floor). Which host
+that is, in any given setup, is a matter for the operator's local notes; this
+tree does not name private machines.</p>
+
+
+
+
+
+
+
+
+
+
+
+
+                
+              </article>
+            </div>
+          
+          
+<script>var target=document.getElementById(location.hash.slice(1));target&&target.name&&(target.checked=target.name.startsWith("__tabbed_"))</script>
+        </div>
+        
+          <button type="button" class="md-top md-icon" data-md-component="top" hidden>
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M13 20h-2V8l-5.5 5.5-1.42-1.42L12 4.16l7.92 7.92-1.42 1.42L13 8z"/></svg>
+  Back to top
+</button>
+        
+      </main>
+      
+        <footer class="md-footer">
+  
+  <div class="md-footer-meta md-typeset">
+    <div class="md-footer-meta__inner md-grid">
+      <div class="md-copyright">
+  
+  
+    Made with
+    <a href="https://squidfunk.github.io/mkdocs-material/" target="_blank" rel="noopener">
+      Material for MkDocs
+    </a>
+  
+</div>
+      
+    </div>
+  </div>
+</footer>
+      
+    </div>
+    <div class="md-dialog" data-md-component="dialog">
+      <div class="md-dialog__inner md-typeset"></div>
+    </div>
+    
+    
+    
+      
+      
+      <script id="__config" type="application/json">{"annotate": null, "base": "..", "features": ["navigation.sections", "navigation.top", "navigation.indexes", "search.highlight", "content.code.copy"], "search": "../assets/javascripts/workers/search.a7633da7.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": null}</script>
+    
+    
+      <script src="../assets/javascripts/bundle.a5f9d56c.min.js"></script>
+      
+    
+  </body>
+</html>

@@ -1,0 +1,1311 @@
+
+<!doctype html>
+<html lang="zh" class="no-js">
+  <head>
+    
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width,initial-scale=1">
+      
+        <meta name="description" content="A declarative installer for GNU Guix System">
+      
+      
+      
+        <link rel="canonical" href="https://zhen-linhuo.github.io/gradus/0.6.0/zh/contract/">
+      
+      
+        <link rel="prev" href="../architecture/">
+      
+      
+        <link rel="next" href="../pages/">
+      
+      
+        
+          <link rel="alternate" href="../../contract/" hreflang="en">
+        
+          <link rel="alternate" href="./" hreflang="zh">
+        
+      
+      
+      <link rel="icon" href="../../assets/images/favicon.png">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.2">
+    
+    
+      
+        <title>安装器契约 - Gradus</title>
+      
+    
+    
+      <link rel="stylesheet" href="../../assets/stylesheets/main.57a0d79d.min.css">
+      
+        
+        <link rel="stylesheet" href="../../assets/stylesheets/palette.fb2fffe2.min.css">
+      
+      
+
+
+    
+    
+      
+    
+    
+      
+        
+        
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+        <link rel="stylesheet" href="https://fonts.googleapis.com/css?family=Roboto:300,300i,400,400i,700,700i%7CRoboto+Mono:400,400i,700,700i&display=fallback">
+        <style>:root{--md-text-font:"Roboto";--md-code-font:"Roboto Mono"}</style>
+      
+    
+    
+    <script>__md_scope=new URL("../..",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    
+      
+
+    
+    
+  </head>
+  
+  
+    
+    
+      
+    
+    
+    
+    
+    <body dir="ltr" data-md-color-scheme="default" data-md-color-primary="custom" data-md-color-accent="indigo">
+  
+    
+    <input class="md-toggle" data-md-toggle="drawer" type="checkbox" id="__drawer" autocomplete="off">
+    <input class="md-toggle" data-md-toggle="search" type="checkbox" id="__search" autocomplete="off">
+    <label class="md-overlay" for="__drawer"></label>
+    <div data-md-component="skip">
+      
+        
+        <a href="#_1" class="md-skip">
+          跳转至
+        </a>
+      
+    </div>
+    <div data-md-component="announce">
+      
+    </div>
+    
+    
+      
+
+  
+
+<header class="md-header md-header--shadow" data-md-component="header">
+  <nav class="md-header__inner md-grid" aria-label="页眉">
+    <a href="../" title="Gradus" class="md-header__button md-logo" aria-label="Gradus" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
+
+    </a>
+    <label class="md-header__button md-icon" for="__drawer">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M3 6h18v2H3zm0 5h18v2H3zm0 5h18v2H3z"/></svg>
+    </label>
+    <div class="md-header__title" data-md-component="header-title">
+      <div class="md-header__ellipsis">
+        <div class="md-header__topic">
+          <span class="md-ellipsis">
+            Gradus
+          </span>
+        </div>
+        <div class="md-header__topic" data-md-component="header-topic">
+          <span class="md-ellipsis">
+            
+              安装器契约
+            
+          </span>
+        </div>
+      </div>
+    </div>
+    
+      
+        <form class="md-header__option" data-md-component="palette">
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="" data-md-color-scheme="default" data-md-color-primary="custom" data-md-color-accent="indigo"  aria-label="Switch to dark mode"  type="radio" name="__palette" id="__palette_0">
+    
+      <label class="md-header__button md-icon" title="Switch to dark mode" for="__palette_1" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a4 4 0 0 0-4 4 4 4 0 0 0 4 4 4 4 0 0 0 4-4 4 4 0 0 0-4-4m0 10a6 6 0 0 1-6-6 6 6 0 0 1 6-6 6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"/></svg>
+      </label>
+    
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="" data-md-color-scheme="slate" data-md-color-primary="custom" data-md-color-accent="indigo"  aria-label="Switch to light mode"  type="radio" name="__palette" id="__palette_1">
+    
+      <label class="md-header__button md-icon" title="Switch to light mode" for="__palette_0" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 18c-.89 0-1.74-.2-2.5-.55C11.56 16.5 13 14.42 13 12s-1.44-4.5-3.5-5.45C10.26 6.2 11.11 6 12 6a6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"/></svg>
+      </label>
+    
+  
+</form>
+      
+    
+    
+      <script>var palette=__md_get("__palette");if(palette&&palette.color){if("(prefers-color-scheme)"===palette.color.media){var media=matchMedia("(prefers-color-scheme: light)"),input=document.querySelector(media.matches?"[data-md-color-media='(prefers-color-scheme: light)']":"[data-md-color-media='(prefers-color-scheme: dark)']");palette.color.media=input.getAttribute("data-md-color-media"),palette.color.scheme=input.getAttribute("data-md-color-scheme"),palette.color.primary=input.getAttribute("data-md-color-primary"),palette.color.accent=input.getAttribute("data-md-color-accent")}for(var[key,value]of Object.entries(palette.color))document.body.setAttribute("data-md-color-"+key,value)}</script>
+    
+    
+      <div class="md-header__option">
+  <div class="md-select">
+    
+    <button class="md-header__button md-icon" aria-label="选择当前语言">
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="m12.87 15.07-2.54-2.51.03-.03A17.5 17.5 0 0 0 14.07 6H17V4h-7V2H8v2H1v2h11.17C11.5 7.92 10.44 9.75 9 11.35 8.07 10.32 7.3 9.19 6.69 8h-2c.73 1.63 1.73 3.17 2.98 4.56l-5.09 5.02L4 19l5-5 3.11 3.11zM18.5 10h-2L12 22h2l1.12-3h4.75L21 22h2zm-2.62 7 1.62-4.33L19.12 17z"/></svg>
+    </button>
+    <div class="md-select__inner">
+      <ul class="md-select__list">
+        
+          <li class="md-select__item">
+            <a href="../../contract/" hreflang="en" class="md-select__link">
+              English
+            </a>
+          </li>
+        
+          <li class="md-select__item">
+            <a href="./" hreflang="zh" class="md-select__link">
+              中文
+            </a>
+          </li>
+        
+      </ul>
+    </div>
+  </div>
+</div>
+    
+    
+      
+      
+        <label class="md-header__button md-icon" for="__search">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        </label>
+        <div class="md-search" data-md-component="search" role="dialog">
+  <label class="md-search__overlay" for="__search"></label>
+  <div class="md-search__inner" role="search">
+    <form class="md-search__form" name="search">
+      <input type="text" class="md-search__input" name="query" aria-label="搜索" placeholder="搜索" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" data-md-component="search-query" required>
+      <label class="md-search__icon md-icon" for="__search">
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"/></svg>
+      </label>
+      <nav class="md-search__options" aria-label="查找">
+        
+        <button type="reset" class="md-search__icon md-icon" title="清空当前内容" aria-label="清空当前内容" tabindex="-1">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
+        </button>
+      </nav>
+      
+    </form>
+    <div class="md-search__output">
+      <div class="md-search__scrollwrap" tabindex="0" data-md-scrollfix>
+        <div class="md-search-result" data-md-component="search-result">
+          <div class="md-search-result__meta">
+            正在初始化搜索引擎
+          </div>
+          <ol class="md-search-result__list" role="presentation"></ol>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+      
+    
+    
+      <div class="md-header__source">
+        <a href="https://github.com/Zhen-LinHuo/gradus" title="前往仓库" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"/></svg>
+  </div>
+  <div class="md-source__repository">
+    GitHub
+  </div>
+</a>
+      </div>
+    
+  </nav>
+  
+</header>
+    
+    <div class="md-container" data-md-component="container">
+      
+      
+        
+          
+        
+      
+      <main class="md-main" data-md-component="main">
+        <div class="md-main__inner md-grid">
+          
+            
+              
+              <div class="md-sidebar md-sidebar--primary" data-md-component="sidebar" data-md-type="navigation" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+
+
+<nav class="md-nav md-nav--primary" aria-label="导航栏" data-md-level="0">
+  <label class="md-nav__title" for="__drawer">
+    <a href="../" title="Gradus" class="md-nav__button md-logo" aria-label="Gradus" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
+
+    </a>
+    Gradus
+  </label>
+  
+    <div class="md-nav__source">
+      <a href="https://github.com/Zhen-LinHuo/gradus" title="前往仓库" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"/></svg>
+  </div>
+  <div class="md-source__repository">
+    GitHub
+  </div>
+</a>
+    </div>
+  
+  <ul class="md-nav__list" data-md-scrollfix>
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    首页
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../architecture/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    架构
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+    
+  
+  
+  
+    <li class="md-nav__item md-nav__item--active">
+      
+      <input class="md-nav__toggle md-toggle" type="checkbox" id="__toc">
+      
+      
+        
+      
+      
+        <label class="md-nav__link md-nav__link--active" for="__toc">
+          
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    安装器契约
+  
+
+    
+  </span>
+  
+  
+
+          <span class="md-nav__icon md-icon"></span>
+        </label>
+      
+      <a href="./" class="md-nav__link md-nav__link--active">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    安装器契约
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+      
+        
+
+<nav class="md-nav md-nav--secondary" aria-label="目录">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      目录
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#1" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1. 范围
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#2" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2. 调用方式
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="2. 调用方式">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#21-v1" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2.1 选项参考（v1）
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#3" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        3. 配置模式
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#4" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        4. 答案文件格式
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="4. 答案文件格式">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#41" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        4.1 源与信任
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#5" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        5. 产物
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#6" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        6. 保证
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#7" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        7. 退出状态
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#8" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        8. 不保证
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#9" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        9. 兼容性与版本
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../pages/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    页面规格
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../install-flow/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    安装流程
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../implementation/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    实现
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../testing/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    验收测试
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../webui/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Web 前端
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+  </ul>
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+            
+              
+              <div class="md-sidebar md-sidebar--secondary" data-md-component="sidebar" data-md-type="toc" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+<nav class="md-nav md-nav--secondary" aria-label="目录">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      目录
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#1" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1. 范围
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#2" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2. 调用方式
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="2. 调用方式">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#21-v1" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2.1 选项参考（v1）
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#3" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        3. 配置模式
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#4" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        4. 答案文件格式
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="4. 答案文件格式">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#41" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        4.1 源与信任
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#5" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        5. 产物
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#6" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        6. 保证
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#7" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        7. 退出状态
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#8" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        8. 不保证
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#9" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        9. 兼容性与版本
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+          
+          
+            <div class="md-content" data-md-component="content">
+              
+              <article class="md-content__inner md-typeset">
+                
+                  
+
+
+
+<h1 id="_1">安装器契约<a class="headerlink" href="#_1" title="Permanent link">&para;</a></h1>
+<p>本文件是安装器接受什么、产出什么、承诺什么的权威定义。任何消费安装器的东西 ——
+自动化流水线、CI 任务、拿着 U 盘的人 —— 都可以只依赖本文件。</p>
+<p>契约版本：<strong>1</strong>。产品版本：<strong>0.6.0</strong>。</p>
+<p>本契约中哪些部分已由软件实现，记录在 <code>README.md</code> 的路线图里。本文件陈述契约，
+不叙述进度。</p>
+<h2 id="1">1. 范围<a class="headerlink" href="#1" title="Permanent link">&para;</a></h2>
+<p>安装器把<em>安装决策</em>变成一台装好的 Guix System，以及描述它的 <code>operating-system</code> 声明。</p>
+<p>它不是配置管理器。安装之后，机器由 <code>guix system reconfigure</code> 与安装器留下的
+配置文件管理。</p>
+<h2 id="2">2. 调用方式<a class="headerlink" href="#2" title="Permanent link">&para;</a></h2>
+<table>
+<thead>
+<tr>
+<th style="text-align: left;">方式</th>
+<th style="text-align: left;">命令形态</th>
+<th style="text-align: left;">需要什么</th>
+<th style="text-align: left;">写入什么</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;">交互</td>
+<td style="text-align: left;"><code>gradus</code></td>
+<td style="text-align: left;">无</td>
+<td style="text-align: left;">目标盘，仅在显式确认之后</td>
+</tr>
+<tr>
+<td style="text-align: left;">来自配置</td>
+<td style="text-align: left;"><code>gradus --config FILE</code></td>
+<td style="text-align: left;"><code>FILE</code> 中的文件系统必须能在目标机上解析</td>
+<td style="text-align: left;">目标盘、引导器</td>
+</tr>
+<tr>
+<td style="text-align: left;">无人值守</td>
+<td style="text-align: left;"><code>gradus --answers FILE [--target DEV] [--erase]</code></td>
+<td style="text-align: left;">完整的答案文件；它点名的盘，或 <code>--target</code></td>
+<td style="text-align: left;">答案描述的一切</td>
+</tr>
+<tr>
+<td style="text-align: left;">校验</td>
+<td style="text-align: left;">上述任一加 <code>--dry-run</code></td>
+<td style="text-align: left;">同上</td>
+<td style="text-align: left;">什么都不写</td>
+</tr>
+</tbody>
+</table>
+<p><code>--dry-run</code> 执行每项检查、渲染出结果 <code>operating-system</code>、打印到标准输出，
+然后在不触碰任何设备的情况下退出。</p>
+<h3 id="21-v1">2.1 选项参考（v1）<a class="headerlink" href="#21-v1" title="Permanent link">&para;</a></h3>
+<table>
+<thead>
+<tr>
+<th style="text-align: left;">选项</th>
+<th style="text-align: left;">效果</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;"><code>--config FILE</code></td>
+<td style="text-align: left;">按原样安装这份 <code>operating-system</code> 声明</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>--answers FILE</code></td>
+<td style="text-align: left;">从 <code>FILE</code> 读取安装决策；据此渲染配置</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>--target DEV</code></td>
+<td style="text-align: left;">系统盘，取代答案文件点名的那个。它同时移动引导器：BIOS GRUB 安装进<strong>设备</strong>，系统在一块盘、引导器在另一块盘，机器起不来</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>--erase</code></td>
+<td style="text-align: left;">授予写入该盘的同意。答案文件自己的 <code>erase</code> 标志是另一个同意的来源；两者皆无时，带有文件系统的盘会被拒绝</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>--proxy URL</code></td>
+<td style="text-align: left;">安装过程中使用此 HTTP/HTTPS 代理，覆盖答案文件</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>--no-proxy LIST</code></td>
+<td style="text-align: left;">逗号分隔的绕过代理的主机，覆盖答案文件</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>--root DIR</code></td>
+<td style="text-align: left;">目标文件系统挂载到其下的挂载点（默认 <code>/mnt</code>）</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>--dry-run</code></td>
+<td style="text-align: left;">校验并打印；不写任何东西</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>--yes</code></td>
+<td style="text-align: left;">对确认提示一律回答"是"。它需要 <code>--erase</code>：一台没有人守着的机器，不该替操作员确认一次擦除</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>--log FILE</code></td>
+<td style="text-align: left;">除默认位置外，把记录写入 <code>FILE</code></td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>--version</code></td>
+<td style="text-align: left;">打印产品与契约版本，退出码 0</td>
+</tr>
+</tbody>
+</table>
+<p><code>--config</code> 与 <code>--answers</code> 互斥。<code>--target</code> 不与 <code>--config</code> 同用：那个模式要按原样安装声明，在命令行替换它的设备，装出来的就是文件里没有的系统。</p>
+<h2 id="3">3. 配置模式<a class="headerlink" href="#3" title="Permanent link">&para;</a></h2>
+<p>在 <code>--config</code> 模式下，安装器<strong>不修改</strong>声明。它会：</p>
+<ol>
+<li>校验该声明（等价于 <code>guix system build --dry-run</code>）；</li>
+<li>在尝试任何挂载之前，检查其中每个 <code>file-system</code> 设备能否在目标机上解析 ——
+   按标签或 UUID；</li>
+<li>检查引导器目标是否合理（存在 UEFI 系统分区，或有可用的 BIOS 启动区域）；</li>
+<li>把声明中的文件系统挂载到目标根之下；</li>
+<li>用该声明运行 <code>guix system init</code>；</li>
+<li>按声明所述安装引导器。</li>
+</ol>
+<p>因此声明中的设备名是调用方的责任。此模式刻意不执行任何分区：配置无法表达分区尺寸，
+从中推断布局只能是猜测。</p>
+<h2 id="4">4. 答案文件格式<a class="headerlink" href="#4" title="Permanent link">&para;</a></h2>
+<p>答案文件是用 Scheme 的 <code>read</code> 读取的 S 表达式。它描述的是<em>安装</em>，而不是整个系统：
+它携带事实和少量策略，其余一切由渲染器从所选配置填充。</p>
+<p>下文的 <code>schema-version</code> 为 <strong>2</strong>。该版本新增的每个键都是可选的并取所示默认值，
+因此版本 1 的文件仍然有效，而版本 2 的文件会被旧安装器以未知键错误拒绝，
+而不是被静默地部分应用。</p>
+<div class="highlight"><pre><span></span><code><span class="c1">;; answers.scm —— schema 版本 2</span>
+<span class="p">((</span><span class="nf">schema-version</span><span class="w"> </span><span class="o">.</span><span class="w"> </span><span class="mi">2</span><span class="p">)</span>
+<span class="w"> </span><span class="p">(</span><span class="nf">profile</span><span class="w"> </span><span class="o">.</span><span class="w"> </span><span class="s">"desktop"</span><span class="p">)</span>
+<span class="w"> </span><span class="p">(</span><span class="nf">locale</span><span class="w"> </span><span class="o">.</span><span class="w"> </span><span class="s">"en_GB.utf8"</span><span class="p">)</span>
+<span class="w"> </span><span class="p">(</span><span class="nf">timezone</span><span class="w"> </span><span class="o">.</span><span class="w"> </span><span class="s">"Europe/London"</span><span class="p">)</span>
+<span class="w"> </span><span class="p">(</span><span class="nf">keyboard</span><span class="w"> </span><span class="o">.</span><span class="w"> </span><span class="s">"gb"</span><span class="p">)</span>
+<span class="w"> </span><span class="p">(</span><span class="nf">host-name</span><span class="w"> </span><span class="o">.</span><span class="w"> </span><span class="s">"workstation"</span><span class="p">)</span>
+<span class="w"> </span><span class="p">(</span><span class="nf">root-password</span><span class="w"> </span><span class="o">.</span><span class="w"> </span><span class="s">"$y$j9T$…"</span><span class="p">)</span><span class="w">        </span><span class="c1">; 哈希；也接受明文，读取时哈希</span>
+<span class="w"> </span><span class="p">(</span><span class="nf">root-ssh</span><span class="w"> </span><span class="o">.</span><span class="w"> </span><span class="nv">key-only</span><span class="p">)</span><span class="w">               </span><span class="c1">; disabled（默认）| key-only | password</span>
+<span class="w"> </span><span class="p">(</span><span class="nf">root-ssh-keys</span><span class="w"> </span><span class="s">"ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIGRQ5qo7QqONl9NTwcIQD6Pm0xZMTtmgdPdtWVVarZBT alice@workstation"</span><span class="p">)</span><span class="w"> </span><span class="c1">; key-only 允许 root 用它登录</span>
+
+<span class="w"> </span><span class="p">(</span><span class="nf">ntp</span>
+<span class="w">  </span><span class="p">(</span><span class="nf">policy</span><span class="w"> </span><span class="o">.</span><span class="w"> </span><span class="nv">daemon</span><span class="p">)</span><span class="w">                  </span><span class="c1">; off | once | daemon（默认 daemon）</span>
+<span class="w">  </span><span class="p">(</span><span class="nf">servers</span><span class="w"> </span><span class="o">.</span><span class="w"> </span><span class="p">(</span><span class="s">"0.pool.ntp.org"</span><span class="p">)))</span><span class="w">     </span><span class="c1">; policy 为 daemon 时使用</span>
+
+<span class="w"> </span><span class="p">(</span><span class="nf">proxy</span>
+<span class="w">  </span><span class="p">(</span><span class="nf">http</span><span class="w"> </span><span class="o">.</span><span class="w"> </span><span class="s">"http://proxy.example.net:3128"</span><span class="p">)</span>
+<span class="w">  </span><span class="p">(</span><span class="nf">https</span><span class="w"> </span><span class="o">.</span><span class="w"> </span><span class="s">"http://proxy.example.net:3128"</span><span class="p">)</span>
+<span class="w">  </span><span class="p">(</span><span class="nf">no-proxy</span><span class="w"> </span><span class="o">.</span><span class="w"> </span><span class="p">(</span><span class="s">"localhost"</span><span class="w"> </span><span class="s">"cache.example.net"</span><span class="p">)))</span>
+
+<span class="w"> </span><span class="p">(</span><span class="nf">source</span>
+<span class="w">  </span><span class="p">(</span><span class="nf">channels</span><span class="w">                           </span><span class="c1">; 包从哪里来，按顺序</span>
+<span class="w">   </span><span class="p">((</span><span class="nf">channel</span><span class="w"> </span><span class="o">.</span><span class="w"> </span><span class="s">"guix"</span><span class="p">)</span><span class="w">                </span><span class="c1">; 名字，或仓库 URL</span>
+<span class="w">    </span><span class="p">(</span><span class="nf">pin</span><span class="w"> </span><span class="o">.</span><span class="w"> </span><span class="s">"d69c96f6c3e8b0d0e4b3e5e1a2c3d4e5f6a7b8c9"</span><span class="p">))</span><span class="w">  </span><span class="c1">; 可选：提交</span>
+<span class="w">   </span><span class="p">((</span><span class="nf">channel</span><span class="w"> </span><span class="o">.</span><span class="w"> </span><span class="s">"capsa"</span><span class="p">)</span>
+<span class="w">    </span><span class="p">(</span><span class="nf">pin</span><span class="w"> </span><span class="o">.</span><span class="w"> </span><span class="s">"70f01d2f8ae7e273aa7780007c3cdea755532aeb"</span><span class="p">)))</span>
+<span class="w">  </span><span class="p">(</span><span class="nf">substitute-services</span>
+<span class="w">   </span><span class="p">((</span><span class="nf">name</span><span class="w"> </span><span class="o">.</span><span class="w"> </span><span class="s">"official"</span><span class="p">)</span>
+<span class="w">    </span><span class="p">(</span><span class="nf">url</span><span class="w"> </span><span class="o">.</span><span class="w"> </span><span class="s">"https://ci.guix.gnu.org"</span><span class="p">)</span>
+<span class="w">    </span><span class="p">(</span><span class="nf">kind</span><span class="w"> </span><span class="o">.</span><span class="w"> </span><span class="nv">official</span><span class="p">))</span>
+<span class="w">   </span><span class="p">((</span><span class="nf">name</span><span class="w"> </span><span class="o">.</span><span class="w"> </span><span class="s">"lan-cache"</span><span class="p">)</span>
+<span class="w">    </span><span class="p">(</span><span class="nf">url</span><span class="w"> </span><span class="o">.</span><span class="w"> </span><span class="s">"http://cache.example.net"</span><span class="p">)</span>
+<span class="w">    </span><span class="p">(</span><span class="nf">kind</span><span class="w"> </span><span class="o">.</span><span class="w"> </span><span class="nv">builder</span><span class="p">)</span>
+<span class="w">    </span><span class="p">(</span><span class="nf">key</span><span class="w"> </span><span class="o">.</span><span class="w"> </span><span class="s">"cache.example.net.pub"</span><span class="p">)))</span>
+<span class="w">  </span><span class="p">(</span><span class="nf">tls-certificates</span><span class="w"> </span><span class="o">.</span><span class="w"> </span><span class="p">(</span><span class="s">"ca.pem"</span><span class="p">)))</span><span class="w">    </span><span class="c1">; PEM 文件或路径；被 live 环境信任，</span>
+<span class="w">                                      </span><span class="c1">; 并安装进目标机</span>
+
+<span class="w"> </span><span class="p">(</span><span class="nf">storage</span>
+<span class="w">  </span><span class="p">(</span><span class="nf">mode</span><span class="w"> </span><span class="o">.</span><span class="w"> </span><span class="nv">simple</span><span class="p">)</span><span class="w">                   </span><span class="c1">; simple | lvm | existing</span>
+<span class="w">  </span><span class="p">(</span><span class="nf">disk</span><span class="w"> </span><span class="o">.</span><span class="w"> </span><span class="s">"/dev/nvme0n1"</span><span class="p">)</span>
+<span class="w">  </span><span class="p">(</span><span class="nf">erase</span><span class="w"> </span><span class="o">.</span><span class="w"> </span><span class="no">#f</span><span class="p">)</span>
+<span class="w">  </span><span class="p">(</span><span class="nf">table-type</span><span class="w"> </span><span class="o">.</span><span class="w"> </span><span class="nv">gpt</span><span class="p">)</span><span class="w">                </span><span class="c1">; gpt（默认）| msdos</span>
+<span class="w">  </span><span class="p">(</span><span class="nf">esp-size</span><span class="w"> </span><span class="o">.</span><span class="w"> </span><span class="mi">1024</span><span class="p">)</span><span class="w">                 </span><span class="c1">; MiB；ESP（EFI）或 BIOS 启动分区</span>
+<span class="w">  </span><span class="p">(</span><span class="nf">swap-size</span><span class="w"> </span><span class="o">.</span><span class="w"> </span><span class="mi">0</span><span class="p">)</span><span class="w">                   </span><span class="c1">; MiB；0 表示无交换分区</span>
+<span class="w">  </span><span class="p">(</span><span class="nf">root-size</span><span class="w"> </span><span class="o">.</span><span class="w"> </span><span class="mi">0</span><span class="p">)</span><span class="w">                   </span><span class="c1">; MiB；0 表示磁盘剩余部分</span>
+<span class="w">  </span><span class="p">(</span><span class="nf">filesystem</span><span class="w"> </span><span class="o">.</span><span class="w"> </span><span class="s">"ext4"</span><span class="p">)</span><span class="w">             </span><span class="c1">; 能力表中的任意名称</span>
+<span class="w">  </span><span class="p">(</span><span class="nf">options</span><span class="w"> </span><span class="o">.</span><span class="w"> </span><span class="s">"noatime"</span><span class="p">)</span><span class="w">             </span><span class="c1">; / 的挂载选项</span>
+<span class="w">  </span><span class="p">(</span><span class="nf">encryption</span><span class="w"> </span><span class="p">(</span><span class="nf">mode</span><span class="w"> </span><span class="o">.</span><span class="w"> </span><span class="nv">luks</span><span class="p">)</span><span class="w">         </span><span class="c1">; LUKS1 —— GRUB 必须在启动时读取根</span>
+<span class="w">              </span><span class="p">(</span><span class="nf">name</span><span class="w"> </span><span class="o">.</span><span class="w"> </span><span class="s">"cryptroot"</span><span class="p">)</span>
+<span class="w">              </span><span class="p">(</span><span class="nf">passphrase</span><span class="w"> </span><span class="o">.</span><span class="w"> </span><span class="s">"…"</span><span class="p">))</span><span class="w">   </span><span class="c1">; 绝不写入声明</span>
+<span class="w">  </span><span class="p">(</span><span class="nf">mounts</span><span class="w">                           </span><span class="c1">; 附加磁盘及其挂载点，</span>
+<span class="w">   </span><span class="p">((</span><span class="nf">device</span><span class="w"> </span><span class="o">.</span><span class="w"> </span><span class="s">"/dev/sdb"</span><span class="p">)</span><span class="w">          </span><span class="c1">; 每块盘只在自己的 erase 标志下写入</span>
+<span class="w">    </span><span class="p">(</span><span class="nf">erase</span><span class="w"> </span><span class="o">.</span><span class="w"> </span><span class="no">#t</span><span class="p">)</span>
+<span class="w">    </span><span class="p">(</span><span class="nf">table-type</span><span class="w"> </span><span class="o">.</span><span class="w"> </span><span class="nv">gpt</span><span class="p">)</span>
+<span class="w">    </span><span class="p">(</span><span class="nf">partitions</span>
+<span class="w">     </span><span class="p">((</span><span class="nf">mount-point</span><span class="w"> </span><span class="o">.</span><span class="w"> </span><span class="s">"/gnu"</span><span class="p">)</span><span class="w">        </span><span class="c1">; / /home /data /gnu 或任意绝对路径</span>
+<span class="w">      </span><span class="p">(</span><span class="nf">size</span><span class="w"> </span><span class="o">.</span><span class="w"> </span><span class="mi">0</span><span class="p">)</span><span class="w">                    </span><span class="c1">; MiB；0 表示磁盘剩余部分</span>
+<span class="w">      </span><span class="p">(</span><span class="nf">filesystem</span><span class="w"> </span><span class="o">.</span><span class="w"> </span><span class="s">"btrfs"</span><span class="p">)</span>
+<span class="w">      </span><span class="p">(</span><span class="nf">options</span><span class="w"> </span><span class="o">.</span><span class="w"> </span><span class="s">"compress=zstd:3,noatime"</span><span class="p">)</span>
+<span class="w">      </span><span class="p">(</span><span class="nf">subvolumes</span><span class="w">                   </span><span class="c1">; 仅 btrfs；创建并声明</span>
+<span class="w">       </span><span class="p">((</span><span class="nf">name</span><span class="w"> </span><span class="o">.</span><span class="w"> </span><span class="s">"home"</span><span class="p">)</span><span class="w"> </span><span class="p">(</span><span class="nf">mount-point</span><span class="w"> </span><span class="o">.</span><span class="w"> </span><span class="s">"/home"</span><span class="p">)))))))</span>
+<span class="w">  </span><span class="p">(</span><span class="nf">data-volumes</span><span class="w"> </span><span class="o">.</span><span class="w"> </span><span class="p">()))</span><span class="w">              </span><span class="c1">; 除非该卷 erase? 为 #t，否则绝不格式化</span>
+
+<span class="w"> </span><span class="p">(</span><span class="nf">boot</span>
+<span class="w">  </span><span class="p">(</span><span class="nf">bootloader</span><span class="w"> </span><span class="o">.</span><span class="w"> </span><span class="nv">grub-efi</span><span class="p">)</span><span class="w">           </span><span class="c1">; grub-efi | grub-bios | extlinux | u-boot | none</span>
+<span class="w">  </span><span class="p">(</span><span class="nf">target</span><span class="w"> </span><span class="o">.</span><span class="w"> </span><span class="s">"/dev/nvme0n1"</span><span class="p">)</span>
+<span class="w">  </span><span class="p">(</span><span class="nf">kernel</span><span class="w"> </span><span class="o">.</span><span class="w"> </span><span class="nv">linux-libre</span><span class="p">)</span>
+<span class="w">  </span><span class="p">(</span><span class="nf">extra-kernel-arguments</span><span class="w"> </span><span class="o">.</span><span class="w"> </span><span class="p">(</span><span class="s">"console=ttyS0,115200"</span><span class="p">))</span>
+<span class="w">  </span><span class="p">(</span><span class="nf">timeout</span><span class="w"> </span><span class="o">.</span><span class="w"> </span><span class="mi">5</span><span class="p">)</span><span class="w">                     </span><span class="c1">; -1 无限期等待</span>
+<span class="w">  </span><span class="p">(</span><span class="nf">stop-at-menu</span><span class="w"> </span><span class="o">.</span><span class="w"> </span><span class="no">#f</span><span class="p">)</span>
+<span class="w">  </span><span class="p">(</span><span class="nf">default-entry</span><span class="w"> </span><span class="o">.</span><span class="w"> </span><span class="mi">0</span><span class="p">)</span>
+<span class="w">  </span><span class="p">(</span><span class="nf">update-nvram</span><span class="w"> </span><span class="o">.</span><span class="w"> </span><span class="no">#t</span><span class="p">)</span>
+<span class="w">  </span><span class="p">(</span><span class="nf">serial-unit</span><span class="w"> </span><span class="o">.</span><span class="w"> </span><span class="mi">0</span><span class="p">)</span><span class="w">                 </span><span class="c1">; ttyS0；GRUB 开口前两者都需要</span>
+<span class="w">  </span><span class="p">(</span><span class="nf">serial-speed</span><span class="w"> </span><span class="o">.</span><span class="w"> </span><span class="mi">115200</span><span class="p">)</span>
+<span class="w">  </span><span class="p">(</span><span class="nf">keep-generations</span><span class="w"> </span><span class="o">.</span><span class="w"> </span><span class="mi">5</span><span class="p">))</span>
+
+<span class="w"> </span><span class="p">(</span><span class="nf">network</span>
+<span class="w">  </span><span class="p">(</span><span class="nf">management</span><span class="w"> </span><span class="o">.</span><span class="w"> </span><span class="nv">static</span><span class="p">)</span><span class="w">             </span><span class="c1">; dhcp | static</span>
+<span class="w">  </span><span class="p">(</span><span class="nf">interface</span><span class="w"> </span><span class="o">.</span><span class="w"> </span><span class="s">"eno1"</span><span class="p">)</span>
+<span class="w">  </span><span class="p">(</span><span class="nf">address</span><span class="w"> </span><span class="o">.</span><span class="w"> </span><span class="s">"192.0.2.10/24"</span><span class="p">)</span>
+<span class="w">  </span><span class="p">(</span><span class="nf">gateway</span><span class="w"> </span><span class="o">.</span><span class="w"> </span><span class="s">"192.0.2.1"</span><span class="p">)</span>
+<span class="w">  </span><span class="p">(</span><span class="nf">name-servers</span><span class="w"> </span><span class="o">.</span><span class="w"> </span><span class="p">(</span><span class="s">"192.0.2.53"</span><span class="w"> </span><span class="s">"1.1.1.1"</span><span class="p">)))</span>
+
+<span class="w"> </span><span class="p">(</span><span class="nf">users</span>
+<span class="w">  </span><span class="p">((</span><span class="nf">name</span><span class="w"> </span><span class="o">.</span><span class="w"> </span><span class="s">"alice"</span><span class="p">)</span>
+<span class="w">   </span><span class="p">(</span><span class="nf">groups</span><span class="w"> </span><span class="o">.</span><span class="w"> </span><span class="p">(</span><span class="s">"wheel"</span><span class="w"> </span><span class="s">"audio"</span><span class="w"> </span><span class="s">"video"</span><span class="p">))</span>
+<span class="w">   </span><span class="p">(</span><span class="nf">ssh-keys</span><span class="w"> </span><span class="o">.</span><span class="w"> </span><span class="p">(</span><span class="s">"ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIGRQ5qo7QqONl9NTwcIQD6Pm0xZMTtmgdPdtWVVarZBT alice@workstation"</span><span class="p">))))</span>
+
+<span class="w"> </span><span class="p">(</span><span class="nf">desktop</span>
+<span class="w">  </span><span class="p">(</span><span class="nf">environments</span><span class="w"> </span><span class="o">.</span><span class="w"> </span><span class="p">(</span><span class="nf">gnome</span><span class="w"> </span><span class="nv">sway</span><span class="p">)))</span><span class="w">     </span><span class="c1">; 系统服务与包集合</span>
+
+<span class="w"> </span><span class="p">(</span><span class="nf">software</span>
+<span class="w">  </span><span class="p">(</span><span class="nf">package-groups</span><span class="w"> </span><span class="o">.</span><span class="w"> </span><span class="p">())</span>
+<span class="w">  </span><span class="p">(</span><span class="nf">extra-packages</span><span class="w"> </span><span class="o">.</span><span class="w"> </span><span class="p">())</span>
+<span class="w">  </span><span class="p">(</span><span class="nf">manifest</span><span class="w"> </span><span class="o">.</span><span class="w"> </span><span class="no">#f</span><span class="p">))</span>
+
+<span class="w"> </span><span class="p">(</span><span class="nf">files</span><span class="w">                             </span><span class="c1">; 安装后写入目标机</span>
+<span class="w">  </span><span class="p">((</span><span class="nf">source</span><span class="w"> </span><span class="o">.</span><span class="w"> </span><span class="s">"ca.pem"</span><span class="p">)</span><span class="w">              </span><span class="c1">; 内容，或路径，或 URL</span>
+<span class="w">   </span><span class="p">(</span><span class="nf">destination</span><span class="w"> </span><span class="o">.</span><span class="w"> </span><span class="s">"/etc/ssl/certs/site.crt"</span><span class="p">)</span>
+<span class="w">   </span><span class="p">(</span><span class="nf">owner</span><span class="w"> </span><span class="o">.</span><span class="w"> </span><span class="s">"root:root"</span><span class="p">)</span>
+<span class="w">   </span><span class="p">(</span><span class="nf">mode</span><span class="w"> </span><span class="o">.</span><span class="w"> </span><span class="s">"0644"</span><span class="p">)))</span>
+
+<span class="w"> </span><span class="p">(</span><span class="nf">scripts</span>
+<span class="w">  </span><span class="p">(</span><span class="nf">pre-install</span><span class="w"> </span><span class="o">.</span><span class="w"> </span><span class="s">"pre.sh"</span><span class="p">)</span><span class="w">          </span><span class="c1">; 在 live 环境中、写入之前运行</span>
+<span class="w">  </span><span class="p">(</span><span class="nf">post-install</span><span class="w"> </span><span class="o">.</span><span class="w"> </span><span class="s">"post.sh"</span><span class="p">)))</span><span class="w">      </span><span class="c1">; 在目标机内、声明之后运行</span>
+</code></pre></div>
+<p><code>table-type</code> 是真实的选择而非提示。UEFI 固件通过 GPT 表项寻找引导器，因此
+<code>grub-efi</code> 配 <code>msdos</code> 会被拒绝；LVM 目标以 GPT 准备（布局会在物理卷之前保留
+BIOS 启动分区或 ESP），<code>msdos</code> 同样被拒绝。BIOS 两者皆可：GPT 上使用 1 MiB 的
+BIOS 启动分区，msdos 上把 GRUB 嵌入 MBR 之后的间隙。</p>
+<p>规则：</p>
+<ul>
+<li>未知键是错误，不是被忽略。静默接受一个拼写错误，正是无人值守安装
+  与操作者审阅过的内容产生差异的方式。</li>
+<li><strong>每一次拒绝都发生在写盘之前。</strong> 声明无法表达的值，在读取答案时即被拒绝，
+  并把原因附在携带它的键上。</li>
+<li><code>software.package-groups</code> 命名安装器自带的包组。每个包组都是一个 Guix manifest
+  文件，机器也可以单独用 <code>guix package -m &lt;file&gt;</code> 消费它；未知名称是错误，
+  该组的包会加入 <code>software.extra-packages</code> 中列出的具名包。</li>
+<li><code>desktop.environments</code> 命名官方 Guix 安装器提供的环境：<code>gnome</code>、<code>xfce</code>、<code>mate</code>
+  与 <code>plasma</code> 作为系统服务到来，<code>icewm</code>、<code>openbox</code>、<code>awesome</code>、<code>i3</code>、<code>ratpoison</code>、
+  <code>exwm</code> 与 <code>sway</code> 作为包集合到来。未知名称是错误，<code>desktop</code> 内部的未知键同样是错误。
+  配置必须与该选择一致：环境要求 <code>desktop</code> 或 <code>custom</code>，而没有环境的 <code>desktop</code> 是错误。</li>
+<li>除 <code>schema-version</code>、<code>profile</code>、<code>storage</code> 与 <code>users</code> 外，每个键都是可选的；
+  省略的键取文档化的默认值。</li>
+<li><code>erase</code> 默认为 <code>#f</code>。数据卷绝不被隐式格式化；每个卷携带自己的 <code>erase?</code> 标志，
+  <code>storage.mounts</code> 中的每块盘携带自己的 <code>erase</code> —— 一份同意绝不覆盖两块盘。</li>
+<li><code>bootloader</code> 可以是 <code>none</code>。此时不安装任何引导器，既有的引导器保持不动；
+  渲染器省略该字段，审阅阶段直陈这台机器不会自行启动。</li>
+<li>替代服务的 <code>kind</code> 决定是否需要密钥。<code>mirror</code> 提供由原构建者签名的官方 store
+  路径，不需要新密钥；<code>builder</code> 为自己的产物签名，必须携带一个。</li>
+<li>安装器不写的值就不读回：答案文件是操作者的，安装器绝不改写它以求一致。</li>
+<li>渲染器是确定性的：同一版本下，同一份答案文件与同一配置产生同一份声明。</li>
+<li>加密在安装器无法兑现之处、在任何写盘之前被拒绝：<code>lvm</code> 存储下，以及与交换分区
+  同时出现时（交换会位于容器之外，成为明文）。口令用于格式化容器，绝不写入声明；
+  声明携带容器的 LUKS UUID，那是 GRUB 唯一能解锁的形式。没有该 UUID 的声明不会被写入。</li>
+<li><code>storage.mounts</code> 条目命名的是挂载点，不是分区。非绝对路径的挂载点，
+  或会遮蔽另一个已声明挂载点之父级的挂载点，都是错误。</li>
+<li><code>scripts</code> 被执行，而不是被安装器解释：<code>pre-install</code> 在目标被写入之前于 live 环境中
+  运行，<code>post-install</code> 在声明安装之后、目标卸载之前于目标机内运行。
+  <code>--dry-run</code> 两者都不运行。非零退出会停止安装，并以脚本自身的失败报告，
+  而不是以安装器错误报告。</li>
+</ul>
+<h3 id="41">4.1 源与信任<a class="headerlink" href="#41" title="Permanent link">&para;</a></h3>
+<p>安装器绝不添加自己的源。答案文件中的源列表按书写顺序使用，既用于 live 环境，
+也用于目标机的 <code>guix-configuration</code>。</p>
+<p>签名检查绝不放宽。镜像加速；它不担保。为 live 环境授权的密钥就是写入目标机的
+同一组密钥，因此只在安装期间存在的密钥不会在首次启动时悄然消失。</p>
+<p><code>tls-certificates</code> 条目在安装期间被信任并保留在目标机上，使新系统上的第一次获取
+也能成功。证书从文件或路径读取 —— 绝不通过它们本要认证的连接去获取。</p>
+<p>其机制是一个由拼接构建的 PEM 包：本机已经信任的证书在前，答案文件指名的在后。
+构建它不需要任何工具 —— 不需要 <code>openssl rehash</code>（<code>nss-certs</code> 自己只在构建期使用它），
+而为了省一次文件复制就给安装介质添加一个运行时依赖，并不划算。
+不是证书的源在包被写入之前就被拒绝，也因此在用它做任何获取之前就被拒绝。</p>
+<p>该包落在目标机的 <code>/etc/gradus/ca-certificates.crt</code> —— 一个安装器本就拥有的目录，
+绝不放在 <code>/etc/ssl</code>（那是系统配置拥有的）。<code>SSL_CERT_FILE</code>、<code>GIT_SSL_CAINFO</code>
+与 <code>CURL_CA_BUNDLE</code> 都指向它：在 live 环境中是安装期间，之后是目标机的
+<code>guix-configuration</code>。<code>GIT_SSL_CAINFO</code> 是 git 读取且没有它就拒绝工作的变量，
+而这三个也正是 Guix 自己的服务所设置的。整条链端到端成立，只能在安装介质上证明，
+而不是在开发机上 —— 测试 T13 对它进行测量。</p>
+<p>频道是按<strong>名字</strong>声明的，不是指向一个文件：频道文件由安装器生成，供 Guix 读取。
+名字若不是 URL，就对照发行版自己的词汇表解析；无法识别的名字原样传递，而不是
+猜成一个 URL —— 猜错就是一个静默构建不起来的频道。</p>
+<p><code>pin</code> 是提交，不是分支：安装器拒绝分支名，因为「最新」正是目标机应该停止追逐的东西。
+不写 <code>pin</code> 的频道跟随它的默认分支。</p>
+<p>频道会在安装任何东西之前用 <code>guix pull -C</code> 应用到<strong>运行中的安装环境</strong> ——
+<code>guix system init</code> 没有频道选项，所以声明要的包只能来自已经在那里的频道。
+安装器把频道文件写到目标机的 <code>/etc/gradus/channels.scm</code>，并把每个频道解析到的提交
+记入溯源；此后绝不再改写该文件。</p>
+<h2 id="5">5. 产物<a class="headerlink" href="#5" title="Permanent link">&para;</a></h2>
+<p>成功安装后，在目标机上：</p>
+<table>
+<thead>
+<tr>
+<th style="text-align: left;">路径</th>
+<th style="text-align: left;">内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;"><code>/etc/config.scm</code></td>
+<td style="text-align: left;">实际被安装的那份 <code>operating-system</code> 声明</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>/etc/gradus/answers.scm</code></td>
+<td style="text-align: left;">所用的答案，或说明使用了 <code>--config</code> 模式</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>/etc/gradus/provenance.scm</code></td>
+<td style="text-align: left;">安装器版本、契约版本、Guix 修订、UTC 时间戳</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>/var/log/gradus-install.log</code></td>
+<td style="text-align: left;">完整记录 —— 当 <code>/var/log</code> 只读（live 介质上即如此）时回退到 <code>/tmp/gradus-install.log</code>；实际使用哪一条由本次运行自己报告</td>
+</tr>
+</tbody>
+</table>
+<p><code>/etc/config.scm</code> 与被审阅的那份文件逐字节相同：不重新格式化，不事后重新生成。
+溯源存在的意义，是让"这台机器上有什么"与"要求了什么"可以在不猜测的情况下比较。</p>
+<p>声明与答案也可以从审阅页面保存到可移动介质。保存是一份被审阅的配置离开安装器、
+进入仓库的方式。</p>
+<h2 id="6">6. 保证<a class="headerlink" href="#6" title="Permanent link">&para;</a></h2>
+<ol>
+<li><strong>未经同意不写入任何东西。</strong> 带有文件系统的设备除非被 <code>--erase</code> 点名否则被拒绝，
+   且确认会重复设备名与它的尺寸。</li>
+<li><strong>既有的文件系统不被打扰。</strong> <code>erase? = #f</code> 的数据卷被挂载，绝不被准备。
+   重装保存数据靠的就是这一条。</li>
+<li><strong>声明就是产物。</strong> 被安装的与被存放在目标机上的，是同一个文件，逐字节相同。</li>
+<li><strong>拒绝先于写入。</strong> 每一项可能失败的检查都在第一个字节抵达磁盘之前运行。</li>
+<li><strong>失败按目标的实际情况报告</strong>，而不是按它本应有的情况。</li>
+</ol>
+<h2 id="7">7. 退出状态<a class="headerlink" href="#7" title="Permanent link">&para;</a></h2>
+<table>
+<thead>
+<tr>
+<th style="text-align: left;">代码</th>
+<th style="text-align: left;">含义</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;">0</td>
+<td style="text-align: left;">成功</td>
+</tr>
+<tr>
+<td style="text-align: left;">1</td>
+<td style="text-align: left;">用法错误</td>
+</tr>
+<tr>
+<td style="text-align: left;">2</td>
+<td style="text-align: left;">配置或答案文件中的校验错误</td>
+</tr>
+<tr>
+<td style="text-align: left;">3</td>
+<td style="text-align: left;">目标不适用（已挂载、缺失、过小、live 介质、权限不足）</td>
+</tr>
+<tr>
+<td style="text-align: left;">4</td>
+<td style="text-align: left;">安装失败</td>
+</tr>
+<tr>
+<td style="text-align: left;">5</td>
+<td style="text-align: left;">被操作者中断</td>
+</tr>
+</tbody>
+</table>
+<p><code>scripts</code> 中声明的脚本失败属于安装失败：退出码 4，并在报告中带上脚本自身的状态与输出。</p>
+<p>退出码 3 或 4 之后，安装器会准确报告哪一步失败、以及目标机上目前是什么状态。
+它不会尝试自动修复。</p>
+<h2 id="8">8. 不保证<a class="headerlink" href="#8" title="Permanent link">&para;</a></h2>
+<ul>
+<li>v1 不支持从部分写入的磁盘续装。失败的安装从头重试；操作者会被告知目标处于什么状态。</li>
+<li>不迁移、不升级已安装的系统。</li>
+<li>不做安装后配置。那是 <code>guix system reconfigure</code> 的职责。</li>
+<li>不回滚在运行中的 live 系统上执行过的激活。安装器只安装；它不改动一个正在运行的系统。</li>
+</ul>
+<h2 id="9">9. 兼容性与版本<a class="headerlink" href="#9" title="Permanent link">&para;</a></h2>
+<ul>
+<li><strong>契约版本</strong>只在既有调用方会被破坏时改变：选项被删、答案文件键被删、产物路径改变、
+  保证被改变。产品主版本跟随契约主版本。新增一个可选答案键 —— 包括 schema 版本 2
+  新增的每一个键 —— 不算破坏：版本 1 的文件仍然有效。</li>
+<li><strong>产品版本</strong>遵循 SemVer。新增页面、新增可选答案键或新增目标架构都是一次次版本递增。</li>
+<li>答案文件声明自己的 <code>schema-version</code>；安装器拒绝它未实现的 schema，
+  而不是忽略未知字段。</li>
+<li>支持的 Guix System：产品发布时的当前稳定版本，记录在
+  <code>/etc/gradus/provenance.scm</code> 中。</li>
+</ul>
+
+
+
+
+
+
+
+
+
+
+
+
+                
+              </article>
+            </div>
+          
+          
+<script>var target=document.getElementById(location.hash.slice(1));target&&target.name&&(target.checked=target.name.startsWith("__tabbed_"))</script>
+        </div>
+        
+          <button type="button" class="md-top md-icon" data-md-component="top" hidden>
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M13 20h-2V8l-5.5 5.5-1.42-1.42L12 4.16l7.92 7.92-1.42 1.42L13 8z"/></svg>
+  回到页面顶部
+</button>
+        
+      </main>
+      
+        <footer class="md-footer">
+  
+  <div class="md-footer-meta md-typeset">
+    <div class="md-footer-meta__inner md-grid">
+      <div class="md-copyright">
+  
+  
+    Made with
+    <a href="https://squidfunk.github.io/mkdocs-material/" target="_blank" rel="noopener">
+      Material for MkDocs
+    </a>
+  
+</div>
+      
+    </div>
+  </div>
+</footer>
+      
+    </div>
+    <div class="md-dialog" data-md-component="dialog">
+      <div class="md-dialog__inner md-typeset"></div>
+    </div>
+    
+    
+    
+      
+      
+      <script id="__config" type="application/json">{"annotate": null, "base": "../..", "features": ["navigation.sections", "navigation.top", "navigation.indexes", "search.highlight", "content.code.copy"], "search": "../../assets/javascripts/workers/search.a7633da7.min.js", "tags": null, "translations": {"clipboard.copied": "\u5df2\u590d\u5236", "clipboard.copy": "\u590d\u5236", "search.result.more.one": "\u5728\u8be5\u9875\u4e0a\u8fd8\u6709 1 \u4e2a\u7b26\u5408\u6761\u4ef6\u7684\u7ed3\u679c", "search.result.more.other": "\u5728\u8be5\u9875\u4e0a\u8fd8\u6709 # \u4e2a\u7b26\u5408\u6761\u4ef6\u7684\u7ed3\u679c", "search.result.none": "\u6ca1\u6709\u627e\u5230\u7b26\u5408\u6761\u4ef6\u7684\u7ed3\u679c", "search.result.one": "\u627e\u5230 1 \u4e2a\u7b26\u5408\u6761\u4ef6\u7684\u7ed3\u679c", "search.result.other": "# \u4e2a\u7b26\u5408\u6761\u4ef6\u7684\u7ed3\u679c", "search.result.placeholder": "\u952e\u5165\u4ee5\u5f00\u59cb\u641c\u7d22", "search.result.term.missing": "\u7f3a\u5c11", "select.version": "\u9009\u62e9\u5f53\u524d\u7248\u672c"}, "version": null}</script>
+    
+    
+      <script src="../../assets/javascripts/bundle.a5f9d56c.min.js"></script>
+      
+    
+  </body>
+</html>
