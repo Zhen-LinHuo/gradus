@@ -1,6 +1,6 @@
 # Implementation
 
-Product version: 0.3.0. Contract version: 1.
+Product version: 0.6.0. Contract version: 1.
 
 ## Language: Guile Scheme
 
