@@ -17,6 +17,7 @@
   #:export (simple-layout
             parted-arguments
             disk-busy?
+            disk-busy-reason
             partition-name
             mount-label
             mount-layout
@@ -64,25 +65,43 @@ under one label and mounted under another."
 declaration order."
   (append-map identity (mount-partition-groups storage)))
 
+(define (disk-busy-reason disk)
+  "Why DISK must not be written to, or #f when it may be.
+
+The answer is a phrase, not a boolean: an operator told only `the target disk
+is in use' cannot tell whether to unmount something, to pick another disk, or
+to stop installing onto the medium they booted from, and those are three
+different responses.  The evidence is what the kernel reports — the mount
+table, the kernel command line, and whether the device is removable — because
+a live medium names itself in none of these consistently."
+  (let* ((name (car (last-pair (string-split disk #\/))))
+         (mounts (if (file-exists? "/proc/mounts")
+                     (call-with-input-file "/proc/mounts"
+                       (lambda (port) (read-string port)))
+                     ""))
+         (cmdline (if (file-exists? "/proc/cmdline")
+                      (call-with-input-file "/proc/cmdline" read-string)
+                      ""))
+         (removable (format #f "/sys/block/~a/removable" name)))
+    (cond
+     ((string-contains mounts disk)
+      (format #f "~a is mounted" disk))
+     ((string-contains mounts (string-append "/dev/" name))
+      (format #f "a partition of ~a is mounted" disk))
+     ((string-contains cmdline (string-append "root=/dev/" name))
+      (format #f "~a holds the live medium's root" disk))
+     ((and (file-exists? removable)
+           (equal? (string-trim-both
+                    (call-with-input-file removable read-line))
+                   "1"))
+      (format #f "~a is a removable device" disk))
+     (else #f))))
+
 (define (disk-busy? disk)
   "Whether DISK, or any of its partitions, is mounted or holds the live medium.
 Installing onto the medium the installer is running from destroys the session
 and is always a mistake, so this is checked before anything is written."
-  (let* ((name (car (last-pair (string-split disk #\/))))
-         (mounts (call-with-input-file "/proc/mounts" (lambda (port) (read-string port))))
-         (cmdline (if (file-exists? "/proc/cmdline")
-                      (call-with-input-file "/proc/cmdline" read-string)
-                      "")))
-    (or (string-contains mounts disk)
-        (string-contains mounts (string-append "/dev/" name))
-        (string-contains cmdline (string-append "root=/dev/" name))
-        ;; A live medium booted from a device appears in /proc/cmdline as a
-        ;; label or UUID; the disk being removable is a second hint.
-        (let ((removable (format #f "/sys/block/~a/removable" name)))
-          (and (file-exists? removable)
-               (equal? (string-trim-both
-                        (call-with-input-file removable read-line))
-                       "1"))))))
+  (and (disk-busy-reason disk) #t))
 
 (define (storage-option answers key default)
   "An option from the storage section of ANSWERS, or DEFAULT."
@@ -92,19 +111,35 @@ and is always a mistake, so this is checked before anything is written."
   "A size for parted, in MiB."
   (format #f "~aMiB" n))
 
+(define (table-name value)
+  "The partition-table name as a string.  Answers carry a symbol (contract),
+a page may carry the string it rendered, and parted wants a string."
+  (cond ((symbol? value) (symbol->string value))
+        ((string? value) value)
+        (else "gpt")))
+
 (define (simple-layout answers)
   "The partitions to create, as (name type start end).  The layout follows the
 bootloader and the sizes the operator chose; END is `100%' for a root that
 takes the rest of the disk."
   (let* ((efi? (eq? (assq-ref (assq-ref answers 'boot) 'bootloader) 'grub-efi))
+         (table (table-name (storage-option answers 'table-type 'gpt)))
+         (msdos? (equal? table "msdos"))
          (esp (if efi? (storage-option answers 'esp-size 1024) 0))
          (swap (storage-option answers 'swap-size 0))
          (root (storage-option answers 'root-size 0))
-         (after-first (if efi? (+ 1 esp) 2)))
+         ;; A GPT disk keeps room for a BIOS boot partition; an msdos disk has
+         ;; no such partition, because GRUB embeds itself in the gap after the
+         ;; MBR, which is why the root may not start before 1 MiB there.
+         (after-first (cond (efi? (+ 1 esp))
+                            (msdos? 1)
+                            (else 2))))
     (append
-     (if efi?
-         (list (list "ESP" "fat32" 1 (+ 1 esp)))
-         (list (list "biosboot" #f 1 2)))
+     (cond (efi?
+            (list (list "ESP" "fat32" 1 (+ 1 esp))))
+           (msdos? '())
+           (else
+            (list (list "biosboot" #f 1 2))))
      (if (> swap 0)
          (list (list "swap" "linux-swap" after-first (+ after-first swap)))
          '())
@@ -116,23 +151,36 @@ takes the rest of the disk."
   "The parted invocation that creates LAYOUT on DISK, with partition table
 TABLE.  A machine whose firmware cannot read GPT asks for msdos, and the
 answer file says so."
-  (append
-   (list "-s" disk "mklabel" table)
-   (append-map
-    (lambda (partition)
-      (let ((name (first partition))
-            (type (second partition))
-            (start (third partition))
-            (end (fourth partition)))
-        (append
-         (if type
-             (list "mkpart" name type (parted-size start)
-                   (if (equal? end "100%") "100%" (parted-size end)))
-             (list "mkpart" name (parted-size start) (parted-size end)))
-         (cond ((string=? name "ESP") (list "set" "1" "esp" "on"))
-               ((string=? name "biosboot") (list "set" "1" "bios_grub" "on"))
-               (else '())))))
-    layout)))
+  (let* ((table (table-name table))
+         (msdos? (equal? table "msdos")))
+    (append
+     (list "-s" disk "mklabel" table)
+     (append-map
+      (lambda (partition)
+        ;; let*, not let: STOP is computed from END, and parallel bindings
+        ;; would leave it unbound.
+        (let* ((name (first partition))
+               (type (second partition))
+               (start (third partition))
+               (end (fourth partition))
+               (stop (if (equal? end "100%") "100%" (parted-size end))))
+          (append
+           ;; msdos calls a partition primary/logical/extended and takes no
+           ;; label; GPT takes a name, and a file-system hint after it.
+           (if msdos?
+               (list "mkpart" "primary" (or type "ext4")
+                     (parted-size start) stop)
+               (if type
+                   (list "mkpart" name type (parted-size start) stop)
+                   (list "mkpart" name (parted-size start) stop)))
+           (cond ((string=? name "ESP")
+                  ;; The flag that tells firmware "this is the ESP" exists on
+                  ;; GPT only; on msdos the same partition is marked bootable.
+                  (list "set" "1" (if msdos? "boot" "esp") "on"))
+                 ((and (string=? name "biosboot") (not msdos?))
+                  (list "set" "1" "bios_grub" "on"))
+                 (else '())))))
+      layout))))
 
 (define (prepare-simple answers)
   "Partition and format the target described by a `simple' storage answer,
@@ -152,10 +200,15 @@ for, is LUKS1 because GRUB has to read the root file system at boot."
          (swap-part (and (> swap 0)
                          (partition-name disk (index-of "swap"))))
          (first-part (partition-name disk 1)))
-    (when (disk-busy? disk)
-      (error "the target disk is in use and will not be written to" disk))
+    (let ((reason (disk-busy-reason disk)))
+      (when reason
+        (error (string-append "the target disk will not be written to: " reason)
+               disk)))
     (unless (zero? (apply run-command/stream "parted"
-                          (parted-arguments disk layout)))
+                          (parted-arguments
+                           disk layout
+                           #:table (table-name
+                                    (storage-option answers 'table-type 'gpt)))))
       (error "partitioning failed" disk))
     (run-command/stream "partprobe" disk)
     (run-command/stream "udevadm" "settle")
@@ -217,12 +270,17 @@ for, is LUKS1 because GRUB has to read the root file system at boot."
   "Return the volume group named by STORAGE, defaulting to \"vg0\"."
   (or (assq-ref storage 'volume-group) "vg0"))
 
-(define (lvm-commands storage)
-  "Return the list of commands that prepare an LVM target described by STORAGE.
-The disk gets an ESP and one physical-volume partition; the root volume is
-formatted inside the volume group.  Nothing here touches a data volume: those
-are adopted by the declaration, never created."
-  (let* ((disk (assq-ref storage 'disk))
+(define (lvm-commands answers)
+  "Return the list of commands that prepare an LVM target described by ANSWERS.
+The disk gets one physical-volume partition and, before it, whatever the
+firmware needs to start the machine: an ESP under UEFI, a BIOS boot partition
+under BIOS — GRUB cannot embed its core image in a GPT disk without one, and
+without it the install stops at `grub-install: embedding is not possible'.
+The root volume is formatted inside the volume group.  Nothing here touches a
+data volume: those are adopted by the declaration, never created."
+  (let* ((storage (assq-ref answers 'storage))
+         (efi? (eq? (assq-ref (assq-ref answers 'boot) 'bootloader) 'grub-efi))
+         (disk (assq-ref storage 'disk))
          (vg (volume-group storage))
          (esp (partition-name disk 1))
          (pv (partition-name disk 2))
@@ -230,15 +288,21 @@ are adopted by the declaration, never created."
          (root (or (find (lambda (v) (equal? (assq-ref v 'name) "root")) volumes)
                    (error "an LVM target needs a volume named root"))))
     (append
-     (list (list "parted" "-s" disk "mklabel" "gpt"
-                 "mkpart" "ESP" "fat32" "1MiB" "1025MiB"
-                 "set" "1" "esp" "on"
-                 "mkpart" "pv" "ext4" "1025MiB" "100%"
-                 "set" "2" "lvm" "on")
+     (list (if efi?
+               (list "parted" "-s" disk "mklabel" "gpt"
+                     "mkpart" "ESP" "fat32" "1MiB" "1025MiB"
+                     "set" "1" "esp" "on"
+                     "mkpart" "pv" "ext4" "1025MiB" "100%"
+                     "set" "2" "lvm" "on")
+               (list "parted" "-s" disk "mklabel" "gpt"
+                     "mkpart" "biosboot" "ext4" "1MiB" "2MiB"
+                     "set" "1" "bios_grub" "on"
+                     "mkpart" "pv" "ext4" "2MiB" "100%"
+                     "set" "2" "lvm" "on"))
            (list "partprobe" disk)
-           (list "udevadm" "settle")
-           (list "mkfs.vfat" "-n" "GRADUS-ESP" esp)
-           (list "pvcreate" "-y" pv)
+           (list "udevadm" "settle"))
+     (if efi? (list (list "mkfs.vfat" "-n" "GRADUS-ESP" esp)) '())
+     (list (list "pvcreate" "-y" pv)
            (list "vgcreate" vg pv))
      (map (lambda (volume)
             (list "lvcreate" "-y" "-n" (assq-ref volume 'name)
@@ -257,13 +321,18 @@ are adopted by the declaration, never created."
          (vg (volume-group storage))
          (esp (partition-name disk 1))
          (root (string-append "/dev/mapper/" vg "-root")))
-    (when (disk-busy? disk)
-      (error "the target disk is in use and will not be written to" disk))
+    (let ((reason (disk-busy-reason disk)))
+      (when reason
+        (error (string-append "the target disk will not be written to: " reason)
+               disk)))
     (for-each (lambda (command)
                 (unless (zero? (apply run-command/stream command))
                   (error "storage command failed" command)))
-              (lvm-commands storage))
-    (fs-blkid-map (list esp root))))
+              (lvm-commands answers))
+    (fs-blkid-map (if (eq? (assq-ref (assq-ref answers 'boot) 'bootloader)
+                          'grub-efi)
+                      (list esp root)
+                      (list root)))))
 
 
 (define (mount-layout partitions)
@@ -341,7 +410,9 @@ unless its erase flag says otherwise, and one consent never covers two."
                         (if value (symbol->string value) "gpt")))
                (partitions (assq-ref entry 'partitions)))
           (when (disk-busy? device)
-            (error "the disk is in use and will not be written to" device))
+            (error (string-append "the disk will not be written to: "
+                                  (or (disk-busy-reason device) "in use"))
+                   device))
           (when (and (not erase) (disk-signature? device))
             (error (string-append "the disk already carries a file system; "
                                   "set erase to #t for this disk, or adopt it "

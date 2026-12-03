@@ -568,6 +568,37 @@ document is wrong, not the software."
      (v2 (list (cons (quote root-ssh) (quote key-only))
                (cons (quote root-ssh-keys)
                      (list "ssh-quantum AAAA tester@vm"))))))
+
+  ;; UEFI firmware finds its loader through a GPT entry: an msdos table would
+  ;; install a system that never starts.  BIOS is the tolerant side and is not
+  ;; refused either way (docs/contract.md, "Partition table").
+  (define (table-form bootloader table)
+    `((schema-version . 2)
+      (profile . "headless")
+      (storage (mode . simple) (disk . "/dev/vda") (table-type . ,table))
+      (boot (bootloader . ,bootloader))
+      (users ((name . "tester") (group . "users")))))
+
+  (test-assert "UEFI with an msdos table is refused"
+    (rejected (table-form 'grub-efi 'msdos)))
+
+  (test-assert "BIOS with an msdos table is accepted"
+    (validate-answers (table-form 'grub-bios 'msdos)))
+
+  (test-assert "UEFI with a GPT table is accepted"
+    (validate-answers (table-form 'grub-efi 'gpt)))
+
+  ;; The LVM layout is written with a GPT table (a BIOS boot partition or an
+  ;; ESP before the physical volume), so an msdos request is refused rather
+  ;; than silently ignored.
+  (test-assert "LVM with an msdos table is refused"
+    (rejected
+     `((schema-version . 2)
+       (profile . "headless")
+       (storage (mode . lvm) (disk . "/dev/vda") (table-type . msdos)
+                (volumes ((name . "root") (type . "ext4"))))
+       (boot (bootloader . grub-bios))
+       (users ((name . "tester") (group . "users"))))))
 )
 
 (exit (if (zero? (test-runner-fail-count runner)) 0 1))

@@ -200,7 +200,7 @@ carry is absent from the alist; a file that is not a declaration raises."
     (format port "      (password ~s)~%" (assq-ref user (quote password))))
   (format port "      )~%"))
 
-(define (emit-file-system port fs)
+(define (emit-file-system port fs named)
   (let ((device (file-system-device fs)))
     (format port "    (file-system~%")
     (format port "      (mount-point ~s)~%" (file-system-mount-point fs))
@@ -222,6 +222,21 @@ carry is absent from the alist; a file that is not a declaration raises."
         (format port "      (flags '~s)~%" flags))
       (when (and options (string? options) (not (string-null? options)))
         (format port "      (options ~s)~%" options)))
+    ;; The boot file systems are the ones the initrd mounts, and it opens only
+    ;; the mappings they depend on.  A root that names no mapping leaves the
+    ;; volume group inactive, and the machine stops in the initrd saying the
+    ;; root partition does not exist.
+    (let ((dependencies (file-system-dependencies fs)))
+      (when (pair? dependencies)
+        (format port "      (dependencies (list ~a))~%"
+                (string-join
+                 (map (lambda (device)
+                        (cond ((assq device named) => cdr)
+                              (else
+                               (error "file system depends on an undeclared mapping"
+                                      device))))
+                      dependencies)
+                 " "))))
     (format port "    )~%")))
 
 (define (emit-services port answers)
@@ -322,19 +337,32 @@ carry is absent from the alist; a file that is not a declaration raises."
 (define (emit-mapped-source port source)
   "Write a mapped-device SOURCE.  A UUID object is not readable when printed
 with ~s, so LUKS containers are emitted as `(uuid STRING 'luks)' — the only
-form GRUB can unlock by, and the form `crypt-source' produces."
-  (if (uuid? source)
-      (format port "      (source (uuid ~s '~a))~%"
-              (uuid->string source) (uuid-type source))
-      (format port "      (source ~s)~%" source)))
+form GRUB can unlock by, and the form `crypt-source' produces.
+
+A list of device names is data, not a call: written as `(source (\"/dev/vda2\"))'
+the declaration evaluates the string as a procedure and `guix system' refuses
+it with \"Wrong type to apply\" — the failure the LVM cell found."
+  (cond ((uuid? source)
+         (format port "      (source (uuid ~s '~a))~%"
+                 (uuid->string source) (uuid-type source)))
+        ((list? source)
+         (format port "      (source (list ~{~s~^ ~}))~%" source))
+        (else
+         (format port "      (source ~s)~%" source))))
 
 (define (serialize-answers answers device-map)
   "Return the text of a self-contained operating-system declaration.  Refuse to
 write an encrypted declaration whose container UUID is unknown: the result would
 carry no `cryptomount' line and the machine could not boot."
-  (let ((os (render-answers/devices answers device-map))
-        (boot (assq-ref answers 'boot))
-        (users (assq-ref answers 'users)))
+  (let* ((os (render-answers/devices answers device-map))
+         (boot (assq-ref answers 'boot))
+         (users (assq-ref answers 'users))
+         (mapped (operating-system-mapped-devices os))
+         ;; A mapping a file system depends on has to be nameable, so each one
+         ;; is bound and the declaration is its body.
+         (named (map (lambda (device index)
+                       (cons device (string-append "md" (number->string index))))
+                     mapped (iota (length mapped)))))
     (when (and (assq-ref (assq-ref answers 'storage) 'encryption)
                (not (crypt-container-known? device-map)))
       (answers-error
@@ -349,6 +377,19 @@ carry no `cryptomount' line and the machine could not boot."
              (gnu packages)~%")
        (format port "             (gnu services base) (gnu services ssh) (gnu services networking)~%")
        (format port "             (gnu services desktop) (gnu services xorg)~%             (guix gexp))~%~%")
+       (when (pair? mapped)
+         (format port "(let* (~%")
+         (for-each
+          (lambda (device)
+            (format port "  (~a~%" (cdr (assq device named)))
+            (format port "   (mapped-device~%")
+            (emit-mapped-source port (mapped-device-source device))
+            (format port "     (targets '~s)~%"
+                    (mapped-device-targets device))
+            (emit-mapped-type port (mapped-device-type device))
+            (format port "   )~%"))
+          mapped)
+         (format port "  )~%"))
        (format port "(operating-system~%")
        (format port "  (host-name ~s)~%" (operating-system-host-name os))
        (format port "  (timezone ~s)~%" (operating-system-timezone os))
@@ -406,22 +447,13 @@ carry no `cryptomount' line and the machine could not boot."
        (format port "    ))~%")
        (format port "  (file-systems~%")
        (format port "   (list~%")
-       (for-each (lambda (fs) (emit-file-system port fs))
+       (for-each (lambda (fs) (emit-file-system port fs named))
                  (operating-system-file-systems os))
        (format port "   ))~%")
-       (let ((mapped (operating-system-mapped-devices os)))
-         (when (pair? mapped)
-           (format port "  (mapped-devices~%")
-           (format port "   (list~%")
-           (for-each
-            (lambda (device)
-              (format port "    (mapped-device~%")
-              (emit-mapped-source port (mapped-device-source device))
-              (format port "      (targets '~s)~%"
-                      (mapped-device-targets device))
-              (emit-mapped-type port (mapped-device-type device)))
-            mapped)
-           (format port "   ))~%")))
+       (when (pair? mapped)
+         (format port "  (mapped-devices~%")
+         (format port "   (list ~a))~%"
+                 (string-join (map cdr named) " ")))
        (let ((swaps (operating-system-swap-devices os)))
          (when (pair? swaps)
            (format port "  (swap-devices~%")
@@ -438,7 +470,10 @@ carry no `cryptomount' line and the machine could not boot."
        (for-each (lambda (user) (emit-user port user)) users)
        (format port "   ))~%")
        (emit-services port answers)
-       (format port ")~%")))))
+       (format port ")~%")
+       ;; close the let* that binds the mappings
+       (when (pair? mapped)
+         (format port ")~%"))))))
 
 (define (serialize-to-file file answers device-map)
   "Write the declaration for ANSWERS to FILE."

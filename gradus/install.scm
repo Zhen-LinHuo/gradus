@@ -197,11 +197,21 @@ failure is reported, not fatal: an unauthorised builder simply will not be
 used, and the installation falls back to the sources it can trust."
   (for-each
    (lambda (key)
-     (when (file-exists? key)
-       (unless (zero? (run-command/stream
-                       "sh" "-c"
-                       (format #f "guix archive --authorize < ~a" key)))
-         (log-line "could not authorise ~a; its substitutes will be refused" key))))
+     (cond ((not (file-exists? key))
+            ;; The answers named a key the medium cannot see; say so rather
+            ;; than leave the operator wondering why nothing was substituted.
+            (log-line "no such signing key: ~a; its substitutes will be refused" key))
+           ((zero? (run-command/stream
+                    "sh" "-c"
+                    (format #f "guix archive --authorize < ~a" key)))
+            (call-with-values
+                (lambda ()
+                  (run-command "sh" "-c" "wc -l < /etc/guix/acl"))
+              (lambda (status entries)
+                (log-line "authorised ~a (acl: ~a entries)"
+                          key (string-trim-both entries)))))
+           (else
+            (log-line "could not authorise ~a; its substitutes will be refused" key))))
    (selection-signing-keys answers)))
 
 (define (apply-proxy-environment answers)
@@ -550,6 +560,9 @@ ignored.  Nothing is written when the answers do not ask for one."
 declaration it renders.  ANSWERS-FILE is where the answers are recorded for
 provenance.  Return two values: the declaration path and the device map the
 prepare step read back, which a later re-render needs."
+  (log-line "==> [1/4] preparing the target beneath ~a" root)
+  (when (eq? (assq-ref (assq-ref answers 'boot) 'bootloader) 'none)
+    (log-line "warning: no bootloader will be installed; the machine will not boot unaided"))
   (let* ((answers (validate-answers answers))
          ;; Ignored: the point is the side effect, which also refuses a
          ;; source that is not a certificate before any disk is written.
@@ -558,15 +571,19 @@ prepare step read back, which a later re-render needs."
          (os (render-answers/devices answers device-map))
          (declaration "/tmp/gradus-declaration.scm"))
     (apply-proxy-environment answers)
+    ;; The keys are authorised before the daemon is restarted, not after: the
+    ;; daemon reads the ACL when it starts, so a restart that precedes the
+    ;; authorisation leaves it refusing every substitute the new builder signs
+    ;; -- and the installation quietly builds everything from source.
+    (authorize-declared-keys answers)
     (restart-guix-daemon answers)
     (serialize-to-file declaration answers device-map)
-    (log-line "mounting the target beneath ~a" root)
+    (log-line "==> [2/4] mounting the target beneath ~a" root)
     (catch #t
       (lambda () (mount-plan (configuration-plan os) root))
       (lambda (key . args)
         (log-line "cannot prepare the target: ~a" args)
         (exit +exit-target+)))
-    (authorize-declared-keys answers)
     (values declaration device-map)))
 
 (define (install-declaration! answers answers-file root declaration)
@@ -574,7 +591,7 @@ prepare step read back, which a later re-render needs."
 result.  The declaration is built before the target is written, so a
 declaration that does not build stops the install before it reaches the
 system."
-  (log-line "installing")
+  (log-line "==> [3/4] installing the system (downloads may take 10-30 minutes)")
   (let* ((urls (selection-substitute-urls answers))
          (options (if (null? urls) '()
                       (list (string-append "--substitute-urls="
@@ -597,7 +614,7 @@ system."
   (install-target-files! answers root)
   (run-post-install! answers root)
   (finish-target root)
-  (log-line "installed; declaration kept at ~a/etc/config.scm" root))
+  (log-line "==> [4/4] installed; declaration kept at ~a/etc/config.scm" root))
 
 (define (install-answers/alist answers answers-file root)
   "Prepare the target from the ANSWERS alist, render, mount and install.

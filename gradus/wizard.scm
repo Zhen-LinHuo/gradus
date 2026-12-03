@@ -10,6 +10,7 @@
   #:use-module (gradus fs)
   #:use-module (srfi srfi-1)
   #:export (%wizard-steps
+            %visible-steps
             firmware-bootloader
             with-defaults
             storage-answers
@@ -32,6 +33,15 @@
 (define %wizard-steps
   '(language locale storage source desktop software boot network users
     review install))
+
+;; What a front end may show in its sidebar (docs/pages.md, "Steps and
+;; pages").  This is a *presentation* of the page list, not a second list of
+;; pages: `settings` stands for `locale … users` collapsed into one step, and
+;; the console — which walks the pages linearly — ignores it entirely.
+(define %visible-steps
+  '((language . "Language")
+    (settings . "Installation Settings")
+    (install . "Install")))
 
 ;; A wizard holds three things: the answers collected so far, the current step,
 ;; and the interface language.  The language is deliberately *not* an answer:

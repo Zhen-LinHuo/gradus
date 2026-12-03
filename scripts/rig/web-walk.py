@@ -136,6 +136,16 @@ def main():
         check("the console prints a certificate fingerprint",
               "fingerprint" in found, "no `certificate SHA-256:` line")
 
+        # A listener that could not bind prints its address and then says so on
+        # standard error.  Without this check the refusal shows up later as a
+        # rejected pairing code, which sends the reader after the wrong bug.
+        if any("LAN listener is off" in line or "Address already in use" in line
+               for line in console):
+            print("FAIL: the LAN listener could not bind — another process "
+                  "holds the port (8443)")
+            print("\n".join(console[-6:]))
+            return 1
+
         urls = found.get("url", [])
         code = found.get("code", "")
         loopback = next((u for u in urls if u.startswith("http://")), None)

@@ -43,6 +43,8 @@
             answer-desktop-package-names
             answer-environments
             desktop-environment?
+            environment-needs-x?
+            answers-need-x?
             crypt-container-known?
             proxy-environment))
 
@@ -86,6 +88,21 @@ the packages of every selected package group."
 
 (define (desktop-environment? answers)
   (pair? (answer-environments answers)))
+
+(define (environment-needs-x? name)
+  "Whether NAME needs an X server.
+
+docs/pages.md page 6: X is a consequence of the environment, not a checkbox.
+`sway` is Wayland and needs none; `gnome` brings its own session (Wayland with
+an X compatibility layer it starts itself); the rest are X11 window managers
+and cannot run without a server."
+  ;; memq returns the tail of the list, which is true; `any' is happy with it
+  ;; but a caller that serialises the answer is not, so say #t or #f plainly.
+  (and (memq name '(icewm openbox awesome i3 ratpoison exwm)) #t))
+
+(define (answers-need-x? answers)
+  "Whether any chosen environment needs an X server."
+  (any environment-needs-x? (answer-environments answers)))
 
 (define (environment-service name)
   "The service NAME installs, or #f for the environments that are package
@@ -160,7 +177,10 @@ larger change than this slice."
   (let ((kind (assq-ref boot 'bootloader))
         (timeout (or (assq-ref boot 'timeout) 5)))
     (cond ((eq? kind 'none)
-           (answers-error "bootloader `none' is not implemented by the renderer yet"))
+           ;; No bootloader at all: Guix writes the system and installs
+           ;; nothing to start it, which is what an operator who keeps an
+           ;; existing bootloader asked for (docs/testing.md, T8).
+           #f)
           ((eq? kind 'grub-efi)
            (make-bootloader-config grub-efi-bootloader
                                    (list "/boot/efi") timeout boot))
@@ -262,7 +282,7 @@ when there is nothing left."
                           (mount-flag-tokens text))))
     (if (null? rest) #f (string-join rest ","))))
 
-(define (simple-file-systems answers device-map efi?)
+(define* (simple-file-systems answers device-map efi? #:optional dependency)
   "The file systems for `simple' storage mode: one ext4 root, plus an EFI
 system partition on an EFI machine.  A BIOS machine has a BIOS Boot partition
 instead, which carries no file system and is not mounted.  Devices are
@@ -270,9 +290,16 @@ addressed by UUID when the map knows them, by label otherwise."
   (let* ((storage (assq-ref answers 'storage))
          (fs (or (assq-ref storage 'filesystem) (fs-default)))
          (options (assq-ref storage 'options)))
+    ;; A root inside a mapped device (LUKS, LVM) has to name it: the initrd
+    ;; mounts file systems in dependency order, and a root mounted before its
+    ;; container is opened is a root that is not there — the machine then drops
+    ;; to the initrd's Guile rather than to its login prompt.
+    (define (root-dependencies)
+      (if dependency (list dependency) '()))
     (append
      (list (file-system
              (mount-point "/")
+             (dependencies (root-dependencies))
              (device (if (encryption answers)
                          (string-append "/dev/mapper/" (crypt-name answers))
                          (file-system-by-label %root-label fs device-map)))
@@ -291,31 +318,42 @@ addressed by UUID when the map knows them, by label otherwise."
   (find (lambda (volume) (equal? (assq-ref volume 'name) "root"))
         (or (assq-ref storage 'volumes) '())))
 
-(define (lvm-file-systems storage device-map)
-  "The file systems for `lvm' storage mode: the ESP on the disk, and one ext4
-root inside the volume group.  Both are addressed by UUID once the storage step
-has read them back."
+(define (lvm-file-systems storage device-map efi? dependency)
+  "The file systems for `lvm' storage mode: one ext4 root inside the volume
+group, and the ESP when the firmware starts from one.  A BIOS machine has no
+ESP — it boots from the BIOS boot partition, which carries no file system — so
+declaring one would mount a partition that does not exist."
   (let ((label (or (let ((root (lvm-root-volume storage)))
                      (and root (assq-ref root 'label)))
                    %root-label)))
-    (list (file-system
+    (append
+     (list (file-system
             (mount-point "/")
+            (dependencies (if dependency (list dependency) '()))
             (device (file-system-by-label label "ext4" device-map))
-            (type "ext4"))
-          (file-system
-            (mount-point "/boot/efi")
-            (device (file-system-by-label %esp-label "vfat" device-map))
-            (type "vfat")))))
+            (type "ext4")))
+     (if efi?
+         (list (file-system
+                (mount-point "/boot/efi")
+                (device (file-system-by-label %esp-label "vfat" device-map))
+                (type "vfat")))
+         '()))))
 
 (define (lvm-mapped-devices storage)
   "The volume group that holds the root volume.  Its only physical volume is
 the second partition of the target disk; data volumes are assembled separately
-and never merged into this one."
-  (let ((disk (assq-ref storage 'disk))
-        (vg (or (assq-ref storage 'volume-group) "vg0")))
+and never merged into this one.
+
+Guix's shape for LVM is its own: the source of a `lvm-device-mapping' is the
+volume group's *name*, and the target is `VG-LV'.  Written the way a disk
+mapping is written — a device as source, the volume group as target — the
+initrd runs `vgchange` against the wrong argument, the group is never
+activated, and the machine stops in the initrd complaining that the root
+partition's UUID does not exist."
+  (let ((vg (or (assq-ref storage 'volume-group) "vg0")))
     (list (mapped-device
-            (source (list (partition-name disk 2)))
-            (targets (list vg))
+            (source vg)
+            (targets (list (string-append vg "-root")))
             (type lvm-device-mapping)))))
 
 (define (render-assemble answers)
@@ -491,7 +529,11 @@ a default inherited from the service's own."
   "The network service of a headless target: a static address when the
 answers give one, dhcp otherwise.  A desktop leaves networking to
 NetworkManager, and two network managers on one host is not a
-configuration, so the caller only reaches this for a headless target."
+configuration, so the caller only reaches this for a headless target.
+
+The answers keep contract.md's single (network …) even though the page
+collects a connections table: one interface's addressing is expressible,
+several are not, and the page says so."
   (let ((network (assq-ref answers 'network)))
     (if (eq? (and network (assq-ref network 'management)) 'static)
         (let ((interface (assq-ref network 'interface))
@@ -587,10 +629,19 @@ the system profile owns that directory."
 DEVICE-MAP is the label-keyed map returned by the storage step; labels for
 which a UUID is known become UUID devices in the declaration.  The result is a
 plain record: nothing is installed by this procedure."
-  (let ((boot (assq-ref answers 'boot))
-        (storage (assq-ref answers 'storage))
-        (users (assq-ref answers 'users))
-        (mode (assq-ref (assq-ref answers 'storage) 'mode)))
+  (let* ((boot (assq-ref answers 'boot))
+         (storage (assq-ref answers 'storage))
+         (users (assq-ref answers 'users))
+         (mode (assq-ref storage 'mode))
+         ;; Built once: the same records are declared and named as a dependency
+         ;; by the file systems that live on them.
+         (mapped (append (if (eq? mode 'lvm) (lvm-mapped-devices storage) '())
+                         (if (and (encryption answers)
+                                  (crypt-container-known? device-map))
+                             (list (root-mapped-device answers device-map))
+                             '())
+                         (render-assemble answers)))
+         (root-dependency (and (pair? mapped) (car mapped))))
     (unless (memq mode '(simple lvm))
       (answers-error (format #f "storage mode not implemented: ~a" mode)))
     (operating-system
@@ -604,27 +655,22 @@ plain record: nothing is installed by this procedure."
                         (answer-desktop-packages answers)
                         %base-packages))
       (bootloader (boot-record boot (assq-ref storage 'disk)))
-      (mapped-devices
-       (append (if (eq? mode 'lvm) (lvm-mapped-devices storage) '())
-               ;; Only when the container's UUID is known: a mapped device
-               ;; without one cannot be unlocked by GRUB, and the serializer
-               ;; refuses to write it.
-               (if (and (encryption answers)
-                        (crypt-container-known? device-map))
-                   (list (root-mapped-device answers device-map))
-                   '())
-               (render-assemble answers)))
+      (mapped-devices mapped)
       (swap-devices
        (if (> (swap-size answers) 0)
            (list (swap-space
                   (target (file-system-label "gradus-swap"))))
            '()))
       (file-systems (append (if (eq? mode 'lvm)
-                                (lvm-file-systems storage device-map)
+                                (lvm-file-systems
+                                 storage device-map
+                                 (eq? (assq-ref boot 'bootloader) 'grub-efi)
+                                 root-dependency)
                                 (simple-file-systems
                                  answers device-map
                                  (eq? (assq-ref boot 'bootloader)
-                                      'grub-efi)))
+                                      'grub-efi)
+                                 root-dependency))
                             (mount-file-systems answers device-map)
                             (data-volume-file-systems storage)))
       (services
@@ -636,7 +682,10 @@ plain record: nothing is installed by this procedure."
                    (list (answer-network answers)))
                (answer-ntp answers)
                (filter-map environment-service (answer-environments answers))
-               (if (and (desktop-environment? answers)
+               ;; X is added only for an environment that cannot run without
+               ;; it: a pure-Wayland target must not be given an X server it
+               ;; will never start (docs/pages.md, page 6).
+               (if (and (answers-need-x? answers)
                         (answer-keyboard answers))
                    (list (set-xorg-configuration
                           (xorg-configuration

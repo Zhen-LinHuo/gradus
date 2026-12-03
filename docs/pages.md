@@ -12,30 +12,244 @@ Rule 1: **every page is skippable.** If the value is supplied by `--config` or
 by an answer file, the page is not shown. Interactive mode is the union of pages
 whose values are still unknown.
 
-Rule 2: **the last page is always the configuration.** There is no "apply" that
-the operator cannot inspect first.
+Rule 2: **the operator installs what they have seen.** Nothing is applied that
+could not be reviewed first: the installation settings screen shows every value
+that will be written, and the rendered declaration is one click away from it.
+There is no path to `install/run` that skips both.
 
 Rule 3: **a value the declaration cannot express is refused on the page that
 would collect it**, with the reason stated there. The page never collects a
 value it cannot honour.
 
+Rule 4: **a setting has exactly one owner.** Every value is collected on one
+page, and it is that page — not a summary, not the settings screen, not a
+second front end — that defines its shape and its validation. Two places
+writing the same value is how they end up disagreeing.
+
+## Steps and pages
+
+The wizard has two layers, and separating them is what makes a reviewable
+proposal possible:
+
+- A **step** is what the operator sees in the sidebar. There are three:
+  `Language`, `Installation Settings`, `Install`.
+- A **page** is a reachable editing screen. There are eight, and all of them
+  hang beneath *Installation Settings*.
+
+```
+Language
+Installation Settings  ──┬── Localisation ─┐
+  (summary of every      ├── Source        │
+   setting, each block   ├── Desktop       │  each opens from its block
+   with change…)         ├── Storage       │  and returns here
+                         ├── Boot          │
+                         ├── Software      │
+                         ├── Network       │
+                         └── Users ────────┘
+  [ View declaration ]   ── the rendered config.scm, read-only
+  [ Install ]
+Install
+```
+
+Rules that follow from this shape:
+
+- **`Installation Settings` is the proposal and the review.** It is the same
+  screen: the operator reads the whole configuration there, opens whatever
+  they want to change, and confirms by pressing Install. There is no separate
+  review step, because a summary one has to walk through nine pages to reach
+  is not a summary.
+- **Going from the settings screen into a page needs no answers**; going back
+  returns to the settings screen, never to the page before it. The pages are
+  therefore not a sequence at all — the order they are listed in is the order
+  they are *offered*, not a path that must be walked.
+- **The settings screen has no Next.** Its only forward action is Install,
+  which is what "confirm" means here.
+- **A page reached from the settings screen is required, not optional**, in
+  one specific sense: a page whose values are unknown is listed as
+  `not set` rather than as a default, and Install is refused until it is
+  answered. Values that have defaults are never "unknown" — the default is
+  the answer until the operator says otherwise.
+
+The console front end walks the eight pages as a linear sequence and shows the
+rendered declaration as its last screen. It is a different view of the same
+model, not a second model: the pages, their defaults and their validation are
+identical. Making the console follow the same three-step shape is a later
+question, deliberately deferred — the hub is a way to present a proposal, and
+the console's linear walk already shows one at the end.
+
+## Controls
+
+A page is described as a list of **controls**. A control is data, not a
+widget: the same list renders in the console, in the browser and in
+anything else, and a front end chooses the widget for the kind it is given.
+The kinds below are the whole vocabulary; a page that seems to need another
+one is a page that has not been thought through.
+
+| Kind | Carries | Front end must provide |
+|:--|:--|:--|
+| `text` | one line | an input; the current value is the default |
+| `secret` | one line, not echoed | an input that masks what is typed, and never writes the value into the transcript, a log or the DOM's text |
+| `menu` | one choice from `options` | a list; the whole list, never a sample, because a truncated list is how an operator picks the wrong value |
+| `check` | one boolean | a switch; the answer is `yes`/`no` |
+| `multi` | any number of `options` | a list with independent toggles |
+| `table` | columns, rows, and the actions the page allows | a table with those columns and one button per action; see below |
+| `action` | nothing; a thing to do | a button labelled with the control's `label` |
+| `note` | nothing; a thing to read | static text, not editable |
+| `section` | nothing; a heading for the controls that follow | a subheading; values still travel in control order |
+| `summary` | a heading, key/value rows, and the page that owns them | a block whose rows are read-only and whose heading carries a **Change** action opening that page; see "The summary block" |
+
+Values travel in control order, and every control's value has a defined
+shape on the wire — a single string, except `table`, which travels as rows,
+and `summary`, which carries no value at all (it is a view of values other
+pages already own).
+
+### Sections
+
+A page with more than about six controls groups them under **sections**: a
+heading, and the controls that follow it. A section is a *label on a run of
+controls*, not a container with its own value — the values still travel in
+control order, so `page-apply` is unaffected and a section cannot change what
+an answer means.
+
+The rule for grouping is the operator's mental model, not the data model: a
+page groups what is decided together. The storage page therefore has
+*system disk*, *mount points* and *erase consent* as separate sections even
+though all three land in one `(storage …)` alist.
+
+A control whose kind is `section` and whose value is its heading text opens a
+run; a page ends any open run when it ends. Two consecutive sections with no
+controls between them are a page-structure mistake, not a rendering case.
+
+### The summary block
+
+The installation settings screen is a list of `summary` controls, one per
+page that has answers worth showing. A summary carries:
+
+- a **heading** — the page's title;
+- **rows**, each a key and a rendered value, in the order the page decides;
+- the **page** it belongs to, which its **Change** action opens;
+- optionally **read_only**, for a block the front end must show but not let
+  the operator open (a value that came from the live environment and cannot
+  be changed, for instance).
+
+A summary row's text is produced by the page that owns the value, through the
+same function in both front ends — the browser and the console must never
+disagree about what a setting reads as. A page that cannot summarise itself
+shows its raw answers, which is a signal that the page is not finished, not a
+feature.
+
+The screen also carries two actions that belong to no page: **View
+declaration**, which shows the rendered `config.scm` read-only, and
+**Install**, which is the only way forward.
+
+### Tables
+
+A table is the primitive behind every repeated decision: partitions and
+mount points, substitute services, NTP servers, additional files, SSH keys.
+Modelling any of them as free text is what this section exists to stop — a
+text blob cannot be validated per row, cannot be reordered, and cannot be
+summarised later.
+
+**A table is a list, not a form.** It shows the few columns that identify a
+row — the ones an operator scans to decide *which* row they care about — and
+nothing else. Everything that configures the row belongs to the row's
+**detail page**, opened by the row's `edit` action. This is the shape YaST and
+Agama use for the same reason: a connection has ten settings and a partition
+has fifteen, and a fifteen-column table is a wall nobody reads. A table that
+needs a horizontal scrollbar is a table that has absorbed a detail page.
+
+| Where | What belongs there |
+|:--|:--|
+| Table row | identity: the interface, the mount point, the server name — plus at most two or three values an operator compares across rows (method, size, kind) |
+| Detail page | everything else: addresses, gateways, DNS, credentials, EAP method and identity, per-disk consent |
+
+A `table` control therefore carries:
+
+- **columns** — the identifying ones, each with a name, a kind (`text`,
+  `menu`, `check`) and, for `menu`, its options;
+- **detail** — the columns the row's detail page collects, same shape. A table
+  with no detail collects everything in its columns;
+- **rows**, in the order the page shows them, each cell a value shaped as
+  its column's kind — **summary cells first, then detail cells**, so one row
+  is always the whole record;
+- **row-actions**: which of `add`, `remove`, `up`, `down`, `test`, `edit` the
+  page allows. `edit` opens the detail page for the selected row; a table
+  with detail columns offers it, a table without them does not.
+
+The **detail page** behaves like a page inside the page: it shows only that
+row's detail fields, it applies them when the operator is done (not on every
+keystroke), and it has Cancel, which leaves the row as it was. Moving to
+another wizard step from an open detail page is refused by the front end
+rather than silently discarding the edit — the same rule as any other form.
+
+**Row order is data** (see below), so a table's order is never a display
+preference, and a detail page never reorders anything.
+
+The table's **row order is data**. For substitute services and NTP servers
+the order is the order they are tried in; for mount points it is the order
+they are mounted in; for additional files it is the order they are written.
+Reordering is therefore a real edit, not a display preference.
+
+Three rules keep a table honest:
+
+1. **Validation is per row, and names the row.** A refusal says which row
+   and which cell, with the reason, on the page that owns the table — never
+   after the declaration is built. Rule 3 above applies per cell.
+2. **A summary table is not editable.** Where a page shows the consequence
+   of other values (the resulting mount table, the partition layout), it is
+   rendered from the answers and offers no row actions; Review is where
+   such tables are read.
+3. **An empty table is a value.** "No additional NTP server", "no extra
+   file", "no authorised key" are legitimate answers and appear as an empty
+   table with its `add` button, not as a missing control.
+
+### Progress and the end of the run
+
+The install page reports what it is doing, because a page that says nothing
+for half an hour is indistinguishable from a page that has failed:
+
+- **stage**: one of `idle`, `preparing`, `installing`, `done`, `failed`;
+- **percent**: optional, and honest when present — a stage that cannot know
+  its fraction reports none rather than a guess;
+- **transcript**: the tail of the install log, appended as it grows, so the
+  operator reads the same lines the log file holds;
+- **log location**: stated on the page, so the transcript can be read in
+  full elsewhere when it matters.
+
+When the stage becomes `done` the page stops collecting and shows the
+**finish** state — what was installed, where, and what to do next:
+
+- `done`: what was installed and where, and a **Reboot** action that is the
+  only control left;
+- `failed`: the failing step, the transcript and the exit status, with
+  **Reboot** and **Retry** — never a silent return to an earlier page.
+
+The finish state is a page like any other: it is reached because
+`install/run` finished, and no front end may decide for itself that the
+work is over.
+
 ## Page sequence
 
-| # | Page | Collects | Defaults |
+| Step | Page | Collects | Defaults |
 |:--|:--|:--|:--|
-| 1 | Localisation | language, territory, keyboard layout and variant, timezone, NTP policy and servers | live environment's locale, NTP as daemon |
-| 2 | Source | channels file, substitute services (name, URL, kind, key), proxy, TLS certificates to trust | official channels, official substitutes, no proxy, system certificates only |
-| 3 | Desktop | desktop environments (multi-select) | none — headless |
-| 4 | Storage | system disk, partition table type, scheme (simple/LVM), sizes, root file system and its mount options, encryption, swap, additional disks and their mounts, data volumes, erase consent per disk | no disk selected; erase off; GPT; `/` on ext4 |
-| 5 | Boot | bootloader (including `none`), target, kernel, extra kernel arguments, menu policy, serial console, NVRAM policy, generations kept | GRUB EFI on the ESP, timeout 5, no serial console, NVRAM updated |
-| 6 | Software | base profile, package groups, extra packages, manifest file | headless base |
-| 7 | Network | host name, management interface, DHCP or static addressing with gateway and DNS, wireless credentials, proxy and `no_proxy` | DHCP on the first wired interface |
-| 8 | Users | root policy including SSH login, user accounts, groups, SSH keys | one administrative user, root login disabled |
-| 9 | Review | full `config.scm`, diff against the starting profile, additional files, pre- and post-install scripts, save to removable media | no files, no scripts |
-| 10 | Install | confirmation, progress, transcript | — |
+| Language | Localisation | interface language | live environment's language |
+| **Installation Settings** | *(the proposal: every page below, summarised)* | — | — |
+| ↳ | Localisation | territory, keyboard layout and variant, timezone, NTP policy and servers | live environment's locale, NTP as daemon |
+| ↳ | Source | channels file, substitute services (name, URL, kind, key), proxy and `no_proxy`, TLS certificates to trust | official channels, official substitutes, no proxy, system certificates only |
+| ↳ | Desktop | desktop environments (multi-select) | none — headless |
+| ↳ | Storage | system disk, partition table type, scheme, sizes, root file system and mount options, encryption, swap; additional disks with their own consent and partitions; data volumes | no disk selected; erase off; GPT; `/` on ext4 |
+| ↳ | Boot | bootloader (including `none`), target, kernel, extra kernel arguments, menu policy, serial console, NVRAM policy, generations kept | GRUB EFI on the ESP, timeout 5, no serial console, NVRAM updated |
+| ↳ | Software | profile (derived), package groups, extra packages, manifest file | headless base |
+| ↳ | Network | host name, the connections table (interface, DHCP or static addressing, wireless, 802.1X, role), proxy and `no_proxy` | every interface with carrier probed by DHCP; the detected lease becomes the default |
+| ↳ | Users | root policy including SSH login, user accounts, groups, SSH keys | one administrative user, root login disabled |
+| Install | — *(progress, transcript, finish state)* | — | — |
 
-`--config` mode replaces pages 1–9 with a single validation step and goes
-straight to page 10.
+Two further things live on the **Installation Settings** screen and belong to
+no page: **View declaration** (the rendered `config.scm`, read-only) and the
+**Install** action itself.
+
+`--config` mode replaces every page with a single validation step and goes
+straight to Install.
 
 ## Page details
 
@@ -61,9 +275,12 @@ The time page also collects the **NTP policy**, as one of three values:
 | `daemon` | one synchronisation now | `ntp-service-type` with the chosen servers |
 
 `daemon` is the default because a machine that drifts is a machine whose
-logs cannot be compared with anyone else's. The server list is editable and
-defaults to the standard pool; an operator on an isolated network sets `off`
-or names their own server rather than waiting for a timeout.
+logs cannot be compared with anyone else's. The server list is a **table**
+with one column (`Server`), row-actions `add`, `remove`, `up` and `down`,
+and it defaults to the standard pool; an operator on an isolated network
+sets `off` or names their own server rather than waiting for a timeout. The
+row order is the order the servers are tried in, so `up`/`down` are edits to
+the answer, not to the view.
 
 ### 2. Source
 
@@ -71,7 +288,12 @@ The page the official installer lacks. It collects:
 
 - a channels file (path or URL), defaulting to the distribution's own;
 - an ordered list of **substitute services**, each with a name, a URL, a kind
-  (`official`, `mirror` or `builder`) and, for a builder, a signing key;
+  (`official`, `mirror` or `builder`) and, for a builder, a signing key —
+  collected as a **table** with four columns (`Name`, `URL`, `Kind`, `Key`),
+  where `Kind` is a menu and `Key` is required only for `builder` rows. The
+  row-actions are `add`, `remove`, `up` and `down`; the order is the order
+  the services are tried in. A row whose `Kind` forbids a key and carries one
+  anyway is refused **on that row**;
 - a proxy, with `http`, `https` and `no_proxy` values;
 - **TLS certificates to trust**, as PEM files or paths.
 
@@ -85,10 +307,26 @@ The same values must reach two places, and the page must show both:
 
 One input, two destinations, never two lists.
 
+The page has the shape YaST gives its software repositories, and for the same
+reason: a repository list is the one thing an operator edits repeatedly, and
+every one of them has a name, an address, a kind and its own trust. Four
+tables, each with the actions it needs, and nothing hidden behind a text box:
+
+| Table | Columns | Row-actions |
+|:--|:--|:--|
+| Substitute services | `Name`, `URL`, `Kind`, `Key` | `add`, `remove`, `up`, `down`, `test` |
+| Channels | `Channel`, `Pin`, `Resolved` | `add`, `remove`, `up`, `down` |
+| TLS certificates | `Name`, `Source` (`file`/`url`/`media`), `Subject` | `add`, `remove` |
+| Extra files for the target | `Source`, `Destination`, `Mode` | `add`, `remove`, `up`, `down` |
+
+`test` is a row-action like the others: it fetches one narinfo through the
+configured proxy and reports, **on that row**, whether the source answered —
+so a mistyped cache is found here rather than twenty minutes into an
+installation. `Resolved` on the channels table is filled by the installer and
+is read-only; the operator's `Pin` is never rewritten.
+
 The list is edited in place: add, remove, reorder. Order is visible because
-order is the policy — the fastest reachable source goes first. A "test this
-source" action fetches one narinfo through the configured proxy, so that a
-mistyped cache is discovered here and not twenty minutes into an installation.
+order is the policy — the fastest reachable source goes first.
 
 The `kind` distinction is shown, not hidden: a mirror needs no key, a builder
 does. Presenting both as "substitute server" would teach the operator to accept
@@ -164,9 +402,30 @@ The system disk holds the boot partition, swap (if any) and `/`. It collects:
 
 #### Additional disks and mount points
 
-A second disk is added by naming it, consenting to write it, and giving it a
-mount point. The page offers four **presets** and accepts any other absolute
-path:
+**The page is two levels: disks, then partitions.** A disk is a row in the
+first table; its partitions are rows in the second, attributed by the disk's
+device name. This is the shape every installer an operator has met uses, and
+it is the shape `contract.md` already has — `storage.mounts` is a list of
+disks, each carrying its own `erase`, `table-type` and `partitions`.
+
+| Table | Columns (summary) | Row actions |
+|:--|:--|:--|
+| Additional disks | `Device`, `Erase`, `Table type` | `add`, `edit`, `remove` |
+| Partitions | `Device`, `Mount point`, `File system`, `Size` | `add`, `edit`, `remove`, `up`, `down` |
+
+The disk row's **detail page** carries the device, its consent and its table
+type; the partition row's carries the mount point, file system, size, options
+and — for btrfs — its subvolumes. Editing a partition is a page, not a cell:
+a partition has as many settings as a connection, and the argument is the same
+one that makes the network page a list (see "Tables").
+
+A disk appears in the partition table only because a partition names it; a
+disk with no partitions is a disk the operator has not finished. The page says
+so rather than hiding the disk.
+
+A second disk is added by naming it, consenting to write it, and giving its
+partitions mount points. The page offers four **presets** for those mount
+points and accepts any other absolute path:
 
 | Preset | What it holds | Why it is offered |
 |:--|:--|:--|
@@ -201,7 +460,13 @@ When the file system is btrfs, a mount point may declare **subvolumes**: a
 list of names created under it, each with its own mount point. The installer
 creates them at installation time and declares each one, so a snapshot policy
 or a separate `/home` inside one btrfs volume needs no second partition. The
-page offers the layout as a list and shows the resulting mount table.
+The page offers the layout as a list and **shows the resulting mount
+table**: an editable table of mount points (`Mount point`, `File system`,
+`Size`, `Encrypt`), row-actions `add`, `remove`, `up`, `down`, plus a
+read-only table of what the answers will actually produce. The two are
+different objects and must not be confused: the editable table is where
+decisions live, the read-only one is the consequence, and only the former
+carries buttons.
 
 #### Data volumes
 
@@ -274,29 +539,186 @@ cannot be given a serial console at install time.
 
 ### 6. Software
 
-A base profile plus package groups plus free-form package names plus an
-optional manifest. It is deliberately **not** a catalogue browser: Guix has tens
-of thousands of packages, and a picker that pretends to rank them is worse than
-a text field with completion.
+A package-group selection plus free-form package names plus an optional
+manifest. It is deliberately **not** a catalogue browser: Guix has tens of
+thousands of packages, and a picker that pretends to rank them is worse than
+a text field with completion. Installing a specific package is a job for
+after the installation, in the declaration, where the whole toolchain for
+finding one already exists.
 
-Selecting a base profile is choosing a starting configuration, not entering a
+**Package groups are not patterns, and the difference is stated.** openSUSE's
+patterns are first-class objects: a pattern owns its name, its summary, its
+category, its icon, its dependencies, and it can express "one of these",
+"recommended", "conflicts" and per-product variations. Guix has no such
+object — it has packages and package specifications. So a *package group*
+here is a curated list of package names, versioned with this repository,
+which **imitates the idea of a pattern without yet reproducing it**: it
+cannot recommend, conflict, or vary by product, and it does not appear as an
+object in the installed system. The page says as much, so an operator who knows
+patterns knows what they are getting.
+
+**The profile is derived, not chosen.** It records how much of a desktop the
+installation carries, and it is a function of what the operator picked:
+
+| Situation | profile | What it changes |
+|:--|:--|:--|
+| no environment chosen | `headless` | base packages; the installer's own DHCP/static networking |
+| at least one environment chosen | `desktop` | the base plus the desktop services, fonts and NetworkManager |
+| the operator turns on **custom** | `custom` | nothing is added automatically; the package groups and extra names decide everything |
+
+So the page shows the profile as **read-only text with an explanation**
+("this is a desktop because you chose GNOME"), and offers one switch: *custom*,
+for the operator who wants to control the package list by hand. It is not a
+second place that can disagree with the desktop page — Rule 4 — it is a view
+of that decision, plus an escape hatch.
+
+**X is a consequence, not a checkbox.** Whether the target needs an X server
+follows from the environments chosen: `gnome` brings its own (Wayland with an
+X compatibility layer), `sway` is Wayland and needs no X at all, and `i3`,
+`openbox`, `icewm`, `ratpoison` and `exwm` need an X server and its keyboard
+configuration. The page therefore:
+
+- adds the X service and the X keyboard configuration **only** when a chosen
+  environment requires it — a pure-Wayland target must not be given an X
+  server it will never start;
+- offers `xorg-server` as an ordinary **extra package** for an operator who
+  wants X applications without a desktop environment. That is the only case
+  where X is genuinely a choice.
+
+The groups cover the rest: a desktop group carries the compositor, the
+terminal and the launcher its environment expects, so choosing "sway" gives a
+working Wayland session rather than a bare compositor.
+
+Selecting a profile is choosing a starting configuration, not entering a
 code path. The resulting `operating-system` is shown on the review page, and a
 profile that cannot be expressed as a configuration is a bug in the profile.
 
 ### 7. Network
 
-Host name, management interface, addressing, wireless credentials and proxy.
+The page starts from what the machine actually has, not from what an
+interface is usually called. **Probe first, then show**:
 
-**Static addressing** collects the address in CIDR form, the gateway, and the
-DNS servers, and shows the resulting interface configuration before it is
-written. DHCP remains the default on the first wired interface; static is
-offered because a machine whose address is known is a machine someone can
-reach, and because DNS given here is DNS the installed system keeps.
+1. **Interfaces** are enumerated from the system (`/sys/class/net`, skipping
+   loopback and the interfaces the live environment itself created), each with
+   its name, its kind (`ethernet`, `wireless`, `bond`, `bridge`) and its
+   **carrier state** — cable in or out, associated or not. An interface with
+   no carrier is shown as such and is not offered as the management interface
+   until the operator overrides it.
+2. **Addressing is detected.** If an interface already has an address — from
+   the live environment's DHCP, from a kernel command-line `ip=` argument, or
+   from a config the operator booted with — the page shows it as the detected
+   state, with its lease and DNS, rather than silently proposing DHCP again.
+   The operator can accept the detected configuration, or edit it.
+3. **Automatic configuration is attempted before the page is shown.**
+   Interfaces with carrier are brought up with DHCP; the page reports, per
+   interface, whether a lease arrived and what it was. This is what makes a
+   network installation possible on a machine whose address nobody typed in,
+   and it is the state YaST and Agama both start from.
+4. **The page never blocks on a timeout it could avoid.** A machine with no
+   DHCP server is a normal case (an isolated switch, a lab cable): the
+   detection ends, the page says no address arrived, and static input is one
+   field away.
 
-**Wireless** collects the SSID and the credentials. The credentials are a
-secret: they are written to the target configuration only if the operator asks
-for them to be kept there, and otherwise they are used for the live session
-and discarded.
+The network model is a **list of connections**, not a single management
+interface — the same shape YaST and Agama use, because a machine may have two
+wired ports, a wireless card and a bond, and the install may target more than
+one of them. A connection is a table row:
+
+| Output | Columns | Row-actions |
+|:--|:--|:--|
+| Connections | `Interface`, `Kind` (`ethernet`/`wireless`), `Method` (`auto`/`static`/`disabled`), `Security` (`none`/`wpa-psk`/`wpa-eap`), `SSID`, `Address`, `Gateway`, `DNS` | `add`, `remove`, `up`, `down`, `test` |
+
+- `Method = auto` is DHCP, and its `Address`/`Gateway`/`DNS` cells are
+  **filled from the detection** and are read-only — they are what the lease
+  gave, not fields to type in.
+- `Method = static` requires an address in CIDR form and a gateway; its cells
+  are editable and refused **on that row** when inconsistent (the per-row rule
+  from Controls).
+- `Method = disabled` keeps the interface out of the target's configuration.
+- One connection is marked as **the management connection** (the one the
+  installer's own web UI is reachable on); it cannot be removed while the
+  session depends on it, and the page says so.
+- `test` re-runs the detection for that row and reports the result there.
+
+**Wireless** is a column set rather than a separate page: `Wireless SSID`,
+and the passphrase as a `secret` cell that is written to the target only when
+the operator asks for it; otherwise it lives for the live session and is
+discarded. A wireless interface with no association is shown with its
+available networks as the `SSID` cell's menu options when the kernel exposes
+them.
+
+#### Networks that authenticate with more than a passphrase
+
+A network that asks for a personal passphrase is the easy case, and it is not
+the only one. Three others must be covered, because an installer that cannot
+join them cannot install anything — and because the machines this installer
+is first used on sit behind exactly these.
+
+**802.1X (EAP).** Wired or wireless, the identity is checked by a RADIUS
+server, not by a shared key. The connection row grows a `Security` cell whose
+menu offers `none`, `wpa-psk` and `wpa-eap`; when it is `wpa-eap` the row
+opens a sub-table of its own:
+
+| Field | Values |
+|:--|:--|
+| EAP method | `PEAP`, `TTLS`, `TLS`, `PWD` |
+| Inner method (PEAP/TTLS) | `MSCHAPv2`, `GTC`, `PAP` |
+| Identity | the outer identity the server sees |
+| Anonymous identity | optional, when the realm must not learn the user |
+| Password or client certificate | a `secret`, or a certificate chosen from the TLS table on the Source page — never a path typed twice |
+| CA certificate | from the same table, or **`none` — with the page stating plainly that the server's identity is then unverified** |
+
+The last row is the one that matters. An operator on a network with a
+self-signed RADIUS server can join it, and the page says what that costs
+instead of hiding the choice or refusing to proceed. What the page must never
+do is *silently* accept any certificate: the risk is stated once, in the row
+that carries it.
+
+**Captive portals.** The interface gets a lease, names resolve, and nothing
+else works until a browser signs in somewhere. Such a network cannot carry an
+installation, and the honest behaviour is to say so: detection reports a
+captive portal — the probe reaches the portal instead of the internet — and
+the page states that this network needs a browser sign-in, offers the portal's
+address, and lets the operator finish it in the installer's own web UI. What
+it must not do is let the operator press Install and learn the truth twenty
+minutes later as a substitute timeout.
+
+Detection therefore ends with a **reachability report**, per connection:
+*link up / lease obtained / default route / name resolution / substitute
+reachable*. The last is the only one that predicts whether the installation
+will work, and it is what lets the page say "this network is fine for the
+installer" rather than "this network needs something you have not configured
+yet".
+
+The **resulting configuration is shown before it is written** — for each
+connection, the interface configuration the target will receive — as a
+read-only table below the editable one.
+
+**The table is a collection surface, not the answer's shape.** The answer file
+and the declaration keep `contract.md`'s single `(network …)`: one management
+interface, one method. The table therefore has to say which row *is* that
+answer, and it says so explicitly rather than by taking the first one:
+
+- exactly one row carries the management role — the connection the installer
+  itself is reachable through, marked in its `Role` cell;
+- when the operator changes the role, or removes the marked row, the page
+  requires a new row to be marked **before it will continue**. A page that
+  silently promoted row two would be choosing a network on the operator's
+  behalf;
+- rows that are not the management connection are still collected, and are
+  written to the target as additional `static-networking` entries when their
+  method is `static`. A row with `method = auto` that is not the management
+  connection contributes **nothing** to the declaration: `dhcpcd` in the
+  target handles every interface with a carrier, and naming one would be a
+  value the declaration cannot carry.
+
+That last point is the honest limit of the current schema, and the page states
+it: one interface's addressing is expressible, several are not. An operator
+who needs two static interfaces is told so on the page, not after the install.
+
+**Host name** is collected here, defaulting to what the live environment has,
+and the page states plainly that a host name that was already registered (see
+a registration step, when the product has one) cannot be changed afterwards.
 
 Proxy settings are collected here because everything after this page may need
 them: channels, substitutes, and a remote answer file. `http_proxy` and
@@ -320,21 +742,31 @@ The page states what each means for a machine that will be reached over a
 network, because "root over SSH" is either the intended access path or an
 incident, and the difference is one setting.
 
-Authorised SSH keys are collected as text, from a file, or from a URL, and the
-page shows where each key will be installed — the administrative account or
-root, according to the root setting above. An empty list is allowed and leaves
-password authentication as the only route, which the page states plainly.
+Authorised SSH keys are collected as text, from a file, or from a URL —
+as a **table** with three columns (`Source`, `Where`, `Key`), where
+`Source` is a menu of `text`, `file` and `url`, row-actions `add` and
+`remove` (order is irrelevant to keys), and the page shows where each key
+will be installed — the administrative account or root, according to the
+root setting above. An empty table is allowed and leaves password
+authentication as the only route, which the page states plainly.
 
-### 9. Review
+### 9. The settings screen
 
-The review page shows what will be installed: host name, target, layout,
-mount table, bootloader, substitutes, packages, accounts and the system
-identity. Before the target is prepared the summary comes from the answers,
-and every "change …" entry jumps into the page that owns the value and returns
-here.
+**This is the proposal, and it is the review.** It is where the operator
+confirms the whole configuration and the only place Install can be pressed.
+There is no page called "Review": a summary that one must walk nine pages to
+reach is not a summary (see "Steps and pages").
 
-Two groups of settings are edited here rather than on their own page, because
-they are not decisions about the machine's shape but about what happens to it:
+The screen shows what will be installed — host name, target, layout, mount
+table, bootloader, substitutes, packages, accounts and the system identity —
+one block per page, each with a **Change** action that jumps into the page
+owning those values and returns here. Before the target is prepared the
+blocks come from the answers; afterwards they are read back from the
+declaration, so a hand edit is what the screen shows.
+
+Two groups of settings are edited from here rather than on a page of their
+own, because they are not decisions about the machine's shape but about what
+happens to it:
 
 - **Additional files** — files to place in the target, each with its source
   (content or URL), destination, owner and mode. This is how a certificate, a
@@ -345,14 +777,14 @@ they are not decisions about the machine's shape but about what happens to it:
   the declaration is installed and before it is unmounted. Both are shown in
   full before they run, and neither is run by `--dry-run`.
 
-Choosing install asks for the erase consent — the default answer is no — and
-prepares the target. From that point the declaration file is the truth: the
-summary is read back from `config.scm`, so a text edit is what the page
-shows. "view declaration" scrolls the whole file; "edit declaration" hands
-it to an editor on the console. Changing a setting afterwards re-renders the
-file, which discards a hand edit — the page says so while one is present.
-A file that no longer reads as a system declaration is reported on the page
-and again at the install confirmation, and cannot be installed.
+**Install** asks for the erase consent — the default answer is no — and
+prepares the target. From that point the declaration file is the truth:
+the blocks are read back from `config.scm`. **View declaration** shows the
+whole file read-only; **edit declaration** hands it to an editor on the
+console. Changing a setting afterwards re-renders the file, which discards a
+hand edit — the screen says so while one is present. A file that no longer
+reads as a system declaration is reported here and again at the install
+confirmation, and cannot be installed.
 
 The complete declaration may also be saved to removable media, together with
 the answers that produced it, and a diff against the profile it started from
@@ -362,11 +794,14 @@ written to a medium the operator chooses.
 ### 10. Install
 
 A second, explicit confirmation — the default answer is no — names the disk
-one last time. From there the console belongs to the install log: the
-declaration is built and installed, with progress and a transcript. Because
-the build happens before the target is written, a declaration that does not
-build stops the install before it reaches the system. On failure the report
-is the state of the target as it actually is, not as it was intended to be.
+one last time. From there the page belongs to the install log: the
+declaration is built and installed, and the page reports **stage**,
+**percent** (when known), the **transcript** and the log's location, as
+described under Controls. Because the build happens before the target is
+written, a declaration that does not build stops the install before it
+reaches the system. On failure the report is the state of the target as it
+actually is, not as it was intended to be, and the page offers **Reboot**
+and **Retry**. On success it offers **Reboot** alone.
 
 ## What is deliberately absent
 

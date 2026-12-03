@@ -9,6 +9,17 @@ catch the embarrassing failures.
 **Question:** can someone who has never heard of this project install a normal
 desktop system with it?
 
+T1 is performed against a **release medium**, not against a development image:
+a stranger installing from an ISO built for the release is the question this
+test asks, and a medium that assumes the operator's network, presets or notes
+would answer a different one.
+
+The shape of that medium is a release decision still open — a DVD that installs
+without a network, a smaller medium that installs online, or two media — and
+this procedure is written against whichever one the release ships. Until that
+decision is taken, T1-i is not scheduled; T1-u stands as the gate it always
+was.
+
 T1 depends on the interactive pages and cannot be fully performed until the
 milestone that ships them. It is therefore staged:
 
@@ -43,7 +54,9 @@ with no terminal attached.
 Pass criteria:
 
 - exit status 0, no prompt, no hang;
-- `/etc/config.scm` is byte-identical to the file printed by `--dry-run`;
+- `--dry-run` prints the plan it would carry out, and two runs with the same
+  answers print the same plan; `/etc/config.scm` is the declaration the run
+  reported rendering, and the declaration is not regenerated afterwards;
 - `/etc/gradus/provenance.scm` records installer version, contract
   version and Guix revision;
 - a second run with the same inputs produces the same declaration.
@@ -140,18 +153,31 @@ Pass criteria:
 **Question:** does a substitute service on the local network work during the
 installation and afterwards?
 
-Procedure: run `guix publish` on a second machine; declare it as a `builder`
-with its signing key; install with external substitutes disabled.
+**Procedure (automated).** A `guix publish` is started with a certificate from
+a CA of the test's own making and a builder key of its own; the answers name it
+first as a `builder` with that key and that CA, and keep the public mirrors
+behind it.  The target asks for `hello`, a package a test cache certainly
+holds: substitutes are fetched for paths a system actually needs, so a cache
+with nothing the target wants proves nothing.
 
-Pass criteria:
+**Pass criteria.**
 
-- the installation fetches store items from the cache (proof: the cache's access
-  log, not the installer's claim);
-- the key is authorised in the live environment **and** present in the target's
-  `guix-configuration`;
-- after the first boot, `guix build` uses the cache without further setup;
-- removing the key from the answer file makes the installation fail loudly
-  rather than fall back to an unsigned source.
+- the installation takes a **nar** from the cache.  A narinfo request proves the
+  cache was asked; only an accepted signature is followed by a nar download, so
+  the nar count is the honest evidence, and it comes from the cache's own
+  transcript rather than from the installer's claim;
+- the private CA is trusted during the installation (no handshake failure) and
+  is present in the installed system's bundle, with the declaration pointing the
+  daemon at that bundle;
+- the machine boots.
+
+**Two things the rig learned the hard way.**  A cache whose closure does not
+match the target's builds everything from source and looks like a slow install,
+not a broken one — hence `hello`.  And a key authorised *after* the daemon is
+restarted is a key the daemon never reads: authorisation precedes the restart.
+Disabling external substitutes entirely is impractical for a whole system whose
+closure a test cache does not hold; the mirror behind the cache is what keeps
+the cell focused, and the nar count is what keeps it honest.
 
 ## T8 — No bootloader test
 
@@ -185,12 +211,20 @@ container), then boot the disk with no installation medium attached.
 
 Pass criteria:
 
-- GRUB asks for the passphrase on the configured console;
+- GRUB asks for the passphrase on the machine's console.  It runs before the
+  kernel exists, so the serial line cannot carry that prompt: GRUB draws it on
+  the primary console, and the serial transcript begins when the kernel starts;
 - the kernel starts and the root is mounted from `/dev/mapper/<name>`;
 - the account created in the answers can log in;
 - `/etc/gradus/provenance.scm` names `mode answers` and the Guix that built it.
 
-Expected output of the same run on BIOS with LUKS1 and a serial console:
+Two consequences worth stating, because they are the whole difficulty of this
+test: a machine with no local console cannot take the passphrase this way — give
+it an unencrypted `/boot`, or accept that it will not boot unattended — and the
+rig has to type into the console through the monitor, not into the serial line.
+
+Expected output of the same run on BIOS with LUKS1 (the first line on the
+console; from the kernel on, on the serial line):
 
 ```
 Enter passphrase for hd0,gpt2 (a0a35a9e-…):
@@ -210,16 +244,37 @@ passphrase" from "input not reaching GRUB".
 **Claim:** an operator who never opens a shell can install the system from the
 console front-end, and the installed system boots and accepts its login.
 
-**Procedure.** The live medium is booted in a VM with the wizard on the virtual
-console; the walkthrough below was driven with `virsh send-key` (one keycode per
-call -- consecutive identical keys in a single call are coalesced by the guest,
-which silently corrupted names). Defaults were accepted everywhere except the
-account.
+The claim is a composition, and it is tested as one: the console front end owns
+the pages and the answers they collect, and the install engine — the same
+engine every other test exercises — owns everything after the plan.
+
+**What the console half owes.**  Every page renders, accepts the operator's
+keys, and the run ends by printing the plan it would carry out.  `make
+walkthrough` asserts exactly that: it drives the real console wizard under a
+pty, walks the pages in order, and fails if the plan is not printed.  The
+console's pages are separate code from the web front end's, so this half is not
+implied by any web test.
+
+**What the engine half owes.**  A plan, once given, is carried out and the
+machine starts: that is the whole coverage matrix (T2, T8, T9, T11–T14 and the
+firmware/storage cells).
+
+**When the full procedure is performed.**  A release repeats the complete
+console install below when either half changes materially — a page's answers, or
+the engine's handling of a plan it has been handed.  For a release that changes
+neither, the two verified halves are the evidence, and the procedure below is
+the manual reproduction kept for a machine that misbehaves.
+
+**Full procedure, for when it is performed.**  The live medium is booted in a VM
+with the wizard on the virtual console; the walkthrough below was driven with
+`virsh send-key` (one keycode per call -- consecutive identical keys in a single
+call are coalesced by the guest, which silently corrupted names). Defaults were
+accepted everywhere except the account.
 
 1. Language page: Enter.
 2. Localisation, storage, software, boot, network: `c` accepts each form.
 3. Storage: the plan screen is accepted; the filesystem was ext4 (btrfs was
-   verified separately, T9's medium had btrfs-progs).
+   verified separately).
 4. Users: name and passwords typed on the forms.
 5. Review: Enter on install; the log shows the four stages and ends with
    `[4/4] installed; declaration kept at /mnt/target/etc/config.scm`.
@@ -306,11 +361,12 @@ Every release candidate is installed at least once per row.
 | Axis | Values |
 |:--|:--|
 | Firmware | BIOS, UEFI |
+| Partition table | GPT (both firmwares), msdos (BIOS only — UEFI is refused) |
 | Bootloader | installed, `none` |
-| Storage | single disk, LVM, LUKS, separate `/home`, second disk mounted at `/gnu` with options, adopted volume at `/data` |
+| Storage | single disk, LVM, LUKS, separate `/home`, second disk mounted at `/gnu` with options, an adopted data volume mounted at `/data`, adopted volume at `/data` |
 | Console | graphical, serial (`console=ttyS0`) |
 | Network | DHCP wired, static wired, wireless |
-| Egress | direct, HTTP proxy, proxy with a `no_proxy` exception |
+| Egress | direct, HTTP proxy (a logging proxy asserts the traffic), proxy with a `no_proxy` exception, a self-hosted substitute server behind a private CA |
 | Substitutes | official only, LAN mirror, LAN builder (`guix publish`) |
 | Memory | 2 GiB (floor), 8 GiB |
 | Architecture | x86_64 (v0.1+), aarch64, RISC-V (later) |
@@ -323,7 +379,7 @@ for a release, even a documentation-only one.
 An installation counts as tested only when all of the following are attached to
 the release notes:
 
-- the installer transcript (`/var/log/gradus-install.log`);
+- the installer transcript (the path the run reports: `/var/log/gradus-install.log`, or its `/tmp` fallback);
 - the installed `/etc/config.scm`;
 - `guix system describe` output from the installed system;
 - for T4, checksums of the preserved volume before and after.

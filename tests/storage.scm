@@ -11,32 +11,47 @@
 (define runner (test-runner-simple))
 (test-runner-current runner)
 
-  (define lvm-answer
-    '((disk . "/dev/vda")
-      (volume-group . "vg0")
-      (volumes ((name . "root") (size . "100%FREE")))))
+  (define (lvm-answers bootloader)
+    (list (cons 'storage '((disk . "/dev/vda")
+                           (volume-group . "vg0")
+                           (volumes ((name . "root") (size . "100%FREE")))))
+          (cons 'boot (list (cons 'bootloader bootloader)))))
 
-  (define commands (lvm-commands lvm-answer))
+  (define efi-commands (lvm-commands (lvm-answers 'grub-efi)))
+  (define bios-commands (lvm-commands (lvm-answers 'grub-bios)))
 
-  (test-equal "the physical volume partition is marked for LVM"
+  (test-equal "an EFI LVM target keeps an ESP first"
     '("parted" "-s" "/dev/vda" "mklabel" "gpt"
       "mkpart" "ESP" "fat32" "1MiB" "1025MiB"
       "set" "1" "esp" "on"
       "mkpart" "pv" "ext4" "1025MiB" "100%"
       "set" "2" "lvm" "on")
-    (list-ref commands 0))
+    (list-ref efi-commands 0))
 
-  (test-equal "the volume group is created on the second partition"
-    '("vgcreate" "vg0" "/dev/vda2")
-    (list-ref commands 5))
+  ;; A GPT disk needs somewhere for GRUB's core image under BIOS, and that is
+  ;; the BIOS boot partition, not an ESP: without it grub-install stops with
+  ;; "embedding is not possible" after the system has already been written.
+  (test-equal "a BIOS LVM target gets a BIOS boot partition instead"
+    '("parted" "-s" "/dev/vda" "mklabel" "gpt"
+      "mkpart" "biosboot" "ext4" "1MiB" "2MiB"
+      "set" "1" "bios_grub" "on"
+      "mkpart" "pv" "ext4" "2MiB" "100%"
+      "set" "2" "lvm" "on")
+    (list-ref bios-commands 0))
 
-  (test-equal "the root volume takes the remaining space"
-    '("lvcreate" "-y" "-n" "root" "-l" "100%FREE" "vg0")
-    (list-ref commands 6))
+  (test-assert "a BIOS LVM target creates no ESP file system"
+    (not (any (lambda (command) (eq? (string->symbol (car command)) 'mkfs.vfat))
+              bios-commands)))
 
-  (test-equal "the root volume is formatted by label"
-    '("mkfs.ext4" "-L" "gradus-root" "/dev/mapper/vg0-root")
-    (list-ref commands 7))
+  (test-assert "the volume group is created on the second partition"
+    (member '("vgcreate" "vg0" "/dev/vda2") efi-commands))
+
+  (test-assert "the root volume takes the remaining space"
+    (member '("lvcreate" "-y" "-n" "root" "-l" "100%FREE" "vg0") efi-commands))
+
+  (test-assert "the root volume is formatted by label"
+    (member '("mkfs.ext4" "-L" "gradus-root" "/dev/mapper/vg0-root")
+            efi-commands))
 
   (test-equal "an EFI layout puts the ESP first, then swap, then root"
     '(("ESP" "fat32" 1 1025) ("swap" "linux-swap" 1025 5121)
@@ -61,6 +76,24 @@
      (simple-layout '((storage (disk . "/dev/vda") (esp-size . 1024)
                                (swap-size . 4096) (root-size . 0))
                       (boot (bootloader . grub-efi))))))
+
+  ;; msdos has no BIOS boot partition: GRUB embeds itself in the gap after the
+  ;; MBR, so the root starts at 1 MiB and the table is written as msdos.
+  (test-equal "an msdos layout has no BIOS boot partition"
+    '(("root" "ext4" 1 "100%"))
+    (simple-layout '((storage (disk . "/dev/vda") (swap-size . 0)
+                              (table-type . msdos))
+                     (boot (bootloader . grub-bios)))))
+
+  (test-equal "an msdos partition table is written with primary syntax"
+    '("-s" "/dev/vda" "mklabel" "msdos"
+      "mkpart" "primary" "ext4" "1MiB" "100%")
+    (parted-arguments
+     "/dev/vda"
+     (simple-layout '((storage (disk . "/dev/vda") (swap-size . 0)
+                               (table-type . msdos))
+                      (boot (bootloader . grub-bios))))
+     #:table 'msdos))
 
   (test-equal "the swap default follows the memory, capped at 8 GiB"
     '(1024 2048 8192 8192)

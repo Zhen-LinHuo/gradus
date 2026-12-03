@@ -5,14 +5,13 @@
 
 (define-module (gradus provenance)
   #:use-module (gradus utils)
+  #:use-module (gradus version)
   #:use-module (guix build utils)
   #:use-module (ice-9 format)
   #:use-module (ice-9 string-fun)
   #:use-module (srfi srfi-11)
   #:export (write-provenance))
 
-(define %version "0.1.0")
-(define %contract-version 1)
 
 (define (write-sexp file sexp)
   "Write SEXP to FILE with a trailing newline."
