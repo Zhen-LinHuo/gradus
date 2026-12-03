@@ -96,6 +96,15 @@ jobs:
           done
           guix describe >/dev/null
 
+      - name: put the release tools on PATH
+        # make and gh are not in the executor image.  Resolve the manifest
+        # once here, into a profile whose path is known, so the steps below
+        # call them directly instead of entering `guix shell` five times.
+        run: |
+          guix package -m release/guix.scm -p /tmp/release-profile
+          echo "/tmp/release-profile/bin" >> "$GITHUB_PATH"
+          ls /tmp/release-profile/bin | head
+
       - name: the tag must name the tree it claims to
         # A tag pushed onto the wrong commit is a release of something nobody
         # tested.  VERSION and the tag have to agree before anything is built.
@@ -128,8 +137,7 @@ jobs:
         # guix shell pins the environment, as everywhere else in this fleet;
         # the container image has the store and the daemon, not the tools.
         run: |
-          timeout 21600 guix shell -m release/guix.scm -- \
-            make release-assets CAPSA_COMMIT="${{ steps.channel.outputs.commit }}"
+          timeout 21600 make release-assets CAPSA_COMMIT="${{ steps.channel.outputs.commit }}"
 
       - name: checksums
         run: cat .build/gradus-*-SHA256SUMS
@@ -139,14 +147,22 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           tag="${GITHUB_REF_NAME}"
+          # Named one by one: the image is guix-system-gradus-*, and a
+          # "gradus-*" glob silently leaves it out of the release.
+          assets=".build/gradus-*-src.tar.gz
+                  .build/gradus-*-channels.scm
+                  .build/gradus-*-SHA256SUMS
+                  .build/guix-system-gradus-*-netinst.iso"
+          ls -l $assets
+          # gh lives in the release manifest, not in the executor image.
           if gh release view "$tag" >/dev/null 2>&1; then
             echo "release $tag exists; attaching the rebuilt assets"
-            gh release upload "$tag" .build/gradus-* --clobber
+            gh release upload "$tag" $assets --clobber
           else
             gh release create "$tag" \
               --title "Gradus $tag" \
               --notes-file CHANGELOG.md \
-              .build/gradus-*
+              $assets
           fi
 
       - name: the DVD's build command, in the release notes
