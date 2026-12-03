@@ -20,9 +20,11 @@
       (write sexp port)
       (newline port))))
 
-(define (write-provenance root config-file mode)
+(define (write-provenance root config-file mode extra)
   "Record what was installed under ROOT: the declaration itself, the mode that
-produced it, and the versions involved.  CONFIG-FILE is copied byte for byte."
+produced it, the versions involved, and EXTRA — a (key . value) pair for the
+facts that only some installs have, such as the channels that were applied.
+CONFIG-FILE is copied byte for byte."
   (let ((directory (string-append root "/etc/gradus")))
     (mkdir-p directory)
     (copy-file config-file (string-append root "/etc/config.scm"))
@@ -33,7 +35,8 @@ produced it, and the versions involved.  CONFIG-FILE is copied byte for byte."
                     (guix . ,(if (zero? status)
                                  (car (string-split describe #\newline))
                                  "unknown"))
-                    (mode . ,mode))))
+                    (mode . ,mode)
+                    ,@(if extra (list extra) '())))))
     (write-sexp (string-append directory "/answers.scm")
                 `((mode . ,mode)
-                  (config . ,config-file)))))
+                  (config . ,config-file))))

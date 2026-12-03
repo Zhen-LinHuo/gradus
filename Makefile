@@ -13,6 +13,7 @@ check-parens:
 check: check-parens
 	$(GUILE) -L . tests/script.scm
 	$(GUILE) -L . tests/version.scm
+	$(GUILE) -L . tests/channels.scm
 	$(GUILE) -L . tests/answers.scm
 	$(GUILE) -L . tests/fs.scm
 	$(GUILE) -L . tests/package-groups.scm

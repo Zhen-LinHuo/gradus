@@ -545,6 +545,28 @@ document is wrong, not the software."
   (test-assert "an empty certificate list validates"
     (validate-answers (v2 '((source (tls-certificates . ()))))))
 
+  ;; --- channels -----------------------------------------------------------
+
+  (test-assert "a channel table validates"
+    (validate-answers
+     (v2 '((source (channels ((channel . "guix")
+                              (pin . "d69c96f6c3e8b0d0e4b3e5e1a2c3d4e5f6a7b8c9"))))))))
+
+  (test-assert "a channel without a pin validates"
+    (validate-answers (v2 '((source (channels ((channel . "capsa"))))))))
+
+  (test-assert "a branch name is refused as a pin"
+    (rejected (v2 '((source (channels ((channel . "capsa") (pin . "master"))))))))
+
+  (test-assert "a short commit-looking pin is refused"
+    (rejected (v2 '((source (channels ((channel . "capsa") (pin . "abc123"))))))))
+
+  (test-assert "a channel without a name is refused"
+    (rejected (v2 '((source (channels ((pin . "d69c96f6c3e8b0d0e4b3e5e1a2c3d4e5f6a7b8c9"))))))))
+
+  (test-assert "a channel string — the old shape — is refused"
+    (rejected (v2 '((source (channels . "channels.scm"))))))
+
   ;; A key Guix cannot parse fails inside the authorized-keys derivation,
   ;; long after the answer file was accepted, naming nothing the operator
   ;; typed.  ed25519 blobs are a fixed 51 bytes, so their length settles it.

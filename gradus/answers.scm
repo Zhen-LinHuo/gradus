@@ -152,6 +152,30 @@ on its default sources — the silent degradation the contract forbids."
           (unless (and (list? certificates) (every non-empty-string? certificates))
             (answers-error
              "source.tls-certificates must be a list of file names"))))
+      (let ((channels (answer-ref source 'channels)))
+        (when channels
+          (unless (and (list? channels) (or (null? channels) (pair? (car channels))))
+            (answers-error
+             "source.channels must be a list of entries"))
+          (for-each
+           (lambda (entry)
+             (unless (and (list? entry) (pair? entry))
+               (answers-error "each channel must be an association list"))
+             (let ((name (assq-ref entry 'channel))
+                   (pin (assq-ref entry 'pin)))
+               (unless (non-empty-string? name)
+                 (answers-error "a channel needs a non-empty channel name"))
+               (when pin
+                 (unless (non-empty-string? pin)
+                   (answers-error "a channel pin must be a non-empty string"))
+                 ;; A commit, not a branch: "the latest" is what a target is
+                 ;; supposed to stop chasing, and a branch name would silently
+                 ;; re-pin the machine on every future pull.
+                 (unless (and (= 40 (string-length pin))
+                              (string->number pin 16))
+                   (answers-error
+                    "a channel pin is a 40-character hex commit, not a branch")))))
+           channels)))
       (let ((services (answer-ref source 'substitute-services)))
         (when services
           (unless (and (list? services) (or (null? services) (pair? (car services))))

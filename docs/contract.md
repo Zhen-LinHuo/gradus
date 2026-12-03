@@ -101,7 +101,11 @@ silently partly applied.
   (no-proxy . ("localhost" "cache.example.net")))
 
  (source
-  (channels . "channels.scm")
+  (channels                           ; where the packages come from, in order
+   ((channel . "guix")                ; a name, or a repository URL
+    (pin . "d69c96f6c3e8b0d0e4b3e5e1a2c3d4e5f6a7b8c9"))  ; optional commit
+   ((channel . "capsa")
+    (pin . "70f01d2f8ae7e273aa7780007c3cdea755532aeb")))
   (substitute-services
    ((name . "official")
     (url . "https://ci.guix.gnu.org")
@@ -270,8 +274,21 @@ reads and refuses to work without, and the same three are the ones Guix's own
 services set. That the chain holds end to end can only be shown on the
 installation medium, not on a developer host — test T13 measures it.
 
-The channels file may pin each channel to a commit. The installer records the
-resolved commit in the provenance artefact and never rewrites the file.
+A channel is named, not pointed at a file: the installer writes the channel file
+Guix reads.  A name that is not a URL is resolved against the distribution's own
+vocabulary, and an unknown name is passed through rather than guessed into a
+URL — a wrong guess is a channel that silently does not build.
+
+`pin` is a commit, not a branch: the installer refuses a branch name because
+"the latest" is what a target is supposed to stop being.  A channel without a
+pin follows its default branch.
+
+The channels are applied to the live installation environment with
+`guix pull -C` before anything is installed — `guix system init` takes no
+channel option, so a package the declaration asks for can only come from a
+channel that is already there.  The installer writes the channel file to
+`/etc/gradus/channels.scm` on the target and records the commit each channel
+resolved to in provenance; it never rewrites the file afterwards.
 
 ## 5. Artefacts
 

@@ -236,9 +236,10 @@ storage operations for the supported file systems, the install pipeline —
 mount plan, declaration, certificate trust, target files and pre/post-install
 scripts — and both front-ends over that pipeline: the console TUI and the web
 UI with its own API, three-step review surface and progress polling.
-Not yet consumed: the `source.channels` file — the answers accept a channel
-file and the contract says its resolved commit is recorded in provenance, but
-the installer does not yet pass it to `guix system init` and records nothing.
+A channel is named in the answers, not pointed at a file: the installer writes
+the channel file Guix reads, applies it with `guix pull -C` before installing,
+keeps it at `/etc/gradus/channels.scm` on the target, and records the commit
+each channel resolved to in provenance.
 
 - [x] v0.1 — `--config` mode: mount a prepared target, install a given
       `operating-system`, keep provenance.
@@ -274,6 +275,40 @@ the installer does not yet pass it to `guix system init` and records nothing.
   configuration repository that consumes this installer, never to the installer.
 - Not a replacement for `guix system reconfigure`; once installed, the machine
   is managed with Guix's own tools.
+
+## 中文摘要
+
+**Gradus 是一个 GNU Guix System 的通用安装器。** 它用一份可读的 `operating-system`
+声明完成安装，并把这份声明留在装好的机器上——系统的真相是一份声明，而不是一个
+只有安装器自己看得懂的系统状态。
+
+安装器有三个入口，共用同一条安装流水线：
+
+- **网页界面**——把安装器自身提供给浏览器。路由器、NAS 这类没有显示输出的机器，
+  从局域网另一台机器访问它；
+- **控制台界面**——网页界面无法启动时的回退，也可在串口上运行；
+- **命令行**——用 `--answers` 从答案文件无人值守安装，或用 `--config` 安装一份
+  既有的声明。
+
+安装的产物是声明、provenance（记录用了哪个安装器和哪些通道）、以及留在目标机上的
+文件和脚本。
+
+安装方式：
+
+```sh
+# 从 release 页下载 net-install ISO，写入 U 盘后引导
+# 也可自行构建 DVD（携带全部引导用例的闭包，可完全离线安装）
+guix shell -m release/guix.scm -- make dvd-iso
+
+# 在已装 Guix 的机器上，通过 channel 安装
+guix pull -C channels.scm
+guix install gradus
+```
+
+当前状态：x86_64-linux 已构建并测试；aarch64 与 RISC-V 尚未支持（路线图 v0.7）；
+启动镜像只包含自由软件。详细文档见 [`docs/`](docs/)。
+
+---
 
 ## Licence and disclaimer
 

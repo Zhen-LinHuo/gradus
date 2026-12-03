@@ -91,7 +91,11 @@
   (no-proxy . ("localhost" "cache.example.net")))
 
  (source
-  (channels . "channels.scm")
+  (channels                           ; 包从哪里来，按顺序
+   ((channel . "guix")                ; 名字，或仓库 URL
+    (pin . "d69c96f6c3e8b0d0e4b3e5e1a2c3d4e5f6a7b8c9"))  ; 可选：提交
+   ((channel . "capsa")
+    (pin . "70f01d2f8ae7e273aa7780007c3cdea755532aeb")))
   (substitute-services
    ((name . "official")
     (url . "https://ci.guix.gnu.org")
@@ -234,8 +238,17 @@ BIOS 启动分区，msdos 上把 GRUB 嵌入 MBR 之后的间隙。
 而这三个也正是 Guix 自己的服务所设置的。整条链端到端成立，只能在安装介质上证明，
 而不是在开发机上 —— 测试 T13 对它进行测量。
 
-频道文件可以把每个频道固定到某个提交。安装器把解析出的提交记录在溯源产物中，
-绝不改写该文件。
+频道是按**名字**声明的，不是指向一个文件：频道文件由安装器生成，供 Guix 读取。
+名字若不是 URL，就对照发行版自己的词汇表解析；无法识别的名字原样传递，而不是
+猜成一个 URL —— 猜错就是一个静默构建不起来的频道。
+
+`pin` 是提交，不是分支：安装器拒绝分支名，因为「最新」正是目标机应该停止追逐的东西。
+不写 `pin` 的频道跟随它的默认分支。
+
+频道会在安装任何东西之前用 `guix pull -C` 应用到**运行中的安装环境** ——
+`guix system init` 没有频道选项，所以声明要的包只能来自已经在那里的频道。
+安装器把频道文件写到目标机的 `/etc/gradus/channels.scm`，并把每个频道解析到的提交
+记入溯源；此后绝不再改写该文件。
 
 ## 5. 产物
 
