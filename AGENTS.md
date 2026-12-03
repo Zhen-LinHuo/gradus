@@ -69,9 +69,15 @@ docs/* · feat/* · fix/* ──merge──▶ development ──pull request─
   force pushes are not.
 - Work happens on `feat/<topic>`, `fix/<topic>` or `docs/<topic>`, cut from
   `development` and merged back into it.
-- `development` reaches `master` by pull request, squash-merged so that `master`
-  stays linear. `master` is then merged back into `development`, so the
-  integration line includes the release commit; force pushes are never used.
+- `development` reaches `master` by pull request, **rebase-merged**. Rebase
+  rather than squash, because a squash replaces the commits with one made by
+  the forge: its signature is not the author's, and `required_signatures` then
+  passes only because the forge signs its own work. A rebased commit keeps the
+  signature it was pushed with.
+- The flow is one-way. Nothing is merged from `master` back into `development`:
+  a rebase already replays the same commits onto the release line, so the two
+  share their history without a second merge and without the conflicts a
+  reverse merge creates.
 - Tags are created on `master` only.
 - A change to the contract needs its own commit and an explicit version
   decision (see below).
