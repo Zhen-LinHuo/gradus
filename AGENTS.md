@@ -62,22 +62,29 @@ docs/* · feat/* · fix/* ──merge──▶ development ──pull request─
 ```
 
 - `master` is the release line. It is protected by a repository ruleset: no
-  direct push, no deletion, no force push, linear history only, signed commits
-  only, and every change arrives through a pull request. Feature work never
-  lands on `master` directly.
+  direct push, no deletion, no force push, signed commits only, and every
+  change arrives through a pull request. Feature work never lands on `master`
+  directly.
 - `development` is the integration line. Direct pushes are allowed; deletion and
   force pushes are not.
 - Work happens on `feat/<topic>`, `fix/<topic>` or `docs/<topic>`, cut from
   `development` and merged back into it.
-- `development` reaches `master` by pull request, **rebase-merged**. Rebase
-  rather than squash, because a squash replaces the commits with one made by
-  the forge: its signature is not the author's, and `required_signatures` then
-  passes only because the forge signs its own work. A rebased commit keeps the
-  signature it was pushed with.
-- The flow is one-way. Nothing is merged from `master` back into `development`:
-  a rebase already replays the same commits onto the release line, so the two
-  share their history without a second merge and without the conflicts a
-  reverse merge creates.
+- `development` reaches `master` by pull request, **merge-merged**. Of the
+  three methods a forge offers, only two can be used here, and one of them is
+  right:
+  - *squash* authors a new commit under the forge's identity. The signature a
+    reviewer then checks is the forge's, not the author's, so
+    `required_signatures` passes for the wrong reason.
+  - *rebase* keeps the author's commit — but GitHub refuses it outright on a
+    branch that requires signatures: `Rebase merges cannot be automatically
+    signed by GitHub`. It is not a setting that can be turned on.
+  - *merge* keeps the author's commits and their signatures. That is what this
+    repository uses.
+- The flow is one-way. Nothing is merged from `master` back into `development`.
+  Linear history on the release line was tried and dropped: with squash broken
+  and rebase unavailable, a linear release line can only be written by replaying
+  history by hand, and the reverse merges that repair it are what made
+  `development` unrebased in the first place.
 - Tags are created on `master` only.
 - A change to the contract needs its own commit and an explicit version
   decision (see below).
