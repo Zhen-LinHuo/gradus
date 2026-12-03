@@ -14,7 +14,7 @@
 
 ;; The product version.  The contract version below is what a caller can rely
 ;; on; see docs/contract.md for what changes each of them.
-(define %version "0.3.0")
+(define %version "0.5.0")
 
 ;; The contract version: 1 while every caller written against it still works.
 (define %contract-version 1)
