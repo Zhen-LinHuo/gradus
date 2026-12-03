@@ -124,10 +124,23 @@ jobs:
         # channel repository what its master is now.
         id: channel
         run: |
+          VERSION=$(cat VERSION)
           commit=$(git ls-remote https://github.com/Zhen-LinHuo/capsa.git refs/heads/master | cut -f1)
           test -n "$commit" || { echo "::error::cannot read the channel's master"; exit 1; }
           echo "commit=$commit" >> "$GITHUB_OUTPUT"
           echo "capsa master: $commit"
+
+          # ...and refuse to publish a release whose channel does not carry it.
+          # The channel commit is read live, so tagging before the channel has
+          # been pinned publishes a declaration that installs the *previous*
+          # version — which is what the first run of this workflow did.
+          pin=$(curl -fsSL "https://raw.githubusercontent.com/Zhen-LinHuo/capsa/$commit/capsa/packages/gradus.scm" \
+                | sed -n 's/^    (version "\(.*\)")$/\1/p' | head -1)
+          if [ "$pin" != "$VERSION" ]; then
+            echo "::error::capsa at $commit packages gradus ${pin:-nothing}, not $VERSION — pin the channel first, then tag"
+            exit 1
+          fi
+          echo "capsa packages gradus $pin"
 
       - name: Build
         # Bounded: a hung image build must fail with its log rather than run
