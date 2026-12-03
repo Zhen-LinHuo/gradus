@@ -5,6 +5,7 @@
 [![License](https://img.shields.io/badge/license-AGPL--3.0--or--later-blue.svg)](LICENSE)
 [![GitHub stars](https://img.shields.io/github/stars/Zhen-LinHuo/gradus)](https://github.com/Zhen-LinHuo/gradus)
 [![GitHub last commit](https://img.shields.io/github/last-commit/Zhen-LinHuo/gradus)](https://github.com/Zhen-LinHuo/gradus)
+[![Star history](https://api.star-history.com/svg?repos=Zhen-LinHuo/gradus&type=Date)](https://star-history.com/#Zhen-LinHuo/gradus&Date)
 
 An unofficial project, not affiliated with or endorsed by the GNU Guix project.
 
