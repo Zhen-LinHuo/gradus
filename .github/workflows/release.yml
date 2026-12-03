@@ -122,10 +122,14 @@ jobs:
 
       - name: Build
         # Bounded: a hung image build must fail with its log rather than run
-        # for six hours.  The DVD is deliberately not built here — six
+        # for six hours.  The DVD is deliberately not built here — several
         # gigabytes of desktops that substitutes serve for free.
+        #
+        # guix shell pins the environment, as everywhere else in this fleet;
+        # the container image has the store and the daemon, not the tools.
         run: |
-          make release-assets CAPSA_COMMIT="${{ steps.channel.outputs.commit }}"
+          timeout 21600 guix shell -m release/guix.scm -- \
+            make release-assets CAPSA_COMMIT="${{ steps.channel.outputs.commit }}"
 
       - name: checksums
         run: cat .build/gradus-*-SHA256SUMS
