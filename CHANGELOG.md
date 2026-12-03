@@ -6,6 +6,19 @@ numbering is [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- **The command line the contract specifies**: `--target`, `--erase`, `--yes`,
+  `--proxy` and `--no-proxy`. The answer file already partitions and formats the
+  disk it names; these are the other way to say it. `--target` replaces the
+  system disk **and moves the bootloader with it** — BIOS GRUB is installed into
+  a device, and a system on one disk with a bootloader on another does not start.
+  `--erase` grants consent to write. `--yes` answers the confirmation and is
+  refused without `--erase`, so a machine nobody is sitting at cannot erase a
+  disk nobody asked it to. `--config` and `--answers` are refused together, and
+  `--target` is refused with `--config`: that mode installs the declaration
+  exactly as written.
+
 ## [0.5.0] — 2026-12-03
 
 First release.

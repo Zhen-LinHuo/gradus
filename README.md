@@ -168,9 +168,8 @@ bootloaders and packages — not about "routers" or "NAS boxes".
 ## Invocations
 
 The CLI below is the implemented part of the contract. The option list in
-[`docs/contract.md`](docs/contract.md) is authoritative and specifies more:
-`--target`, `--erase`, `--yes`, `--proxy` and `--no-proxy` are not implemented
-yet (roadmap v0.6).
+[`docs/contract.md`](docs/contract.md) is authoritative; the one thing it does
+not take is `--target` alongside `--config` (roadmap v0.6).
 
 ```sh
 # The installer: it serves itself to a browser and, when it cannot, runs the
@@ -189,6 +188,15 @@ gradus --config config.scm --root /mnt/target
 # Unattended: the answer file supplies the facts *and* the disk layout; the
 # target disk is partitioned, formatted and mounted for you
 gradus --answers answers.scm --root /mnt/target
+
+# The same, with the disk named on the command line — the answers' disk is
+# replaced, and the bootloader follows it, because BIOS GRUB is installed
+# into a device
+gradus --answers answers.scm --target /dev/sdb --erase --yes
+
+# Behind a proxy the answer file does not mention
+gradus --answers answers.scm --target /dev/sdb --erase --yes \
+    --proxy http://192.168.1.10:3128 --no-proxy localhost,nas.local
 
 # Validate everything, write nothing
 gradus --answers answers.scm --dry-run
@@ -260,11 +268,12 @@ each channel resolved to in provenance.
 - [x] v0.5 — **Web front-end**: a graphical installation for desktops, and
       remote installation for headless machines, served by the same core (the
       Agama shape: one service, front-ends as clients).
-- [ ] v0.6 — **The command line the contract specifies**: `--target`,
-      `--erase`, `--yes`, `--proxy` and `--no-proxy`, plus the boot page. The
-      answer file already partitions and formats the disk it names; what is
-      missing is the command-line form of that decision, and the confirmation
-      gate that makes an unattended run safe on a machine nobody is sitting at.
+- [x] v0.6 — **The command line the contract specifies**: `--target`,
+      `--erase`, `--yes`, `--proxy` and `--no-proxy`. The answer file already
+      partitions and formats the disk it names, so the command line is the
+      other way to say it: `--target` replaces the disk and moves the bootloader
+      with it, `--erase` grants the consent, and `--yes` answers the
+      confirmation a machine nobody is sitting at cannot.
 - [ ] v0.7 — arm64 and RISC-V targets.
 
 ## Non-goals

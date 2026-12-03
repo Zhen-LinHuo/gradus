@@ -107,4 +107,95 @@
       (and root (file-exists? (string-append root "/index.html"))
              (file-exists? (string-append root "/frame.css"))))))
 
+;;; The command-line overrides.  The answer file describes a machine; the
+;;; command line says what is true right now, and the merge happens here.
+
+(test-with-runner runner
+
+  (test-begin "command-line overrides")
+
+  (test-equal "target overrides the disk the answers named"
+    "/dev/sdb"
+    (assq-ref (assq-ref (cli-overrides '((target . "/dev/sdb"))
+                                       '((storage (mode . simple)
+                                                  (disk . "/dev/sda"))))
+                        'storage)
+              'disk))
+
+  (test-equal "target also moves a BIOS bootloader"
+    "/dev/sdb"
+    (assq-ref (assq-ref (cli-overrides '((target . "/dev/sdb"))
+                                       '((storage (mode . simple)
+                                                  (disk . "/dev/sda"))
+                                         (boot (bootloader . grub-bios)
+                                               (target . "/dev/sda"))))
+                        'boot)
+              'target))
+
+  (test-equal "target leaves an absent boot section absent"
+    #f
+    (assq-ref (cli-overrides '((target . "/dev/sdb"))
+                             '((storage (mode . simple) (disk . "/dev/sda"))))
+              'boot))
+
+  (test-assert "erase grants consent"
+    (assq-ref (assq-ref (cli-overrides '((erase? . #t))
+                                       '((storage (mode . simple)
+                                                  (disk . "/dev/sda"))))
+                        'storage)
+              'erase))
+
+  (test-assert "erase without a storage section invents nothing"
+    (not (assq-ref (cli-overrides '((erase? . #t)) '()) 'storage)))
+
+  (test-equal "proxy sets both schemes"
+    "http://proxy.example.net:3128"
+    (assq-ref (assq-ref (cli-overrides
+                         '((proxy . "http://proxy.example.net:3128")) '())
+                        'proxy)
+              'https))
+
+  (test-equal "no-proxy is split and trimmed"
+    '("localhost" "cache.example.net")
+    (assq-ref (assq-ref (cli-overrides
+                         '((no-proxy . " localhost , cache.example.net ,"))
+                         '())
+                        'proxy)
+              'no-proxy))
+
+  (test-equal "an untouched answer keeps its own proxy"
+    "http://from-file.example.net:3128"
+    (assq-ref (assq-ref (cli-overrides '()
+                                       '((proxy (http . "http://from-file.example.net:3128"))))
+                        'proxy)
+              'http))
+
+  (test-assert "an answer with no overrides is unchanged"
+    (equal? '((host-name . "box"))
+            (cli-overrides '() '((host-name . "box")))))
+
+  (test-assert "--config and --answers together are refused"
+    (catch 'gradus-usage
+      (lambda () (check-option-combinations
+                  '((config . "c.scm") (answers . "a.scm"))) #f)
+      (lambda args #t)))
+
+  (test-assert "--yes without --erase is refused"
+    (catch 'gradus-usage
+      (lambda () (check-option-combinations '((yes? . #t))) #f)
+      (lambda args #t)))
+
+  (test-assert "--target with --config is refused"
+    (catch 'gradus-usage
+      (lambda () (check-option-combinations
+                  '((config . "c.scm") (target . "/dev/sdb"))) #f)
+      (lambda args #t)))
+
+  (test-assert "--yes with --erase is accepted"
+    (catch 'gradus-usage
+      (lambda () (check-option-combinations '((yes? . #t) (erase? . #t))) #t)
+      (lambda args #f)))
+
+  (test-end "command-line overrides"))
+
 (exit (if (zero? (test-runner-fail-count runner)) 0 1))
