@@ -5,6 +5,7 @@
 
 (define-module (gradus script)
   #:use-module (gradus answers)
+  #:use-module (gradus version)
   #:use-module (gradus config)
   #:use-module ((gradus install) #:prefix install:)
   #:use-module (gradus render)
@@ -23,8 +24,6 @@
             install-config
             web-root))
 
-(define %version "0.3.0")
-(define %contract-version 1)
 
 ;; The installation backend moved to (gradus install); the CLI keeps its
 ;; historical names for the tests and for callers.
