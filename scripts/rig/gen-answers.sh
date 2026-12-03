@@ -58,15 +58,7 @@ if [ "$TABLE" = gpt ] && [ -z "${CACHE:-}" ]; then SCHEMA=1; else SCHEMA=2; fi
 
 # One source or another: a cell that tests the cache fetches from it alone, so
 # a success cannot have come from somewhere else.
-if [ "${CACHE:-}" = fleet ]; then
-  # A cache the fleet already runs, first in the list: the public mirrors stay
-  # behind it so the rest of the system still installs, and whether the private
-  # cache served anything is read from the client's own transcript.
-  SOURCE='(substitute-services
-                       ((url . "https://cache01.wrt.astra-lab.org:10443/guix") (kind . builder) (key . "/repo/cache.pub"))
-                       ((url . "https://mirror.sjtu.edu.cn/guix") (kind . mirror))
-                       ((url . "https://ci.guix.gnu.org") (kind . official))))'
-elif [ -n "${CACHE:-}" ]; then
+if [ -n "${CACHE:-}" ]; then
   SOURCE='(substitute-services
                        ((url . "https://10.0.2.2:8443") (kind . builder) (key . "/repo/cache.pub"))
                        ((url . "https://mirror.sjtu.edu.cn/guix") (kind . mirror))

@@ -113,6 +113,7 @@ browser posts back is the values in field order, which is exactly what
 
 | Method | Path | Purpose |
 |:--|:--|:--|
+| POST | `/api/pair` | Exchange the pairing code for the session cookie every other endpoint on the LAN listener requires; it is the only open route |
 | GET | `/api/wizard` | Current step, its fields, their values and option lists |
 | POST | `/api/wizard/next` | Advance one step; runs the step's validation |
 | POST | `/api/wizard/back` | Return one step |
