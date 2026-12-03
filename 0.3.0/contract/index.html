@@ -1091,6 +1091,11 @@ silently partly applied.</p>
 <span class="w">  </span><span class="p">(</span><span class="nf">pre-install</span><span class="w"> </span><span class="o">.</span><span class="w"> </span><span class="s">"pre.sh"</span><span class="p">)</span><span class="w">          </span><span class="c1">; run in the live environment, before writing</span>
 <span class="w">  </span><span class="p">(</span><span class="nf">post-install</span><span class="w"> </span><span class="o">.</span><span class="w"> </span><span class="s">"post.sh"</span><span class="p">)))</span><span class="w">      </span><span class="c1">; run inside the target, after the declaration</span>
 </code></pre></div>
+<p><code>table-type</code> is a choice, not a hint.  UEFI firmware finds its loader through a
+GPT entry, so <code>grub-efi</code> with <code>msdos</code> is refused; an LVM target is prepared with
+GPT (the layout reserves a BIOS boot partition or an ESP before the physical
+volume) and <code>msdos</code> is refused there too.  BIOS accepts either: on GPT it uses
+a 1 MiB BIOS boot partition, on msdos it embeds GRUB in the gap after the MBR.</p>
 <p>Rules:</p>
 <ul>
 <li>Unknown keys are an error, not ignored. Silent acceptance of a typo is how an
@@ -1192,7 +1197,7 @@ resolved commit in the provenance artefact and never rewrites the file.</p>
 </tr>
 <tr>
 <td style="text-align: left;"><code>/var/log/gradus-install.log</code></td>
-<td style="text-align: left;">Full transcript</td>
+<td style="text-align: left;">Full transcript — falls back to <code>/tmp/gradus-install.log</code> when <code>/var/log</code> is read-only, as it is on the live medium; the path in use is the one the run reports</td>
 </tr>
 </tbody>
 </table>

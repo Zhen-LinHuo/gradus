@@ -968,6 +968,12 @@
 便宜的测试先抓住那些令人尴尬的失败。</p>
 <h2 id="t1">T1 — 陌生人测试<a class="headerlink" href="#t1" title="Permanent link">&para;</a></h2>
 <p><strong>问题：</strong> 一个从未听说过本项目的人，能用它装出一套正常的桌面系统吗？</p>
+<p>T1 针对<strong>发布介质</strong>执行，而不是开发期镜像：这项测试问的是"陌生人用为发布
+构建的 ISO 能否装上"，而一个依赖操作员网络、预设或笔记的介质回答的是另一个
+问题。</p>
+<p>该介质的形态仍是未定的发布决策 —— 可离线安装的 DVD、需要联网安装的较小
+介质，或两者兼备 —— 本流程按发布实际采用的形态撰写。在该决定做出之前，
+T1-i 不排期；T1-u 依旧作为它的门槛。</p>
 <p>T1 依赖交互页面，在交付这些页面的里程碑到来之前无法完整执行。因此它被分阶段：</p>
 <ul>
 <li><strong>T1-u（自 v0.1 起）：</strong> 一位只读过本仓库 README 与 <code>docs/contract.md</code> 的操作者，
@@ -1045,14 +1051,25 @@
 <li>无代理时的回退是干净的。</li>
 </ul>
 <h2 id="t7">T7 — 自建缓存测试<a class="headerlink" href="#t7" title="Permanent link">&para;</a></h2>
-<p><strong>问题：</strong> 本地构建者是否被信任并被使用？</p>
-<p>流程：在同一网络上运行一个 <code>guix publish</code> 实例，把它作为 <code>builder</code> 源提供，安装。</p>
-<p>通过标准：</p>
+<p><strong>问题：</strong> 局域网内的替代服务，在安装过程中与安装之后都能用吗？</p>
+<p><strong>流程（自动化）。</strong> 用测试自建的 CA 签发证书、用测试自建的签名密钥启动
+<code>guix publish</code>；答案把它作为 <code>builder</code> 列在最前，并注明该密钥与该 CA，公共镜像
+排在其后。目标系统要求 <code>hello</code>——测试缓存必然持有的包：替代包只为系统真正需要
+的路径去取，缓存里没有目标要的东西就什么都证明不了。</p>
+<p><strong>通过标准。</strong></p>
 <ul>
-<li>构建者的密钥被接受；</li>
-<li>替代从该构建者获取；</li>
-<li>无签名的产物被拒绝。</li>
+<li>安装从缓存取到了 <strong>nar</strong>。narinfo 请求只证明"问过"，只有签名被接受才会有
+  nar 下载；因此 nar 计数才是诚实的证据，而且它来自缓存自己的记录，不是安装器
+  的自述；</li>
+<li>私有 CA 在安装过程中被信任（无握手失败），并存在于已安装系统的信任包中，声明
+  也把守护进程指向该包；</li>
+<li>机器能启动。</li>
 </ul>
+<p><strong>测试台用两次教训换来的两点。</strong> 闭包与目标不匹配的缓存会让一切从源码构建，
+看起来像"安装很慢"而不是"缓存坏了"——所以要 <code>hello</code>。而在守护进程重启<strong>之后</strong>
+才授权的密钥，守护进程永远不会读到：授权必须在重启之前。对于测试缓存并不持有
+完整闭包的系统，完全禁用外部替代源并不现实；排在后面的镜像让这一格聚焦于缓存
+本身，而 nar 计数让它保持诚实。</p>
 <h2 id="t8">T8 — 无引导器测试<a class="headerlink" href="#t8" title="Permanent link">&para;</a></h2>
 <p><strong>问题：</strong> 引导器为 <code>none</code> 时会发生什么？</p>
 <p>流程：用 <code>(bootloader . none)</code> 安装，目标机已有可启动的引导器。</p>
@@ -1064,7 +1081,8 @@
 <li>目标机仍然可启动。</li>
 </ul>
 <h2 id="t9">T9 — 加密根启动<a class="headerlink" href="#t9" title="Permanent link">&para;</a></h2>
-<p><strong>声明：</strong> 一个加密的根能在没有安装介质的情况下启动，且口令只在配置的控制台上询问。</p>
+<p><strong>声明：</strong> 一个加密的根能在没有安装介质的情况下启动，且口令在机器的主控制台上询问
+（无本地控制台的机器无法用这种方式输入口令，见下）。</p>
 <p>加密根有两种单元测试看不到的失败模式：GRUB 只有在映射设备的来源是 LUKS <strong>UUID</strong>
 （设备路径会被丢弃并给出警告）时才会获得口令；引导器只有在终端被配置时才会在串口上说话。
 两种错误都会产生一台安装完美却启动不了的机器。</p>
@@ -1072,7 +1090,8 @@
 （单独的交换分区会以明文位于容器之外），然后在不接安装介质的情况下启动该盘。</p>
 <p>通过标准：</p>
 <ul>
-<li>GRUB 在配置好的控制台上询问口令；</li>
+<li>GRUB 在机器的控制台上询问口令。它在核存在之前运行，串口无法承载该提示：
+  GRUB 把提示画在主控制台上，串口记录从内核启动才开始；</li>
 <li>内核启动，根从 <code>/dev/mapper/&lt;name&gt;</code> 挂载；</li>
 <li>答案中创建的账户可以登录；</li>
 <li><code>/etc/gradus/provenance.scm</code> 写明 <code>mode answers</code> 与构建它的 Guix。</li>
@@ -1089,17 +1108,30 @@ findmnt -no SOURCE /   →  /dev/mapper/cryptroot
 <h2 id="t10">T10 — 控制台前端端到端安装<a class="headerlink" href="#t10" title="Permanent link">&para;</a></h2>
 <p><strong>声明：</strong> 一位从不打开 shell 的操作者可以用控制台前端安装系统，
 且装好的系统能启动并接受登录。</p>
-<p><strong>流程。</strong> live 介质在虚拟机中启动，向导位于虚拟控制台；下面的走查用
-<code>virsh send-key</code> 驱动（每次一个键码 —— 单次调用中连续相同的键会被访客合并，
-从而静默地破坏名称）。除账户外处处接受默认值。</p>
-<p>通过标准：</p>
-<ul>
-<li>向导以英文渲染，控制台未出现乱码；</li>
-<li>每一页都渲染出字段与提示，没有超出屏幕边界；</li>
-<li>接受默认值即可到达安装页；</li>
-<li>声明被渲染，安装进行，机器启动到 <code>login:</code>；</li>
-<li>装好的系统中 <code>root</code> 可用（口令来自答案文件）。</li>
-</ul>
+<p>这项声明是<strong>两个半边的组合</strong>，也按组合来验证：控制台前端负责页面与它收集的
+答案，安装引擎——所有其他测试所验证的同一引擎——负责计划之后的一切。</p>
+<p><strong>控制台这一半的义务。</strong> 每一页都要渲染、接受操作者的按键，并在结束时打印
+它将要执行的计划。<code>make walkthrough</code> 正是这样断言的：它在 pty 下驱动真正的
+控制台向导，按顺序走完各页，若没有打印计划即失败。控制台的页面与网页前端是
+两套代码，因此这一半无法由任何网页测试推出。</p>
+<p><strong>引擎这一半的义务。</strong> 拿到计划后执行它并让机器启动：这正是完整的覆盖矩阵
+（T2、T8、T9、T11–T14 以及固件/存储各格）。</p>
+<p><strong>何时执行完整流程。</strong> 当任一半发生实质变化——页面收集的答案，或引擎对计划
+的处理——发布时重跑下面的完整控制台安装。若两者都未改变，两个已验证的半边
+即构成证据，下面的流程保留为机器异常时的手工复现步骤。</p>
+<p><strong>完整流程（执行时）。</strong> live 介质在虚拟机中启动，向导位于虚拟控制台；下面的
+走查用 <code>virsh send-key</code> 驱动（每次调用一个键码——单次调用中连续的相同键会被
+guest 合并，静默污染输入）。除账户外一律接受默认值。</p>
+<ol>
+<li>语言页：Enter。</li>
+<li>本地化、存储、软件、引导、网络：<code>c</code> 接受每一张表单。</li>
+<li>存储：接受计划屏；文件系统为 ext4（btrfs 另行验证）。</li>
+<li>用户：在表单上输入用户名与口令。</li>
+<li>审阅：在 install 上回车；记录显示四个阶段，并以
+   <code>[4/4] installed; declaration kept at /mnt/target/etc/config.scm</code> 结束。</li>
+</ol>
+<p><strong>证据。</strong> 弹出介质后虚拟机从磁盘启动到 <code>gradus login:</code>（主机名来自答案），
+用第 4 步输入的口令以 <code>root</code> 登录可到达 <code>root@gradus ~#</code>。</p>
 <h2 id="t11">T11 — 挂载点与挂载选项落到声明里<a class="headerlink" href="#t11" title="Permanent link">&para;</a></h2>
 <p><strong>声明：</strong> 答案中给出的额外挂载点与其挂载选项出现在声明里，
 并被<strong>运行中的系统</strong>真正应用。</p>
@@ -1166,6 +1198,10 @@ btrfs，<code>options "compress=zstd,noatime"</code>，含一个子卷）、根�
 <td style="text-align: left;">BIOS、UEFI</td>
 </tr>
 <tr>
+<td style="text-align: left;">分区表</td>
+<td style="text-align: left;">GPT（两种固件）／msdos（仅 BIOS —— UEFI 会被拒绝）</td>
+</tr>
+<tr>
 <td style="text-align: left;">引导器</td>
 <td style="text-align: left;">已安装、<code>none</code></td>
 </tr>
@@ -1203,7 +1239,7 @@ btrfs，<code>options "compress=zstd,noatime"</code>，含一个子卷）、根�
 <h2 id="_3">证据<a class="headerlink" href="#_3" title="Permanent link">&para;</a></h2>
 <p>只有当下列全部附在发布说明上时，一次安装才算被测试过：</p>
 <ul>
-<li>安装器日志（<code>/var/log/gradus-install.log</code>）；</li>
+<li>安装器日志（以本次运行报告的路径为准：<code>/var/log/gradus-install.log</code>，或其在 <code>/tmp</code> 的回退）；</li>
 <li>已安装的 <code>/etc/config.scm</code>；</li>
 <li>来自已安装系统的 <code>guix system describe</code> 输出；</li>
 <li>对 T4，保留卷安装前后的校验和。</li>

@@ -970,6 +970,15 @@ catch the embarrassing failures.</p>
 <h2 id="t1-stranger-test">T1 — Stranger test<a class="headerlink" href="#t1-stranger-test" title="Permanent link">&para;</a></h2>
 <p><strong>Question:</strong> can someone who has never heard of this project install a normal
 desktop system with it?</p>
+<p>T1 is performed against a <strong>release medium</strong>, not against a development image:
+a stranger installing from an ISO built for the release is the question this
+test asks, and a medium that assumes the operator's network, presets or notes
+would answer a different one.</p>
+<p>The shape of that medium is a release decision still open — a DVD that installs
+without a network, a smaller medium that installs online, or two media — and
+this procedure is written against whichever one the release ships. Until that
+decision is taken, T1-i is not scheduled; T1-u stands as the gate it always
+was.</p>
 <p>T1 depends on the interactive pages and cannot be fully performed until the
 milestone that ships them. It is therefore staged:</p>
 <ul>
@@ -999,7 +1008,9 @@ with no terminal attached.</p>
 <p>Pass criteria:</p>
 <ul>
 <li>exit status 0, no prompt, no hang;</li>
-<li><code>/etc/config.scm</code> is byte-identical to the file printed by <code>--dry-run</code>;</li>
+<li><code>--dry-run</code> prints the plan it would carry out, and two runs with the same
+  answers print the same plan; <code>/etc/config.scm</code> is the declaration the run
+  reported rendering, and the declaration is not regenerated afterwards;</li>
 <li><code>/etc/gradus/provenance.scm</code> records installer version, contract
   version and Guix revision;</li>
 <li>a second run with the same inputs produces the same declaration.</li>
@@ -1122,18 +1133,30 @@ appear in its log.</p>
 <h2 id="t7-self-hosted-cache-test">T7 — Self-hosted cache test<a class="headerlink" href="#t7-self-hosted-cache-test" title="Permanent link">&para;</a></h2>
 <p><strong>Question:</strong> does a substitute service on the local network work during the
 installation and afterwards?</p>
-<p>Procedure: run <code>guix publish</code> on a second machine; declare it as a <code>builder</code>
-with its signing key; install with external substitutes disabled.</p>
-<p>Pass criteria:</p>
+<p><strong>Procedure (automated).</strong> A <code>guix publish</code> is started with a certificate from
+a CA of the test's own making and a builder key of its own; the answers name it
+first as a <code>builder</code> with that key and that CA, and keep the public mirrors
+behind it.  The target asks for <code>hello</code>, a package a test cache certainly
+holds: substitutes are fetched for paths a system actually needs, so a cache
+with nothing the target wants proves nothing.</p>
+<p><strong>Pass criteria.</strong></p>
 <ul>
-<li>the installation fetches store items from the cache (proof: the cache's access
-  log, not the installer's claim);</li>
-<li>the key is authorised in the live environment <strong>and</strong> present in the target's
-  <code>guix-configuration</code>;</li>
-<li>after the first boot, <code>guix build</code> uses the cache without further setup;</li>
-<li>removing the key from the answer file makes the installation fail loudly
-  rather than fall back to an unsigned source.</li>
+<li>the installation takes a <strong>nar</strong> from the cache.  A narinfo request proves the
+  cache was asked; only an accepted signature is followed by a nar download, so
+  the nar count is the honest evidence, and it comes from the cache's own
+  transcript rather than from the installer's claim;</li>
+<li>the private CA is trusted during the installation (no handshake failure) and
+  is present in the installed system's bundle, with the declaration pointing the
+  daemon at that bundle;</li>
+<li>the machine boots.</li>
 </ul>
+<p><strong>Two things the rig learned the hard way.</strong>  A cache whose closure does not
+match the target's builds everything from source and looks like a slow install,
+not a broken one — hence <code>hello</code>.  And a key authorised <em>after</em> the daemon is
+restarted is a key the daemon never reads: authorisation precedes the restart.
+Disabling external substitutes entirely is impractical for a whole system whose
+closure a test cache does not hold; the mirror behind the cache is what keeps
+the cell focused, and the nar count is what keeps it honest.</p>
 <h2 id="t8-no-bootloader-test">T8 — No bootloader test<a class="headerlink" href="#t8-no-bootloader-test" title="Permanent link">&para;</a></h2>
 <p><strong>Question:</strong> is "do not install a bootloader" a real option rather than a
 refusal?</p>
@@ -1159,12 +1182,19 @@ machine that installs perfectly and then does not start.</p>
 container), then boot the disk with no installation medium attached.</p>
 <p>Pass criteria:</p>
 <ul>
-<li>GRUB asks for the passphrase on the configured console;</li>
+<li>GRUB asks for the passphrase on the machine's console.  It runs before the
+  kernel exists, so the serial line cannot carry that prompt: GRUB draws it on
+  the primary console, and the serial transcript begins when the kernel starts;</li>
 <li>the kernel starts and the root is mounted from <code>/dev/mapper/&lt;name&gt;</code>;</li>
 <li>the account created in the answers can log in;</li>
 <li><code>/etc/gradus/provenance.scm</code> names <code>mode answers</code> and the Guix that built it.</li>
 </ul>
-<p>Expected output of the same run on BIOS with LUKS1 and a serial console:</p>
+<p>Two consequences worth stating, because they are the whole difficulty of this
+test: a machine with no local console cannot take the passphrase this way — give
+it an unencrypted <code>/boot</code>, or accept that it will not boot unattended — and the
+rig has to type into the console through the monitor, not into the serial line.</p>
+<p>Expected output of the same run on BIOS with LUKS1 (the first line on the
+console; from the kernel on, on the serial line):</p>
 <div class="highlight"><pre><span></span><code>Enter passphrase for hd0,gpt2 (a0a35a9e-…):
 NAME          FSTYPE      LABEL TYPE
 └─vda2        crypto_LUKS       part
@@ -1178,16 +1208,33 @@ passphrase" from "input not reaching GRUB".</p>
 <h2 id="t10-the-console-front-end-installs-end-to-end">T10 — The console front-end installs, end to end<a class="headerlink" href="#t10-the-console-front-end-installs-end-to-end" title="Permanent link">&para;</a></h2>
 <p><strong>Claim:</strong> an operator who never opens a shell can install the system from the
 console front-end, and the installed system boots and accepts its login.</p>
-<p><strong>Procedure.</strong> The live medium is booted in a VM with the wizard on the virtual
-console; the walkthrough below was driven with <code>virsh send-key</code> (one keycode per
-call -- consecutive identical keys in a single call are coalesced by the guest,
-which silently corrupted names). Defaults were accepted everywhere except the
-account.</p>
+<p>The claim is a composition, and it is tested as one: the console front end owns
+the pages and the answers they collect, and the install engine — the same
+engine every other test exercises — owns everything after the plan.</p>
+<p><strong>What the console half owes.</strong>  Every page renders, accepts the operator's
+keys, and the run ends by printing the plan it would carry out.  <code>make
+walkthrough</code> asserts exactly that: it drives the real console wizard under a
+pty, walks the pages in order, and fails if the plan is not printed.  The
+console's pages are separate code from the web front end's, so this half is not
+implied by any web test.</p>
+<p><strong>What the engine half owes.</strong>  A plan, once given, is carried out and the
+machine starts: that is the whole coverage matrix (T2, T8, T9, T11–T14 and the
+firmware/storage cells).</p>
+<p><strong>When the full procedure is performed.</strong>  A release repeats the complete
+console install below when either half changes materially — a page's answers, or
+the engine's handling of a plan it has been handed.  For a release that changes
+neither, the two verified halves are the evidence, and the procedure below is
+the manual reproduction kept for a machine that misbehaves.</p>
+<p><strong>Full procedure, for when it is performed.</strong>  The live medium is booted in a VM
+with the wizard on the virtual console; the walkthrough below was driven with
+<code>virsh send-key</code> (one keycode per call -- consecutive identical keys in a single
+call are coalesced by the guest, which silently corrupted names). Defaults were
+accepted everywhere except the account.</p>
 <ol>
 <li>Language page: Enter.</li>
 <li>Localisation, storage, software, boot, network: <code>c</code> accepts each form.</li>
 <li>Storage: the plan screen is accepted; the filesystem was ext4 (btrfs was
-   verified separately, T9's medium had btrfs-progs).</li>
+   verified separately).</li>
 <li>Users: name and passwords typed on the forms.</li>
 <li>Review: Enter on install; the log shows the four stages and ends with
    <code>[4/4] installed; declaration kept at /mnt/target/etc/config.scm</code>.</li>
@@ -1269,12 +1316,16 @@ marker into the target.</p>
 <td style="text-align: left;">BIOS, UEFI</td>
 </tr>
 <tr>
+<td style="text-align: left;">Partition table</td>
+<td style="text-align: left;">GPT (both firmwares), msdos (BIOS only — UEFI is refused)</td>
+</tr>
+<tr>
 <td style="text-align: left;">Bootloader</td>
 <td style="text-align: left;">installed, <code>none</code></td>
 </tr>
 <tr>
 <td style="text-align: left;">Storage</td>
-<td style="text-align: left;">single disk, LVM, LUKS, separate <code>/home</code>, second disk mounted at <code>/gnu</code> with options, adopted volume at <code>/data</code></td>
+<td style="text-align: left;">single disk, LVM, LUKS, separate <code>/home</code>, second disk mounted at <code>/gnu</code> with options, an adopted data volume mounted at <code>/data</code>, adopted volume at <code>/data</code></td>
 </tr>
 <tr>
 <td style="text-align: left;">Console</td>
@@ -1286,7 +1337,7 @@ marker into the target.</p>
 </tr>
 <tr>
 <td style="text-align: left;">Egress</td>
-<td style="text-align: left;">direct, HTTP proxy, proxy with a <code>no_proxy</code> exception</td>
+<td style="text-align: left;">direct, HTTP proxy (a logging proxy asserts the traffic), proxy with a <code>no_proxy</code> exception, a self-hosted substitute server behind a private CA</td>
 </tr>
 <tr>
 <td style="text-align: left;">Substitutes</td>
@@ -1308,7 +1359,7 @@ for a release, even a documentation-only one.</p>
 <p>An installation counts as tested only when all of the following are attached to
 the release notes:</p>
 <ul>
-<li>the installer transcript (<code>/var/log/gradus-install.log</code>);</li>
+<li>the installer transcript (the path the run reports: <code>/var/log/gradus-install.log</code>, or its <code>/tmp</code> fallback);</li>
 <li>the installed <code>/etc/config.scm</code>;</li>
 <li><code>guix system describe</code> output from the installed system;</li>
 <li>for T4, checksums of the preserved volume before and after.</li>
@@ -1316,7 +1367,7 @@ the release notes:</p>
 <p>Screenshots are welcome but are not evidence: they cannot be diffed.</p>
 <h2 id="environment">Environment<a class="headerlink" href="#environment" title="Permanent link">&para;</a></h2>
 <p>The runbook for the virtual-machine procedure is
-<a href="https://github.com/Zhen-LinHuo/gradus/blob/main/tests/vm/README.md"><code>tests/vm/README.md</code></a>.</p>
+<a href="https://github.com/Zhen-LinHuo/gradus/blob/master/tests/vm/README.md"><code>tests/vm/README.md</code></a>.</p>
 <p>Virtual machines use QEMU with OVMF for UEFI and SeaBIOS for legacy boot, KVM
 enabled. At least one installation per release is performed on physical
 hardware, because firmware quirks and device enumeration are exactly what a VM

@@ -1081,6 +1081,10 @@
 <span class="w">  </span><span class="p">(</span><span class="nf">pre-install</span><span class="w"> </span><span class="o">.</span><span class="w"> </span><span class="s">"pre.sh"</span><span class="p">)</span><span class="w">          </span><span class="c1">; 在 live 环境中、写入之前运行</span>
 <span class="w">  </span><span class="p">(</span><span class="nf">post-install</span><span class="w"> </span><span class="o">.</span><span class="w"> </span><span class="s">"post.sh"</span><span class="p">)))</span><span class="w">      </span><span class="c1">; 在目标机内、声明之后运行</span>
 </code></pre></div>
+<p><code>table-type</code> 是真实的选择而非提示。UEFI 固件通过 GPT 表项寻找引导器，因此
+<code>grub-efi</code> 配 <code>msdos</code> 会被拒绝；LVM 目标以 GPT 准备（布局会在物理卷之前保留
+BIOS 启动分区或 ESP），<code>msdos</code> 同样被拒绝。BIOS 两者皆可：GPT 上使用 1 MiB 的
+BIOS 启动分区，msdos 上把 GRUB 嵌入 MBR 之后的间隙。</p>
 <p>规则：</p>
 <ul>
 <li>未知键是错误，不是被忽略。静默接受一个拼写错误，正是无人值守安装
@@ -1157,7 +1161,7 @@
 </tr>
 <tr>
 <td style="text-align: left;"><code>/var/log/gradus-install.log</code></td>
-<td style="text-align: left;">完整记录</td>
+<td style="text-align: left;">完整记录 —— 当 <code>/var/log</code> 只读（live 介质上即如此）时回退到 <code>/tmp/gradus-install.log</code>；实际使用哪一条由本次运行自己报告</td>
 </tr>
 </tbody>
 </table>
