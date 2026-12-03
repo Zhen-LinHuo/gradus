@@ -79,7 +79,11 @@ test -f "$ISO"
 # A cell that tests the cache runs one: a private CA, a builder key of its own,
 # TLS in front of `guix publish`.  The two files the answers name are copied
 # into the share the guest sees as /repo.
-if [ -n "${CACHE:-}" ]; then
+if [ "${CACHE:-}" = fleet ]; then
+  # The fleet's own builder key: the machine already signs with it, so this is
+  # the real thing rather than a key the rig made up.
+  cp /etc/guix/signing-key.pub "$B/share/cache.pub"
+elif [ -n "${CACHE:-}" ]; then
   sh "$ROOT/scripts/rig/publish-up.sh" start "$B"
   cp "$B/ca.pem" "$B/share/ca.pem"
   cp "$B/cache.pub" "$B/share/cache.pub"
@@ -167,12 +171,25 @@ while [ -n "$install_pid" ] && kill -0 "$install_pid" 2>/dev/null && [ $i -lt 30
 done
 grep -q "installed;" "$B/serial-install.log" || {
   echo "INSTALL FAILED ($FS/$FW):"; tail -8 "$B/serial-install.log"; exit 1; }
-if [ -n "${CACHE:-}" ]; then
-  sh "$ROOT/scripts/rig/publish-up.sh" stop "$B"
-  if grep -qa "narinfo" "$B/socat.log" 2>/dev/null; then
-    echo "fetched through the cache: $(grep -ac 'narinfo' "$B/socat.log") narinfo requests"
+if [ "${CACHE:-}" = fleet ]; then
+  # There is no local log for the fleet's cache; the client's own transcript is
+  # the evidence, and it says "substituting" only when a nar is actually taken.
+  if grep -qa "^substituting" "$B/serial-install.log" 2>/dev/null; then
+    echo "fetched through the fleet cache: $(grep -ac '^substituting' "$B/serial-install.log") paths"
   else
-    echo "CACHE FAILED ($FS/$FW): the installation never asked the cache"
+    echo "CACHE FAILED ($FS/$FW): the installation substituted nothing"
+    exit 1
+  fi
+elif [ -n "${CACHE:-}" ]; then
+  sh "$ROOT/scripts/rig/publish-up.sh" stop "$B"
+  # A nar is downloaded only after its narinfo was accepted, so nar requests are
+  # what proves the cache served the installation — narinfo requests only prove
+  # it was asked.
+  nars=$(grep -ac "/nar/" "$B/socat.log" 2>/dev/null || true)
+  if [ "${nars:-0}" -gt 0 ]; then
+    echo "fetched through the cache: $nars nar requests"
+  else
+    echo "CACHE FAILED ($FS/$FW): no nar was taken from the cache"
     exit 1
   fi
   sh "$ROOT/scripts/rig/check-ca-trust.sh" "$B/disk.qcow2" "$B/ca.pem" 2

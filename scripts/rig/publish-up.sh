@@ -22,6 +22,13 @@ case $ACTION in
     rm -rf "$DIR/ca.pem" "$DIR/cache.pub" "$DIR/publish.log" "$DIR/socat.log"
     mkdir -p "$DIR/home"
 
+    # The rig owns these ports: a server left behind by an earlier run would
+    # answer the readiness check with its own certificate, and the cell would
+    # fail looking exactly like a cache the installer cannot use.
+    pkill -f "OPENSSL-LISTEN:$PORT" 2>/dev/null || true
+    pkill -f "guix publish --port=$BEHIND" 2>/dev/null || true
+    sleep 2
+
     cat > "$DIR/ca.tmpl" <<EOF
 cn = "Gradus test CA"
 organization = "Gradus"

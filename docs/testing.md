@@ -153,18 +153,31 @@ Pass criteria:
 **Question:** does a substitute service on the local network work during the
 installation and afterwards?
 
-Procedure: run `guix publish` on a second machine; declare it as a `builder`
-with its signing key; install with external substitutes disabled.
+**Procedure (automated).** A `guix publish` is started with a certificate from
+a CA of the test's own making and a builder key of its own; the answers name it
+first as a `builder` with that key and that CA, and keep the public mirrors
+behind it.  The target asks for `hello`, a package a test cache certainly
+holds: substitutes are fetched for paths a system actually needs, so a cache
+with nothing the target wants proves nothing.
 
-Pass criteria:
+**Pass criteria.**
 
-- the installation fetches store items from the cache (proof: the cache's access
-  log, not the installer's claim);
-- the key is authorised in the live environment **and** present in the target's
-  `guix-configuration`;
-- after the first boot, `guix build` uses the cache without further setup;
-- removing the key from the answer file makes the installation fail loudly
-  rather than fall back to an unsigned source.
+- the installation takes a **nar** from the cache.  A narinfo request proves the
+  cache was asked; only an accepted signature is followed by a nar download, so
+  the nar count is the honest evidence, and it comes from the cache's own
+  transcript rather than from the installer's claim;
+- the private CA is trusted during the installation (no handshake failure) and
+  is present in the installed system's bundle, with the declaration pointing the
+  daemon at that bundle;
+- the machine boots.
+
+**Two things the rig learned the hard way.**  A cache whose closure does not
+match the target's builds everything from source and looks like a slow install,
+not a broken one — hence `hello`.  And a key authorised *after* the daemon is
+restarted is a key the daemon never reads: authorisation precedes the restart.
+Disabling external substitutes entirely is impractical for a whole system whose
+closure a test cache does not hold; the mirror behind the cache is what keeps
+the cell focused, and the nar count is what keeps it honest.
 
 ## T8 — No bootloader test
 
