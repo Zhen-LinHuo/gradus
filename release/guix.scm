@@ -19,4 +19,7 @@
    "git"
    "tar"
    "gzip"
-   "make"))
+   "make"
+   ;; The workflow publishes through gh; the executor image has neither gh
+   ;; nor make, so anything the workflow runs has to be pinned here.
+   "github-cli"))
