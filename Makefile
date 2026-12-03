@@ -136,6 +136,40 @@ dvd-iso: dvd
 	install -m 0644 "$$(cat .build/dvd-path)" ".build/$(IMAGE_STEM)-DVD.iso"
 	@echo ".build/$(IMAGE_STEM)-DVD.iso"
 
+# The three parts of a release: the source tree, the channel declaration that
+# pins it, and the network-install image.  The DVD is not published — it is
+# several gigabytes of packages that a substitute server serves for free — so
+# what the release offers is the command to build one.
+#
+# CAPSA_COMMIT comes from the channel repository at release time rather than
+# from a constant here, because a constant is exactly what drifts.
+CAPSA_URL ?= https://github.com/Zhen-LinHuo/capsa
+CAPSA_COMMIT ?=
+CAPSA_INTRO ?= a35d5ddf0b14149a3f61a93347de3901d0600bb4
+CAPSA_FPR ?= B0F3115E1443673010CE91647C403CA2E7B6861C
+
+release-assets: netinst-iso
+	@test -n "$(CAPSA_COMMIT)" || \
+	  { echo "CAPSA_COMMIT is required: the channel declaration must pin a commit" >&2; exit 1; }
+	install -m 0644 .build/gradus-src.tar.gz ".build/gradus-$(VERSION)-src.tar.gz"
+	sed -e 's|@CAPSA_URL@|$(CAPSA_URL)|' \
+	    -e 's|@CAPSA_COMMIT@|$(CAPSA_COMMIT)|' \
+	    -e 's|@INTRO@|$(CAPSA_INTRO)|' \
+	    -e 's|@FPR@|$(CAPSA_FPR)|' \
+	    release/channels.scm.in > ".build/gradus-$(VERSION)-channels.scm"
+	cd .build && sha256sum \
+	  "gradus-$(VERSION)-src.tar.gz" \
+	  "gradus-$(VERSION)-channels.scm" \
+	  "$(IMAGE_STEM)-netinst.iso" > "gradus-$(VERSION)-SHA256SUMS"
+	@echo "release assets:"
+	@ls -l .build/gradus-$(VERSION)-*
+
+# A person signing a release runs this; CI does not hold the key.
+sign-release: release-assets
+	cd .build && for f in gradus-$(VERSION)-SHA256SUMS \
+	                       gradus-$(VERSION)-channels.scm; do \
+	  gpg --armor --detach-sign "$$f"; done
+
 # The archive follows the *contents* of the tree, not its file list.  Depending
 # on `git ls-files` alone means an edit to a file that already exists never
 # rebuilds the archive — and every ISO after it carries the previous code, so a
