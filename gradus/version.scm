@@ -24,18 +24,22 @@
   #:use-module (srfi srfi-1)
   #:export (%version
             %contract-version
-            %version-file))
+            %version-file
+            %version-directory))
 
 ;; The first load-path directory that carries a VERSION file.  The walk is
 ;; bounded by the path itself, so a tree without one simply reports nothing.
-(define %version-file
+(define %version-directory
   (find (lambda (directory)
           (file-exists? (string-append directory "/VERSION")))
         %load-path))
 
+(define %version-file
+  (and %version-directory (string-append %version-directory "/VERSION")))
+
 (define %version
   (if %version-file
-      (call-with-input-file (string-append %version-file "/VERSION")
+      (call-with-input-file %version-file
         (lambda (port) (string-trim-both (get-string-all port))))
       ;; A tree without VERSION is not a release.  Saying so beats refusing to
       ;; start.
