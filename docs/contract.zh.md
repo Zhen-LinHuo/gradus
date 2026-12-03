@@ -173,6 +173,11 @@
   (post-install . "post.sh")))      ; 在目标机内、声明之后运行
 ```
 
+`table-type` 是真实的选择而非提示。UEFI 固件通过 GPT 表项寻找引导器，因此
+`grub-efi` 配 `msdos` 会被拒绝；LVM 目标以 GPT 准备（布局会在物理卷之前保留
+BIOS 启动分区或 ESP），`msdos` 同样被拒绝。BIOS 两者皆可：GPT 上使用 1 MiB 的
+BIOS 启动分区，msdos 上把 GRUB 嵌入 MBR 之后的间隙。
+
 规则：
 
 - 未知键是错误，不是被忽略。静默接受一个拼写错误，正是无人值守安装
@@ -241,7 +246,7 @@
 | `/etc/config.scm` | 实际被安装的那份 `operating-system` 声明 |
 | `/etc/gradus/answers.scm` | 所用的答案，或说明使用了 `--config` 模式 |
 | `/etc/gradus/provenance.scm` | 安装器版本、契约版本、Guix 修订、UTC 时间戳 |
-| `/var/log/gradus-install.log` | 完整记录 |
+| `/var/log/gradus-install.log` | 完整记录 —— 当 `/var/log` 只读（live 介质上即如此）时回退到 `/tmp/gradus-install.log`；实际使用哪一条由本次运行自己报告 |
 
 `/etc/config.scm` 与被审阅的那份文件逐字节相同：不重新格式化，不事后重新生成。
 溯源存在的意义，是让"这台机器上有什么"与"要求了什么"可以在不猜测的情况下比较。

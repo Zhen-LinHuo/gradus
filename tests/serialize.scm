@@ -4,6 +4,7 @@
 ;;; This file is part of Gradus.
 
 (use-modules (srfi srfi-64)
+             (ice-9 textual-ports)
              (srfi srfi-1)
              (gnu system file-systems)
              (gnu bootloader)
@@ -110,6 +111,35 @@
       (and (= 1 (length mapped))
            (eq? 'luks (uuid-type (mapped-device-source (car mapped))))
            (equal? '("cryptroot") (mapped-device-targets (car mapped)))))))
+
+  ;; The LVM physical volume is a list of device names.  Written unquoted it
+  ;; reads back as a procedure call and `guix system' refuses the whole
+  ;; declaration — which is exactly how the LVM cell failed.
+  (let* ((lvm-answers
+          (append (assq-remove! (copy-tree answers) 'storage)
+                  '((storage (mode . lvm) (disk . "/dev/vda")
+                             (volume-group . "vg0")
+                             (volumes ((name . "root") (type . "ext4")))))))
+         (lvm-file (string-append (or (getenv "TMPDIR") "/tmp")
+                                  "/gradus-serialized-lvm.scm")))
+    (serialize-to-file lvm-file lvm-answers device-map)
+    (define lvm-text (call-with-input-file lvm-file get-string-all))
+    (define lvm-os (load lvm-file))
+
+    (test-assert "the LVM volume group is the mapping's source"
+      (string-contains lvm-text "(source \"vg0\")"))
+
+    ;; The initrd opens only the mappings the boot file systems depend on, so
+    ;; an LVM root without that dependency leaves the group inactive and the
+    ;; machine stops in the initrd.
+    (test-assert "the initrd is given the volume group to activate"
+      (= 1 (length (operating-system-boot-mapped-devices lvm-os))))
+
+    (test-assert "the reloaded declaration keeps the LVM mapped device"
+      (let ((mapped (operating-system-mapped-devices lvm-os)))
+        (and (= 1 (length mapped))
+             (equal? "vg0" (mapped-device-source (car mapped)))
+             (equal? '("vg0-root") (mapped-device-targets (car mapped)))))))
 
   (test-assert "the serializer refuses an encrypted declaration without a UUID"
     (not (false-if-exception

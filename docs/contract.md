@@ -183,6 +183,12 @@ silently partly applied.
   (post-install . "post.sh")))      ; run inside the target, after the declaration
 ```
 
+`table-type` is a choice, not a hint.  UEFI firmware finds its loader through a
+GPT entry, so `grub-efi` with `msdos` is refused; an LVM target is prepared with
+GPT (the layout reserves a BIOS boot partition or an ESP before the physical
+volume) and `msdos` is refused there too.  BIOS accepts either: on GPT it uses
+a 1 MiB BIOS boot partition, on msdos it embeds GRUB in the gap after the MBR.
+
 Rules:
 
 - Unknown keys are an error, not ignored. Silent acceptance of a typo is how an
@@ -276,7 +282,7 @@ On the target, after a successful installation:
 | `/etc/config.scm` | The exact `operating-system` declaration that was installed |
 | `/etc/gradus/answers.scm` | The answers used, or a statement that `--config` mode was used |
 | `/etc/gradus/provenance.scm` | Installer version, contract version, Guix revision, UTC timestamp |
-| `/var/log/gradus-install.log` | Full transcript |
+| `/var/log/gradus-install.log` | Full transcript — falls back to `/tmp/gradus-install.log` when `/var/log` is read-only, as it is on the live medium; the path in use is the one the run reports |
 
 `/etc/config.scm` is byte-identical to the file that was reviewed: no
 reformatting, no regeneration after the fact. Provenance exists so that "what is

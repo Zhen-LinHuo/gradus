@@ -48,7 +48,7 @@
     (package-group-packages 'docker))
 
   (test-equal "the development group carries the toolchain under Guix names"
-    '("autoconf" "automake" "binutils" "bison" "db" "e2fsprogs" "fdupes"
+    '("autoconf" "automake" "binutils" "bison" "bdb" "e2fsprogs" "fdupes"
       "gcc-toolchain" "gdbm" "gettext" "glibc" "gmp" "git" "gperf" "libaio"
       "libtool" "m4" "make" "ncurses" "openldap" "patch" "pkg-config"
       "sparse" "subversion" "texinfo" "zlib")

@@ -31,4 +31,4 @@
 ;;;   libosip2-devel
 ;;;   pam-devel
 (specifications->manifest
- (list "autoconf" "automake" "binutils" "bison" "db" "e2fsprogs" "fdupes" "gcc-toolchain" "gdbm" "gettext" "glibc" "gmp" "git" "gperf" "libaio" "libtool" "m4" "make" "ncurses" "openldap" "patch" "pkg-config" "sparse" "subversion" "texinfo" "zlib"))
+ (list "autoconf" "automake" "binutils" "bison" "bdb" "e2fsprogs" "fdupes" "gcc-toolchain" "gdbm" "gettext" "glibc" "gmp" "git" "gperf" "libaio" "libtool" "m4" "make" "ncurses" "openldap" "patch" "pkg-config" "sparse" "subversion" "texinfo" "zlib"))

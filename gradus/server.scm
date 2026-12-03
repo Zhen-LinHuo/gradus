@@ -26,6 +26,7 @@
   #:use-module (gradus pages)
   #:use-module (gradus render)
   #:use-module (gradus review)
+  #:use-module (gradus utils)
   #:use-module (gradus wizard)
   #:use-module (ice-9 format)
   #:use-module (ice-9 match)
@@ -37,6 +38,7 @@
   #:use-module (srfi srfi-1)
   #:use-module (srfi srfi-11)
   #:use-module (srfi srfi-13)
+  #:use-module (srfi srfi-35)
   #:use-module (sxml simple)
   #:use-module (web request)
   #:use-module (web response)
@@ -44,6 +46,7 @@
   #:use-module (web uri)
   #:export (make-server-state
             server-state-step
+            field->sexp
             handle-request
             handle-lan
             run-web
@@ -234,10 +237,27 @@ that declares entities never reaches here: handle-request refuses it first."
            (and (pair? rest) (string? (car rest)) (car rest))))))
 
 (define (sexp-values sexp tag)
-  "The text of every TAG child, in order — the shape a field list arrives in."
+  "The value of every TAG child, in order — the shape a field list arrives
+in.  A plain value is its text; a table value is a list of rows, each a list
+of cell texts, because a table's rows *are* its value (docs/pages.md)."
   (map (lambda (child)
-         (let ((rest (cdr child)))
-           (if (and (pair? rest) (string? (car rest))) (car rest) "")))
+         (let* ((rest (cdr child))
+                (text (if (and (pair? rest) (string? (car rest))) (car rest) ""))
+                (rows (filter (lambda (node)
+                                (and (pair? node) (eq? (car node) 'row)))
+                              (if (pair? rest) rest '()))))
+           (if (null? rows)
+               text
+               (map (lambda (row)
+                      (map (lambda (cell)
+                             (let ((inside (cdr cell)))
+                               (if (and (pair? inside) (string? (car inside)))
+                                   (car inside)
+                                   "")))
+                           (filter (lambda (node)
+                                     (and (pair? node) (eq? (car node) 'cell)))
+                                   (cdr row))))
+                    rows))))
        (sexp-children sexp tag)))
 
 (define (sexp-number sexp tag fallback)
@@ -249,12 +269,75 @@ that declares entities never reaches here: handle-request refuses it first."
 ;;; Fields on the wire.  The order is the order `page-fields' produced and
 ;;; the order the values arrive in — see gradus/pages.scm.
 
-(define (field->sexp field)
+(define (column->sexp column)
+  "One table column: (name kind [options]).  A menu column names its options
+the same way a field does."
+  (match column
+    ((name kind) `(column (@ (name ,(text-of name)) (kind ,(symbol->string kind)))))
+    ((name kind options)
+     `(column (@ (name ,(text-of name)) (kind ,(symbol->string kind)))
+              ,@(map (lambda (option) `(option ,(text-of option))) options)))))
+
+(define (table->sexp field)
+  "A table on the wire: its columns, the actions the page allows, and its rows
+in order.  A summary table simply has no <actions>."
   `(field (@ (label ,(field-label field))
-             (kind ,(symbol->string (field-kind field)))
-             (value ,(text-of (field-value field))))
-          ,@(map (lambda (option) `(option ,(text-of option)))
-                 (field-options field))))
+             (kind "table"))
+          ,@(map column->sexp (field-columns field))
+          ;; The row's own page collects these (docs/pages.md, "Tables").
+          ;; A table without them collects everything in its columns.
+          ,@(if (pair? (field-detail field))
+                `((detail ,@(map column->sexp (field-detail field))))
+                '())
+          (actions ,@(map (lambda (action)
+                            `(action ,(symbol->string action)))
+                          (field-actions field)))
+          ,@(map (lambda (row)
+                   `(row ,@(map (lambda (cell) `(cell ,(text-of cell))) row)))
+                 (or (field-value field) '()))))
+
+(define (summary->sexp field)
+  "A summary block on the settings screen (docs/webui.md, \"The settings
+screen on the wire\").  It carries no value: its rows are a rendering of
+answers other pages own, and its `page` is what a front end jumps to."
+  `(field (@ (label ,(field-label field))
+             (kind "summary")
+             (page ,(summary-page field))
+             (read_only ,(if (summary-read-only? field) "yes" "no")))
+          ,@(map (lambda (row)
+                   `(row (@ (key ,(text-of (car row))))
+                         (value ,(text-of (cdr row)))))
+                 (summary-rows field))))
+
+(define (field->sexp field)
+  (case (field-kind field)
+    ((table) (table->sexp field))
+    ((summary) (summary->sexp field))
+    ((section)
+     ;; A section carries no setting: its value is its heading, and it must
+     ;; render as empty rather than as text-of's "no".
+     `(field (@ (label ,(field-label field))
+                (kind "section")
+                (value ""))))
+    (else
+     `(field (@ (label ,(field-label field))
+                (kind ,(symbol->string (field-kind field)))
+                (value ,(text-of (field-value field))))
+             ,@(map (lambda (option) `(option ,(text-of option)))
+                    (field-options field))))))
+
+(define (step-of-page page)
+  "Which visible step PAGE belongs to (docs/pages.md, \"Steps and pages\").
+The settings screen collapses the eight editing pages into one step; install
+and language are steps of their own."
+  (cond ((eq? page 'language) 'language)
+        ((eq? page 'install) 'install)
+        ((eq? page 'review) 'settings)
+        (else 'settings)))
+
+(define (visible-step-index step)
+  "The position of STEP in %visible-steps, for a front end that indexes them."
+  (or (list-index (lambda (pair) (eq? (car pair) step)) %visible-steps) 0))
 
 (define (page->sexp state)
   (let* ((wizard (server-state-wizard state))
@@ -263,21 +346,51 @@ that declares entities never reaches here: handle-request refuses it first."
          (staged (server-state-values state))
          (values (if (null? staged) (map field-value fields) staged))
          (visible (map field-with-value fields values))
-         (index (or (list-index (lambda (s) (eq? s step)) %wizard-steps) 0)))
+         (index (or (list-index (lambda (s) (eq? s step)) %wizard-steps) 0))
+         (current-visible (step-of-page step)))
     `(wizard
       (@ (step ,(symbol->string step))
          (index ,(number->string index))
          (language ,(number->string (wizard-language wizard)))
+         ;; The sidebar shows steps, not pages: three, with the eight editing
+         ;; pages collapsed into Installation Settings.  Each step carries the
+         ;; page index a front end jumps to, so a click still lands on a page.
+         (visible-index ,(number->string (visible-step-index current-visible)))
          (can-back ,(if (eq? step (car %wizard-steps)) "no" "yes"))
          (can-next ,(if (page-actions? step) "no" "yes")))
       (title ,(page-title step))
       (intro ,(page-intro step))
-      (steps ,@(map (lambda (position step-name)
-                      `(step (@ (name ,(symbol->string step-name))
+      (steps ,@(map (lambda (position pair)
+                      (let ((name (car pair))
+                            (title (cdr pair)))
+                        `(step (@ (name ,(symbol->string name))
+                                  ;; The page a click lands on: a step is a
+                                  ;; presentation, and jumping to it means
+                                  ;; jumping to the page it opens.
+                                  (index ,(number->string
+                                           (case name
+                                             ((language) 0)
+                                             ((settings)
+                                              (or (list-index
+                                                   (lambda (s) (eq? s 'review))
+                                                   %wizard-steps)
+                                                  0))
+                                             (else
+                                              (or (list-index
+                                                   (lambda (s) (eq? s 'install))
+                                                   %wizard-steps)
+                                                  0)))))
+                                  (title ,title)
+                                  (current ,(if (eq? name current-visible)
+                                                "yes" "no"))))))
+                    (iota (length %visible-steps)) %visible-steps))
+      (pages ,@(map (lambda (position page-name)
+                      `(page (@ (name ,(symbol->string page-name))
                                 (index ,(number->string position))
-                                (title ,(page-title step-name))
-                                (current ,(if (eq? step-name step) "yes" "no")))))
-                    (iota (length %wizard-steps)) %wizard-steps))
+                                (title ,(page-title page-name))
+                                (step ,(symbol->string (step-of-page page-name)))
+                                (current ,(if (eq? page-name step) "yes" "no")))))
+                   (iota (length %wizard-steps)) %wizard-steps))
       (fields ,@(map field->sexp visible)))))
 
 ;;; Static files.  The browser's own assets are served from the same
@@ -332,14 +445,30 @@ an absolute path are both the answer being no."
         (error-body 400 "the field list and the value list disagree"))))
 
 (define (condition-text key args)
-  "The first string a condition carries — the message a human would read —
-falling back to the key itself.  Guile's misc-error puts its text in the
-second slot with #f before it, so only looking at the first is how a raw
-condition name ends up on screen."
-  (let loop ((args args))
-    (cond ((null? args) (symbol->string key))
-          ((string? (car args)) (car args))
-          (else (loop (cdr args))))))
+  "The words a human would read from a condition, falling back to its key.
+Guile's error carries (#f FORMAT (PARAMETERS ...) ...): the message is
+FORMAT applied to PARAMETERS, and taking FORMAT alone is how a bare ~A ~S
+reaches the screen.  A raised SRFI-35 condition keeps its message as a
+field, so both shapes are unwrapped here — no front end should have to."
+  (or (and (eq? key 'misc-error)
+           (let ((format-string (and (> (length args) 1) (list-ref args 1)))
+                 (parameters (and (> (length args) 2) (list-ref args 2))))
+             (and (string? format-string) (list? parameters)
+                  (catch #t
+                    (lambda () (apply format #f format-string parameters))
+                    (lambda _ #f)))))
+      (let loop ((args args))
+        (cond ((null? args)
+               (if (symbol? key) (symbol->string key) (format #f "~a" key)))
+              ((string? (car args)) (car args))
+              ;; A raised SRFI-35 condition carries its message as a field,
+              ;; and asking for it raises when there is none — hence the guard.
+              ((and (car args) (condition? (car args)))
+               (or (catch #t
+                     (lambda () (condition-message (car args)))
+                     (lambda _ #f))
+                   (loop (cdr args))))
+              (else (loop (cdr args)))))))
 
 (define (api-next state)
   (let ((step (server-state-step state)))
@@ -367,27 +496,68 @@ condition name ends up on screen."
                       (list-ref %wizard-steps index))))
     (if (not target)
         (error-body 400 "no such step")
-        (let loop ((current (server-state-wizard state)))
-          (cond ((eq? (wizard-step current) target)
-                 (server-state-wizard-set! state current)
-                 (server-state-values-set! state '())
-                 (xml-body (page->sexp state)))
-                (else
-                 (let* ((step (wizard-step current))
-                        (applied (catch #t
-                                   (lambda ()
-                                     (page-apply step current
-                                                 (map field-value
-                                                      (page-fields step current))))
-                                   (lambda _ #f))))
-                   (if (and applied (not (eq? (wizard-step applied) current)))
-                       (loop applied)
-                       ;; A page that will not apply without an operator is
-                       ;; reached by going through it, not by jumping over it.
-                       (error-body 409 "that step has to be answered first")))))))))
+        (let* ((current (server-state-wizard state))
+               (here (list-index (lambda (s) (eq? s (wizard-step current)))
+                                 %wizard-steps)))
+          (if (< index here)
+              ;; Going down needs no answers, and walking forward from here
+              ;; could never reach a step that is behind us — that walk used
+              ;; to spin for ever, taking the whole single-threaded server
+              ;; with it.
+              (let walk ((w current))
+                (if (eq? (wizard-step w) target)
+                    (begin
+                      (server-state-wizard-set! state w)
+                      (server-state-values-set! state '())
+                      (xml-body (page->sexp state)))
+                    (walk (wizard-back w))))
+              ;; The settings screen is reachable from anywhere: it is the
+              ;; proposal, and a proposal one must answer eight pages to see
+              ;; is not a proposal (docs/pages.md, "Steps and pages").
+              (if (eq? target 'review)
+                  (begin
+                    (server-state-wizard-set!
+                     state (list (wizard-answers current) 'review
+                                 (wizard-language current)))
+                    (server-state-values-set! state '())
+                    (xml-body (page->sexp state)))
+              (let loop ((current current))
+                (cond ((eq? (wizard-step current) target)
+                       (server-state-wizard-set! state current)
+                       (server-state-values-set! state '())
+                       (xml-body (page->sexp state)))
+                      (else
+                       (let* ((step (wizard-step current))
+                              (applied (catch #t
+                                         (lambda ()
+                                           (page-apply step current
+                                                       (map field-value
+                                                            (page-fields step current))))
+                                         (lambda _ #f))))
+                         ;; Both sides are steps: comparing a step with the
+                         ;; wizard itself is never equal, and "never equal"
+                         ;; is an endless loop.
+                         (if (and applied
+                                  (not (eq? (wizard-step applied)
+                                            (wizard-step current))))
+                             (loop applied)
+                             ;; An action page is passed by its action, not by
+                             ;; an answer: Review once the target is prepared
+                             ;; — the confirm did that.
+                             (if (and (page-actions? step)
+                                      (eq? step 'review)
+                                      (server-state-review state)
+                                      (review-prepared?
+                                       (server-state-review state)))
+                                 (loop (wizard-next current))
+                                 ;; Otherwise it is reached by going through
+                                 ;; it, not by jumping over it.
+                                 (error-body 409 "that step has to be answered first")))))))))))))
 
 ;;; Review and installation.  The review state owns the prepared target; the
 ;;; install runs in a thread so /api/progress has something to report.
+
+(define install-log "/var/log/gradus-install.log")
 
 (define (api-review state)
   (let ((review (server-state-review state))
@@ -414,16 +584,24 @@ condition name ends up on screen."
 (define (api-install-begin state)
   ;; The first of the two confirmations the contract requires: this erases
   ;; the target.  Preparing is the mount and the render, not the install.
-  (catch #t
-    (lambda ()
-      (let* ((answers (wizard-answers (server-state-wizard state)))
-             (prepared (review-prepare (with-defaults answers)
-                                       "" "/mnt/target")))
-        (server-state-review-set! state prepared)
-        (xml-body (api-review-state state))))
-    (lambda (key . args)
-      (error-body 500 "could not prepare the target"
-                  (cons 'detail (format #f "~a" key))))))
+  ;;
+  ;; Preparing twice is not a failure.  The second call would find the target
+  ;; mounted by the first and refuse to touch the disk it mounted itself, so a
+  ;; browser that posted the confirmation twice would be told its own target is
+  ;; in use.  A prepared review for the same answers is already the answer.
+  (let* ((answers (with-defaults (wizard-answers (server-state-wizard state))))
+         (current (server-state-review state)))
+    (if (and (review-prepared? current)
+             (equal? (review-answers current) answers))
+        (xml-body (api-review-state state))
+        (catch #t
+          (lambda ()
+            (let ((prepared (review-prepare answers "" "/mnt/target")))
+              (server-state-review-set! state prepared)
+              (xml-body (api-review-state state))))
+          (lambda (key . args)
+            (error-body 500 "could not prepare the target"
+                        (cons 'detail (condition-text key args))))))))
 
 (define (api-install-run state)
   (let ((review (server-state-review state)))
@@ -438,16 +616,27 @@ condition name ends up on screen."
             (lambda ()
               (catch #t
                 (lambda ()
+                  ;; The page polls this file (api-progress reads it), so the
+                  ;; run opens it before it logs its first line.  Without
+                  ;; this the transcript stayed empty for the whole install:
+                  ;; log-line had nowhere to write.
+                  (log-open install-log)
+                  (log-line "install: starting")
                   (review-install review)
+                  (log-line "install: finished")
+                  (log-close)
                   (server-state-install-set! state (list 'done)))
                 (lambda (key . args)
+                  (log-line "install: failed: ~a" (cons key args))
+                  (log-close)
                   (server-state-install-set!
                    state (list 'failed
                                (if (and (pair? args) (string? (car args)))
                                    (car args)
                                    (format #f "~a: ~s" key args))))))))
            (server-state-install-set! state (list 'running))
-           (xml-body '(status (@ (ok "yes") (log "/var/log/gradus-install.log"))))))))
+           (xml-body `(status (@ (ok "yes")
+                                 (log ,install-log))))))))
 
 (define (file-tail path bytes)
   "The last BYTES characters of PATH, or the empty string when it is not
@@ -463,13 +652,30 @@ once, not in full."
       ""))
 
 (define (api-progress state)
-  (let ((install (server-state-install state)))
+  (let* ((install (server-state-install state))
+         (stage (cond ((not install) "idle")
+                      ((eq? (car install) 'running) "installing")
+                      ((eq? (car install) 'done) "done")
+                      (else "failed")))
+         ;; Read where the transcript is actually being written: on the live
+         ;; medium /var/log is read-only, and log-open falls back to /tmp.
+         ;; A reader watching the requested path would report an empty log
+         ;; for an install that is in fact being logged.
+         (log-path (or (log-file) install-log))
+         (log (file-tail log-path 4096)))
     (xml-body
-     `(progress (@ (stage ,(cond ((not install) "idle")
-                                 ((eq? (car install) 'running) "installing")
-                                 ((eq? (car install) 'done) "done")
-                                 (else "failed"))))
-                (log ,(file-tail "/var/log/gradus-install.log" 4096))))))
+     `(progress (@ (stage ,stage)
+                   ;; The log's own location, so it can be read in full
+                   ;; elsewhere — docs/pages.md, "Progress and the end of
+                   ;; the run".
+                   (log-file ,log-path))
+                ,@(if (eq? stage "failed")
+                      ;; The failing step and why, when the run said so.
+                      `((error ,(let ((detail (and (pair? (cdr install))
+                                                   (cadr install))))
+                                  (if (string? detail) detail "failed"))))
+                      '())
+                (log ,log)))))
 
 ;;; Dispatch.
 
@@ -531,20 +737,47 @@ loopback and the LAN cannot drift apart on what the wire carries."
                   (lan? #f) (lan-address "0.0.0.0") (lan-port 8443)
                   (web-root "gradus/web"))
   "Serve WEB-ROOT and the API on the loopback ADDRESS:PORT, and when LAN? is
-set, a second listener for the rest of the network over TLS.  Returns only
-if the server stops.  The printed code is the one /api/pair accepts: it
-comes from the state, because a code that differs from the one the API
-checks proves nothing."
+set, a second listener for the rest of the network over TLS.  Returns when
+the server stops.  The printed code is the one /api/pair accepts: it comes
+from the state, because a code that differs from the one the API checks
+proves nothing.
+
+Guile's run-server returns when its loop ends — a client that disconnects in
+a certain way, a listener that is torn down.  Returning from run-web then
+exits the process and takes the front end with it, stranding the browser.  So
+the loop is restarted rather than allowed to end: an installer that answers
+nobody is worse than one that rebinds."
   (let ((state (make-server-state)))
     (format #t "Web UI:  http://~a:~a/~%" address port)
     (format #t "pairing code: ~a~%" (server-state-code state))
     (force-output)
     (when lan?
       (start-lan! state web-root lan-address lan-port))
-    (run-server (lambda (request body)
-                  (respond handle-request state web-root request body))
-                'http
-                (list #:host address #:port port))))
+    (let loop ()
+      (catch #t
+        (lambda ()
+          (run-server (lambda (request body)
+                        (respond handle-request state web-root request body))
+                      'http
+                      (list #:host address #:port port))
+          (loop))
+        (lambda (key . args)
+          ;; The handler must not throw: standard error may already be
+          ;; closed when the serving loop dies, and a `format` that fails
+          ;; here would escape this catch and take the whole front end down
+          ;; with it — which is what stranded the browser on a page that no
+          ;; longer answered.
+          (catch #t
+            (lambda ()
+              (format (current-error-port)
+                      "the serving loop stopped (~a); the listener had already bound~%"
+                      (apply format #f key args))
+              (force-output (current-error-port)))
+            (lambda _ #f))
+          ;; Restart rather than return: a front end that answers nobody is
+          ;; worse than one that rebinds, and the browser driving the install
+          ;; is already connected to this listener.
+          (loop))))))
 
 (define (start-lan! state web-root address port)
   "The LAN listener on its own thread, so a failure here leaves the loopback

@@ -17,9 +17,12 @@ machine afterwards.
 > **Status: working, early.** An installation runs end to end on both
 > firmwares — BIOS (GRUB on the disk) and UEFI (GRUB in the ESP, boot entry in
 > NVRAM) — with partitioning, users and passwords, substitutes, and the
-> artefacts the contract promises.  A console wizard drives it; the graphical
-> and web front-ends do not exist yet.  Options the software does not implement
-> are marked *(planned)* below and in `gradus --help`.
+> artefacts the contract promises.  Two front-ends drive the same core: the
+> **web** UI, which serves itself to a browser over the LAN — the surface a
+> router or a NAS uses, since those have no display output — and the **console**
+> wizard, which is what the web UI falls back to.  A graphical desktop
+> installer does not exist yet; options the software does not implement are
+> marked *(planned)* below and in `gradus --help`.
 
 ## Running from a checkout
 
@@ -30,8 +33,12 @@ Gradus is not packaged yet; you run it straight from a clone. You need Guix
 ```sh
 git clone https://github.com/Zhen-LinHuo/gradus && cd gradus
 
-# The interactive installer (needs guile-ncurses; in a live environment you are
-# already root, on a foreign distribution use sudo for the write to the disk):
+# The web front end: serve the installer to a browser, and open the address
+# it prints (needs guile; on a foreign distribution use sudo for the writes):
+guix shell -q guix guile -- ./bin/gradus
+
+# The same installer as a console wizard — also what the web front end
+# falls back to when it cannot start (needs guile-ncurses):
 guix shell -q guix guile guile-ncurses -- ./bin/gradus --tui
 
 # See what an install would do, touching nothing:
@@ -98,8 +105,13 @@ The CLI below is the contract; options marked *(planned)* are specified in
 [`docs/contract.md`](docs/contract.md) but not implemented yet.
 
 ```sh
-# Interactive, generic wizard (planned)
+# The installer: it serves itself to a browser and, when it cannot, runs the
+# console wizard instead
 gradus
+
+# The console wizard, asked for explicitly (or used when the web assets are
+# not on the medium)
+gradus --tui
 
 # Install an existing configuration as-is; the target's file systems must
 # already exist with the labels/UUIDs the config names, and are mounted
@@ -124,12 +136,12 @@ guarantees the installer makes.
 |:--|:--|
 | [`docs/contract.md`](docs/contract.md) | The shared contract: CLI, answer file, artefacts, guarantees, versioning |
 | [`docs/pages.md`](docs/pages.md) | Page-by-page specification of the interactive installer |
-| [`docs/webui.md`](docs/webui.md) | The browser front end: stack, theming, API, reach |
+| [`docs/webui.md`](docs/webui.md) | The web front end: stack, theming, API, reach, feature baseline vs openSUSE TW and Agama |
 | [`docs/install-flow.md`](docs/install-flow.md) | Stage-by-stage flow, and what is taken from YaST/Agama and Anaconda |
 | [`docs/implementation.md`](docs/implementation.md) | Language, module layout, Guix boundary, upstream coding conventions |
 | [`docs/testing.md`](docs/testing.md) | Acceptance tests and the VM/hardware matrix every release must pass |
-| [`docs/upstream.md`](docs/upstream.md) | What belongs in this project and what belongs in Guix itself |
-| [`docs/webui.md`](docs/webui.md) | The web front-end: stack, theming, feature baseline vs openSUSE TW and Agama, endpoints |
+
+Each page also exists in Simplified Chinese as `<name>.zh.md`.
 
 ## Implementation
 
@@ -154,7 +166,8 @@ the package set, the desktop environments as the official installer offers
 them, the review workflow with its inspect, edit and confirm gates, the
 storage operations for the supported file systems, the install pipeline —
 mount plan, declaration, certificate trust, target files and pre/post-install
-scripts — and the console TUI.
+scripts — and both front-ends over that pipeline: the console TUI and the web
+UI with its own API, three-step review surface and progress polling.
 Not yet consumed: channels, and the `profile` key's own package set.
 
 - [x] v0.1 — `--config` mode: mount a prepared target, install a given
@@ -171,14 +184,15 @@ Not yet consumed: channels, and the `profile` key's own package set.
       points and mount options on additional disks, a partition table choice,
       static addressing with DNS, the NTP policy, the root SSH policy, TLS
       certificates to trust, target files and pre/post-install scripts.
-- [ ] v0.4 — **ISO integration and unattended installs**: the wizard boots
-      straight from the official-style ISO; `--target`, `--erase`, `--yes` and
-      the boot page land, making the answer file the unattended path for
-      headless machines.
-- [ ] v0.5 — **Web front-end**: a graphical installation for desktops, and
+- [x] v0.4 — **ISO integration**: the wizard boots straight from the
+      official-style ISO, which serves it over 9p to the machine it runs on.
+- [x] v0.5 — **Web front-end**: a graphical installation for desktops, and
       remote installation for headless machines, served by the same core (the
       Agama shape: one service, front-ends as clients).
-- [ ] v0.6 — arm64 and RISC-V targets.
+- [ ] v0.6 — **Unattended installs**: `--target`, `--erase`, `--yes` and the
+      boot page, making the answer file the path for a machine nobody is
+      sitting at.
+- [ ] v0.7 — arm64 and RISC-V targets.
 
 ## Non-goals
 

@@ -113,6 +113,7 @@ browser posts back is the values in field order, which is exactly what
 
 | Method | Path | Purpose |
 |:--|:--|:--|
+| POST | `/api/pair` | Exchange the pairing code for the session cookie every other endpoint on the LAN listener requires; it is the only open route |
 | GET | `/api/wizard` | Current step, its fields, their values and option lists |
 | POST | `/api/wizard/next` | Advance one step; runs the step's validation |
 | POST | `/api/wizard/back` | Return one step |
@@ -163,13 +164,115 @@ what it says.
 | `GET /api/review` | `<review prepared="no">…<summary><row><key>…</key><value>…</value></row>…</summary></review>` |
 | `GET /api/progress` | `<progress stage="idle"><log>…</log></progress>` |
 
-`kind` is one of `menu`, `text`, `password`, `check`, `action`. Values travel
+### Tables on the wire
+
+A `table` control carries its columns, its rows and the actions the page
+allows. Rows travel as `<row>`, cells as `<cell>` in column order, and a
+menu cell names its options the same way a field does:
+
+```xml
+<field label="Substitute services" kind="table">
+  <column name="Name" kind="text"/>
+  <column name="URL" kind="text"/>
+  <column name="Kind" kind="menu">
+    <option>official</option>
+    <option>mirror</option>
+    <option>builder</option>
+  </column>
+  <column name="Key" kind="text"/>
+  <actions><action>add</action><action>remove</action>
+           <action>up</action><action>down</action></actions>
+  <row><cell>sjtu</cell><cell>https://mirror.sjtu.edu.cn/guix</cell>
+       <cell>mirror</cell><cell></cell></row>
+  <row><cell>local</cell><cell>https://cache.example.org/guix</cell>
+       <cell>mirror</cell><cell></cell></row>
+</field>
+```
+
+A read-only summary table is the same element with no `<actions>`: the front
+end renders its rows and offers no buttons. Submitting values sends a table
+back in the same shape — `<field>` replaced by the control's position, rows
+and cells in order — so a round trip never changes row order by accident.
+
+### Sections on the wire
+
+A section is a control like any other, carrying only its heading:
+
+```xml
+<field label="System disk" kind="section" value=""/>
+<field label="Target disk" kind="menu" value="/dev/vda">…</field>
+```
+
+It opens a run of controls; the page ends the run. It contributes one empty
+value to the value list like any control without a value, so the positions of
+the real values do not shift.
+
+### The settings screen on the wire
+
+The hub is a page whose controls are summaries. Each summary names the page
+it stands for, so **Change** is a jump to that page, not a different call:
+
+```xml
+<wizard step="settings" index="1" …>
+  <fields>
+    <field kind="summary" label="Localisation" page="locale">
+      <row key="Language"><value>English</value></row>
+      <row key="Keyboard"><value>us</value></row>
+      <row key="Timezone"><value>UTC</value></row>
+    </field>
+    <field kind="summary" label="Storage" page="storage" read_only="no">
+      <row key="Disk"><value>/dev/vda (24 GiB)</value></row>
+      <row key="Root"><value>ext4, rest of disk</value></row>
+    </field>
+    <field kind="summary" label="Live environment" page="" read_only="yes">
+      <row key="Firmware"><value>BIOS</value></row>
+    </field>
+    <field kind="action" label="View declaration" value=""/>
+    <field kind="action" label="Install" value=""/>
+  </fields>
+</wizard>
+```
+
+A summary carries **no value**: its rows are a rendering of answers other
+pages own, and posting them back would be a second writer for the same
+setting (Rule 4 in `pages.md`). Its `page` attribute is the page **Change**
+opens; empty means the block is not openable, and `read_only="yes"` says so
+explicitly for a front end that would otherwise offer the action.
+
+The settings screen has **no Next**: the jump to `install` is the only forward
+move, and `POST /api/wizard/jump` with the install step is how it is made.
+
+
+The `stage` of a progress element is one of `idle`, `preparing`,
+`installing`, `done`, `failed`. A page that has reached `done` or `failed`
+renders the finish state from the same element: the front end offers
+**Reboot** (and **Retry** when `failed`) and no other control.
+
+`kind` is one of `text`, `secret`, `menu`, `check`, `multi`, `table`, `action`
+and `note` — the vocabulary `pages.md` defines, which is the whole list.
+Values travel
 in field order because that is the order `page-fields` produced them in and
 the order `page-apply` takes them in — the same order the console reads.
 
 A body that declares an entity (`<!DOCTYPE`) is refused before the parser
 sees it: Guile's parser resolves external entities, and a request must never
 name a file on this machine.
+
+### From review to install
+
+Review is an action page: it collects nothing, so `page-apply` cannot
+advance it — the page has to act. The browser's Review page therefore
+offers a **confirm** control, which calls `POST /api/install/begin` (the
+erase consent of `contract.md`): the declaration is prepared, the review
+becomes `prepared="yes"`, and only then does the Install step become
+reachable. The Install page offers **start**, which calls
+`POST /api/install/run`, and reads `GET /api/progress` until the log says
+the installation finished.
+
+Jumping over Review is refused with `409 that step has to be answered
+first`: pages are answered on the way forward, and the confirm is what gets
+past Review. Jumping *back* is always allowed — no page needs answering to
+go down.
 
 ## Reach
 
@@ -179,6 +282,11 @@ TUI serves over serial, served over HTTP instead. The address and the
 self-signed certificate's fingerprint are printed on the console of the
 machine being installed, because a certificate nobody can verify is an
 invitation to type a root password into the wrong page.
+
+The listener's address is a parameter, not a constant: `127.0.0.1` when
+only this machine should reach it, and `0.0.0.0` on the live medium, which
+has no browser of its own — there the page is read from another machine,
+and a loopback bind would leave nothing to reach.
 
 ## Two kinds of machine
 

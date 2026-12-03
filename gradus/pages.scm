@@ -17,17 +17,28 @@
 (define-module (gradus pages)
   #:use-module (gradus wizard)
   #:use-module (gradus fs)
+  #:use-module (gradus summary)
   #:use-module (ice-9 format)
   #:use-module (ice-9 rdelim)
+  #:use-module (ice-9 popen)
+  #:use-module (srfi srfi-35)
   #:use-module (srfi srfi-1)
   #:use-module (srfi srfi-13)
   #:export (;; hardware probes
-            disk-name disk-size whole-disks mounted-pairs disk-mounts ram-mib
+            disk-name disk-size disk-size-label whole-disks mounted-pairs
+            disk-mounts ram-mib
+            ;; network probes
+            interface-kind interface-carrier physical-interfaces
+            interface-addresses interface-lease interface-report resolvers
+            read-file-or-default-gateway
             ;; option lists
             %keyboards %timezones %locales %ntp-policies %interface-languages
             %bootloaders %kernels %address-modes %root-ssh-policies
             ;; the field model
             make-field field-label field-kind field-value field-options
+            make-table field-columns field-actions field-detail
+            make-section make-summary
+            summary-rows summary-page summary-read-only?
             field-with-value
             salt
             ;; the page model
@@ -65,12 +76,123 @@ worse than showing it with a warning."
                    (string-prefix? "ram" entry)
                    (string-prefix? "zram" entry)
                    (string-prefix? "sr" entry)
+                   ;; A floppy is removable media like the optical drive above:
+                   ;; it reports a size near zero, sits first in /sys/block,
+                   ;; and would be picked as the target — where disk-busy?
+                   ;; rightly refuses it.
+                   (string-prefix? "fd" entry)
                    (string-prefix? "dm-" entry)
                    (string-prefix? "md" entry))
                (loop found))
               ((not (file-exists? (format #f "/sys/block/~a/size" entry)))
                (loop found))
               (else (loop (cons entry found))))))))
+
+;;; Network probing.  Like the disk probes above: the core reads the system so
+;;; no front end can disagree about what this machine has (architecture.md).
+;;; docs/pages.md page 7 says what the page must know: the interfaces, their
+;;; kind, whether a cable is in, and what addressing they already have.
+
+(define (read-file-or path fallback)
+  (if (file-exists? path)
+      (call-with-input-file path
+        (lambda (port) (string-trim-both (read-string port))))
+      fallback))
+
+(define (interface-kind name)
+  "What kind of interface NAME is, from the kernel's own view: a wireless
+device is one with a `wireless' directory in sysfs, a bond or bridge names
+itself in sysfs."
+  (let ((base (format #f "/sys/class/net/~a" name)))
+    (cond ((file-exists? (format #f "~a/wireless" base)) 'wireless)
+          ((file-exists? (format #f "~a/bonding" base)) 'bond)
+          ((file-exists? (format #f "~a/bridge" base)) 'bridge)
+          (else 'ethernet))))
+
+(define (interface-carrier name)
+  "Whether NAME has a carrier: a cable in, or an association.  #f when the
+kernel does not say, which is the case for interfaces that are down."
+  (equal? (read-file-or (format #f "/sys/class/net/~a/carrier" name) "") "1"))
+
+(define (physical-interfaces)
+  "The interfaces an operator could install through: loopback and the
+devices this live environment created for itself (veth, tap, dummy) are not
+installation targets."
+  (let ((dir (opendir "/sys/class/net")))
+    (let loop ((found '()))
+      (let ((entry (readdir dir)))
+        (cond ((eof-object? entry)
+               (closedir dir)
+               (sort (reverse found) string<?))
+              ((member entry '("." ".." "lo"))
+               (loop found))
+              ((or (string-prefix? "veth" entry)
+                   (string-prefix? "tap" entry)
+                   (string-prefix? "dummy" entry))
+               (loop found))
+              (else (loop (cons entry found))))))))
+
+(define (interface-addresses name)
+  "The IPv4 addresses NAME currently has, in CIDR form.  Read from `ip -4
+addr show', because that is the one place the prefix length and the address
+are together."
+  (let* ((port (open-input-pipe
+                (format #f "ip -4 -o addr show dev ~a 2>/dev/null" name)))
+         (text (read-string port)))
+    (close-pipe port)
+    (filter-map (lambda (line)
+                  (let ((at (string-contains line " inet ")))
+                    (and at
+                         (let ((rest (substring line (+ at 6))))
+                           (car (string-tokenize rest))))))
+                (string-split text #\newline))))
+
+(define (interface-lease name)
+  "The address, gateway and DNS a lease gave NAME, when the live environment
+got one.  Empty when the interface has no address yet."
+  (let ((addresses (interface-addresses name)))
+    (and (pair? addresses)
+         (list (cons 'address (car addresses))
+               (cons 'gateway (read-file-or-default-gateway))
+               (cons 'dns (resolvers))))))
+
+(define (read-file-or-default-gateway)
+  "The default gateway from /proc/net/route: the route with destination
+00000000, whose gateway is little-endian hex."
+  (let ((lines (string-split
+                (read-file-or "/proc/net/route" "") #\newline)))
+    (let loop ((lines (if (pair? lines) (cdr lines) '())))
+      (if (null? lines)
+          ""
+          (let ((fields (string-tokenize (car lines))))
+            (if (and (>= (length fields) 3)
+                     (string=? (list-ref fields 1) "00000000"))
+                (let ((hex (list-ref fields 2)))
+                  (format #f "~a.~a.~a.~a"
+                          (string->number (substring hex 6 8) 16)
+                          (string->number (substring hex 4 6) 16)
+                          (string->number (substring hex 2 4) 16)
+                          (string->number (substring hex 0 2) 16)))
+                (loop (cdr lines))))))))
+
+(define (resolvers)
+  "The name servers the live environment is using."
+  (let ((lines (string-split (read-file-or "/etc/resolv.conf" "") #\newline)))
+    (filter-map (lambda (line)
+                  (let ((fields (string-tokenize line)))
+                    (and (pair? fields) (string=? (car fields) "nameserver")
+                         (cadr fields))))
+                lines)))
+
+(define (interface-report)
+  "One row per interface the page shows: (name kind carrier lease?).  This is
+the detection docs/pages.md asks for before the page is drawn."
+  (map (lambda (name)
+         (list name
+               (symbol->string (interface-kind name))
+               (if (interface-carrier name) "yes" "no")
+               (if (interface-lease name) "yes" "no")))
+       (physical-interfaces)))
 
 (define (mounted-pairs)
   "The (device . mount-point) pairs currently mounted."
@@ -157,13 +279,80 @@ worse than showing it with a warning."
 (define (make-field label kind value options)
   (vector label kind value options))
 
+;; A table is a field whose value is a list of rows rather than a string, and
+;; which additionally carries its columns and the row actions the page allows.
+;; docs/pages.md defines it; the extra slots are appended so that every
+;; existing four-slot field keeps working unchanged.
+;;
+;;   (make-table label columns actions rows [detail])
+;;
+;; COLUMNS is a list of (name . kind) where kind is text, menu or check; a
+;; menu column carries its options as (name kind options).  DETAIL is the same
+;; shape for the columns the row's own detail page collects — docs/pages.md,
+;; "Tables": a table shows what identifies a row, and the row's `edit` action
+;; opens a page with everything else.  ROWS is a list of rows: the summary
+;; cells first, then the detail cells, so one row is always the whole record.
+(define* (make-table label columns actions rows #:optional (detail '()))
+  (vector label 'table rows '() columns actions detail))
+
+;; A section is a heading on a run of controls (docs/pages.md, "Sections").
+;; It carries no setting: its value is its heading, and `page-apply` skips it
+;; the way it skips any control without a value, so the positions of the real
+;; values do not move.
+(define (make-section heading)
+  (make-field heading 'section #f '()))
+
+;; A summary is a block on the settings screen standing for one page
+;; (docs/pages.md, "The summary block").  It carries no value at all: its rows
+;; are a rendering of answers other pages own, and posting them back would be
+;; a second writer for the same setting.
+;;
+;;   (make-summary heading page rows [read-only?])
+;;
+;; ROWS is a list of (key . rendered-value) pairs, in the order the page
+;; decides.  PAGE is the step a front end jumps to for "change…"; an empty
+;; string, or READ-ONLY? true, means the block is shown but not openable.
+;;
+;; The slots are chosen so the generic accessors keep working: the label is
+;; the heading, the kind is `summary`, and the *value* is the rows — a summary
+;; has no value of its own because its rows are the values other pages own.
+(define* (make-summary heading page rows #:optional (read-only? #f))
+  (vector heading 'summary rows page read-only?))
+
+(define (summary-rows s) (vector-ref s 2))
+(define (summary-page s) (vector-ref s 3))
+(define (summary-read-only? s) (vector-ref s 4))
+
 (define (field-label f) (vector-ref f 0))
 (define (field-kind f) (vector-ref f 1))
 (define (field-value f) (vector-ref f 2))
 (define (field-options f) (vector-ref f 3))
 
+(define (field-columns f)
+  "The summary columns of a table field, or #f for any other kind."
+  (and (> (vector-length f) 4) (vector-ref f 4)))
+
+(define (field-actions f)
+  "The row actions a table field allows, or #f for any other kind."
+  (and (> (vector-length f) 5) (vector-ref f 5)))
+
+(define (field-detail f)
+  "The columns a table row's detail page collects, or '() when the row
+collects everything in its summary columns."
+  (and (> (vector-length f) 6) (vector-ref f 6)))
+
 (define (field-with-value f v)
-  (make-field (field-label f) (field-kind f) v (field-options f)))
+  (case (field-kind f)
+    ((table)
+     (vector (field-label f) 'table v '()
+             (field-columns f) (field-actions f) (field-detail f)))
+    ((summary)
+     ;; A summary's rows are not a value a front end may replace: keep every
+     ;; slot, or summary-page/summary-read-only? read past the end.
+     (vector (field-label f) 'summary (summary-rows f)
+             (summary-page f) (summary-read-only? f)))
+    (else
+     (make-field (field-label f) (field-kind f) v (field-options f)))))
 
 (define (salt)
   "A crypt(3) salt, so the password never leaves this process in clear."
@@ -189,7 +378,7 @@ worse than showing it with a warning."
     ((boot) "Boot")
     ((network) "Network")
     ((users) "Users")
-    ((review) "Review")
+    ((review) "Installation Settings")
     ((install) "Install")
     (else (symbol->string step))))
 
@@ -201,16 +390,23 @@ worse than showing it with a warning."
     ((source)
      "Where packages come from, and what may be fetched through a proxy.")
     ((review)
-     "The declaration that will be installed, and what the answers changed.")
+     "Every setting, in one place. Open a block to change it, or install.")
     (else "")))
 
 (define (page-actions? step)
   "Whether STEP collects no fields but an action: the last two pages."
   (memq step '(review install)))
 
+(define (disk-size-label size)
+  "SIZE in GiB as the label wants it: one decimal, never scientific
+notation — a floppy reports 3.8e-6 GiB and the raw float prints exactly
+that."
+  (format #f "~a" (exact->inexact (/ (round (* size 10)) 10))))
+
 (define (disk-labels)
   (map (lambda (entry)
-         (format #f "~a  (~a GiB)" (disk-name entry) (disk-size entry)))
+         (format #f "~a  (~a GiB)" (disk-name entry)
+                 (disk-size-label (disk-size entry))))
        (whole-disks)))
 
 (define (page-fields step wizard)
@@ -228,39 +424,123 @@ differently, never collect differently."
            (make-field "Locale" 'menu "en_US.utf8" %locales)
            (make-field "NTP time sync" 'menu "Run as daemon"
                        (map cdr %ntp-policies))
-           (make-field "NTP servers" 'text "0.pool.ntp.org" '())))
+           ;; The server list is a table: order is the order they are tried
+           ;; in, so up/down edit the answer (docs/pages.md, page 1).
+           (make-table "NTP servers"
+                       (list (list "Server" 'text))
+                       '(add remove up down)
+                       '(("0.pool.ntp.org")
+                         ("1.pool.ntp.org")))))
     ((storage)
-     (let ((labels (disk-labels)))
-       (list (make-field "Target disk" 'menu
-                         (if (pair? labels) (car labels) "no disk found")
-                         labels)
+     ;; docs/pages.md page 4.  Sections carry the operator's mental model:
+     ;; the system disk, then additional disks, then their partitions, then
+     ;; consent.  Additional disks and their partitions are two tables because
+     ;; contract.md's storage.mounts is two levels — a disk owning partitions —
+     ;; and a flat table cannot say which disk a partition belongs to.
+     (let* ((labels (disk-labels))
+            (default-disk (if (pair? labels) (car labels) "no disk found")))
+       (list (make-section "System disk")
+             (make-field "Target disk" 'menu default-disk labels)
              (make-field "Layout" 'menu "standard partitions"
                          '("standard partitions" "LVM"))
+             (make-field "Partition table" 'menu "gpt" '("gpt" "msdos"))
              (make-field "Root filesystem" 'menu (fs-default) (fs-names))
              (make-field "ESP size (MiB, EFI only)" 'menu 1024
                          '(512 1024 2048 "custom (type a value)"))
              (make-field "Swap size (MiB, 0 = none)" 'menu 0
                          (list 0 1024 2048 4096 8192 "custom (type a value)"))
-             (make-field "Root size (MiB, 0 = rest of disk)" 'menu 0
-                         (list 0 8192 16384 32768 "custom (type a value)"))
              (make-field "Encrypt root" 'menu "no" '("no" "yes (LUKS1)"))
-             (make-field "Partition table" 'menu "gpt" '("gpt" "msdos"))
              (make-field "Root mount options" 'text "" '())
-             (make-field "Extra disks and mounts (one per line)" 'text "" '()))))
+
+             (make-section "Additional disks")
+             (make-table "Disks"
+                         (list (list "Device" 'text)
+                               (list "Erase" 'check)
+                               (list "Table type" 'menu '("gpt" "msdos")))
+                         '(add edit remove)
+                         '()
+                         ;; The row page: what a disk owns besides its identity.
+                         (list (list "Device" 'text)
+                               (list "Erase" 'check)
+                               (list "Table type" 'menu '("gpt" "msdos"))))
+
+             (make-section "Partitions on additional disks")
+             (make-table "Partitions"
+                         (list (list "Disk" 'text)
+                               (list "Mount point" 'text)
+                               (list "Filesystem" 'menu (fs-names))
+                               (list "Size (MiB, 0 = rest)" 'text))
+                         '(add edit remove up down)
+                         '()
+                         (list (list "Disk" 'text)
+                               (list "Mount point" 'text)
+                               (list "Filesystem" 'menu (fs-names))
+                               (list "Size (MiB, 0 = rest)" 'text)
+                               (list "Options" 'text)
+                               (list "Encrypt" 'check)))
+
+             (make-section "Consent")
+             ;; Erase is one consent naming one disk: contract.md carries a
+             ;; single boolean for `disk', and a consent that covers several
+             ;; disks is an accident waiting to happen.
+             (make-field "Erase the target disk" 'check #f '()))))
     ((source)
-     (list (make-field "Substitute servers (one URL per line, tried in order)"
-                       'text
-                       "https://mirror.sjtu.edu.cn/guix\nhttps://ci.guix.gnu.org"
+     ;; Four tables, the shape YaST gives its software repositories
+     ;; (docs/pages.md, page 2), grouped the way an operator thinks about them:
+     ;; where packages come from, which channels pin the distribution, what is
+     ;; trusted, and what gets in the way of reaching any of it.
+     (list (make-section "Where packages come from")
+           (make-table "Substitute services"
+                       (list (list "Name" 'text)
+                             (list "URL" 'text)
+                             (list "Kind" 'menu
+                                   '("official" "mirror" "builder"))
+                             (list "Key" 'text))
+                       '(add edit remove up down test)
+                       '(("sjtu" "https://mirror.sjtu.edu.cn/guix" "mirror" "")
+                         ("ci" "https://ci.guix.gnu.org" "official" ""))
+                       ;; The row page: the key, which only a builder needs.
+                       (list (list "Name" 'text)
+                             (list "URL" 'text)
+                             (list "Kind" 'menu
+                                   '("official" "mirror" "builder"))
+                             (list "Key" 'text)))
+           (make-section "Channels")
+           (make-table "Channels"
+                       (list (list "Channel" 'text)
+                             (list "Pin" 'text)
+                             (list "Resolved" 'text))
+                       '(add remove)
                        '())
-           (make-field "Certificates to trust (one PEM path per line)" 'text "" '())
-           (make-field "HTTP proxy (empty for none)" 'text "" '())))
+           (make-section "What is trusted")
+           (make-table "TLS certificates"
+                       (list (list "Name" 'text)
+                             (list "Source" 'menu '("file" "url" "media"))
+                             (list "Subject" 'text))
+                       '(add remove)
+                       '())
+           (make-section "Proxy")
+           (make-field "HTTP proxy (empty for none)" 'text "" '())
+           (make-field "no_proxy (comma separated)" 'text "" '())))
     ((desktop)
-     (append (map (lambda (name) (make-field name 'check #f '()))
-                  '("GNOME" "Xfce" "MATE" "KDE Plasma" "Sway" "i3"))
-             (list (make-field "Continue" 'action #f '()))))
+     ;; The page collects the environments and nothing else: moving on is
+     ;; Next's job.  An `action` control is for a page that must act to be
+     ;; passed (Review's confirm, Install's start), not for paging — a
+     ;; "Continue" button here was a second, redundant way forward.
+     (map (lambda (name) (make-field name 'check #f '()))
+          '("GNOME" "Xfce" "MATE" "KDE Plasma" "Sway" "i3")))
     ((software)
-     (list (make-field "Base profile" 'menu "headless"
-                       '("headless" "desktop" "custom"))
+     ;; docs/pages.md page 6: the profile is DERIVED, not chosen.  The desktop
+     ;; page already decides it (an environment chosen means desktop), so this
+     ;; page shows that decision read-only and offers one escape hatch —
+     ;; custom, for an operator who wants to control the package list by hand.
+     ;; Two places writing `profile` is exactly how the two came to disagree.
+     (list (make-field "Profile (from the Desktop page)" 'note
+                       (string-append
+                        (if (zero? (wizard-language wizard)) "" "")
+                        (profile-from-answers (wizard-answers wizard)))
+                       '())
+           (make-field "Custom package set" 'check #f '())
            (make-field "Package groups (one per line)" 'text "" '())
            (make-field "Extra packages (one per line)" 'text "" '())
            (make-field "Manifest file (empty for none)" 'text "" '())))
@@ -275,12 +555,64 @@ differently, never collect differently."
            (make-field "Update firmware NVRAM" 'menu "yes" '("yes" "no"))
            (make-field "Keep N generations" 'menu 5 '(1 5 10 20))))
     ((network)
-     (list (make-field "Host name" 'text "gradus" '())
-           (make-field "Address" 'menu "Automatic (DHCP)" %address-modes)
-           (make-field "Interface" 'text "eno1" '())
-           (make-field "Address/prefix" 'text "192.168.1.10/24" '())
-           (make-field "Gateway" 'text "192.168.1.1" '())
-           (make-field "DNS servers (one per line)" 'text "1.1.1.1" '())))
+     ;; docs/pages.md page 7.  The probe answers first: the interfaces, their
+     ;; kind, whether a carrier is up, and what addressing they already have.
+     ;;
+     ;; The table is a LIST, not a form: it shows what identifies a connection
+     ;; and lets the operator start from what the machine already has.  The
+     ;; addresses, DNS, credentials and 802.1X settings belong to the row's
+     ;; own detail page, opened by `edit` — docs/pages.md, "Tables".
+     (let* ((report (interface-report))
+            (marked (let loop ((rows report))
+                      (cond ((null? rows) #f)
+                            ((equal? (cadddr (car rows)) "yes") (car (car rows)))
+                            (else (loop (cdr rows))))))
+            ;; Summary cells: interface, kind, method, role.  Detail cells:
+            ;; security, SSID, address, gateway, DNS, then the row's own EAP.
+            (rows (map (lambda (row)
+                         (list (car row)                      ; summary
+                               (cadr row)                     ; summary
+                               "dhcp"                         ; summary
+                               (if (equal? (car row) marked)  ; summary
+                                   "management" "member")
+                               "none"                         ; detail: security
+                               ""                             ; detail: SSID
+                               (if (equal? (cadddr row) "yes")
+                                   (car (interface-addresses (car row)))
+                                   "")                        ; detail: address
+                               (if (equal? (cadddr row) "yes")
+                                   (read-file-or-default-gateway)
+                                   "")                        ; detail: gateway
+                               ""                             ; detail: DNS
+                               "PEAP" "MSCHAPv2" "" "" "" "" "")) ; detail: EAP
+                       report)))
+       (list (make-field "Host name" 'text
+                         (read-file-or "/etc/hostname" "gradus") '())
+             (make-table "Connections"
+                         ;; What the operator scans: which interface, what
+                         ;; kind, how it is addressed, whether it is the one
+                         ;; the installer is reachable through.
+                         (list (list "Interface" 'menu (map car report))
+                               (list "Kind" 'text)
+                               (list "Method" 'menu '("dhcp" "static" "disabled"))
+                               (list "Role" 'menu '("member" "management")))
+                         '(add edit remove up down test)
+                         rows
+                         ;; Everything else lives on the row's page.
+                         (list (list "Security" 'menu
+                                     '("none" "wpa-psk" "wpa-eap"))
+                               (list "SSID" 'text)
+                               (list "Address" 'text)
+                               (list "Gateway" 'text)
+                               (list "DNS" 'text)
+                               (list "EAP method" 'menu
+                                     '("PEAP" "TTLS" "TLS" "PWD"))
+                               (list "EAP inner" 'menu '("MSCHAPv2" "GTC" "PAP"))
+                               (list "EAP identity" 'text)
+                               (list "EAP anonymous" 'text)
+                               (list "EAP password" 'text)
+                               (list "EAP client cert" 'text)
+                               (list "EAP CA cert" 'text))))))
     ((users)
      (list (make-field "User name" 'text "user" '())
            (make-field "User password" 'password "" '())
@@ -289,7 +621,24 @@ differently, never collect differently."
            (make-field "Repeat root password" 'password "" '())
            (make-field "Root login over SSH" 'menu "disabled"
                        (map car %root-ssh-policies))
-           (make-field "Root SSH public key" 'text "" '())))
+           ;; Authorised keys as a table (docs/pages.md, page 8): a key may
+           ;; arrive as text, from a file or from a URL, and the page shows
+           ;; where each one lands.  Order is irrelevant to keys, so no up/down.
+           (make-table "Authorised SSH keys"
+                       (list (list "Source" 'menu '("text" "file" "url"))
+                             (list "Where" 'menu '("user" "root"))
+                             (list "Key" 'text))
+                       '(add remove)
+                       '())))
+    ((review)
+     ;; The settings screen: one summary block per page, then two actions
+     ;; that belong to no page (docs/pages.md, "The settings screen").
+     (append
+      (map (lambda (block)
+             (make-summary (car block) (cadr block) (caddr block)))
+           (summary-blocks (wizard-answers wizard) (wizard-language wizard)))
+      (list (make-field "View declaration" 'action #f '())
+            (make-field "Install" 'action #f '()))))
     (else '())))
 
 ;;; Answer-writing.  VALUES is a list of values in `page-fields' order — the
@@ -319,7 +668,11 @@ one-per-line field."
 
 (define (page-apply-locale wizard values)
   (let* ((policy (%policy-symbol (%at values 3 "Run as daemon")))
-         (servers (%lines (%at values 4 "0.pool.ntp.org"))))
+         ;; The NTP servers arrive as table rows: one cell each, in the order
+         ;; the operator put them, which is the order they are tried in.
+         (servers (filter (lambda (s) (not (string-null? s)))
+                          (map (lambda (row) (%at row 0 ""))
+                               (or (%at values 4 '()) '())))))
     (wizard-next
      (wizard-set
       (wizard-set (wizard-set (wizard-set wizard 'keyboard (%at values 0 "us"))
@@ -330,83 +683,286 @@ one-per-line field."
                        (list (cons 'servers servers))
                        '()))))))
 
+(define (additional-disks mount-rows system-disk)
+  "The mount table's rows as contract.md's storage.mounts: additional disks,
+each with its own consent and its partitions.
+
+The page's table collects mount points, and the system disk's own mount points
+are already described by disk/root-size/filesystem/swap-size, so only rows
+naming a different device contribute.  A row whose first cell is not a device
+path is a mount point on the system disk and adds nothing."
+  (let ((by-device (make-hash-table)))
+    (for-each
+     (lambda (row)
+       (let* ((device (%at row 0 ""))
+              (mount-point (%at row 1 ""))
+              (filesystem (%at row 2 (fs-default)))
+              (size (value->integer (%at row 3 0) 0)))
+         ;; Only a row that names a device can become an additional disk.
+         (when (and (string? device)
+                    (string-prefix? "/dev/" device)
+                    (not (equal? device system-disk))
+                    (not (string-null? device)))
+           (let ((entry (assoc-ref by-device device)))
+             (hashq-set!
+              by-device device
+              (cons (cons 'mount-point
+                          (if (string-null? mount-point) "/" mount-point))
+                    (append (list (cons 'size size)
+                                  (cons 'filesystem filesystem))
+                            entry)))))))
+     mount-rows)
+    (hash-map->list
+     (lambda (device partitions)
+       (list (cons 'device device)
+             ;; Consent is per disk: a disk the operator listed is a disk
+             ;; they asked to be written.
+             (cons 'erase #t)
+             (cons 'table-type 'gpt)
+             (cons 'partitions (reverse partitions))))
+     by-device)))
+
 (define (page-apply-storage wizard values)
+  ;; Values are in page-fields order, sections included.  A section occupies
+  ;; its slot with an empty value, so the offsets below are the positions the
+  ;; page actually emits (docs/pages.md, "Sections"):
+  ;;
+  ;;   0 section "System disk"
+  ;;   1 disk   2 layout   3 table   4 filesystem   5 esp   6 swap
+  ;;   7 encrypt          8 root mount options
+  ;;   9 section "Additional disks"         10 disks table
+  ;;  11 section "Partitions on additional disks"  12 partitions table
+  ;;  13 section "Consent"                  14 erase
   (let* ((labels (disk-labels))
-         (chosen (%at values 0 (if (pair? labels) (car labels) "")))
+         (chosen (%at values 1 (if (pair? labels) (car labels) "")))
          (index (or (list-index (lambda (l) (equal? l chosen)) labels) 0))
          (entries (whole-disks))
          (disk (if (< index (length entries))
                    (disk-name (list-ref entries index))
                    ""))
-         (mode (if (equal? (%at values 1 "standard partitions") "LVM")
+         (mode (if (equal? (%at values 2 "standard partitions") "LVM")
                    'lvm 'simple))
-         (encrypt? (equal? (%at values 6 "no") "yes (LUKS1)"))
-         (table (if (equal? (%at values 7 "gpt") "msdos") 'msdos 'gpt))
+         (table (if (equal? (%at values 3 "gpt") "msdos") 'msdos 'gpt))
+         (filesystem (%at values 4 (fs-default)))
+         (encrypt? (equal? (%at values 7 "no") "yes (LUKS1)"))
+         (disks (or (%at values 10 '()) '()))
+         (partitions (or (%at values 12 '()) '()))
+         (erase-raw (%at values 14 #f))
+         (erase? (if (string? erase-raw)
+                     (member erase-raw '("yes" "on" "true"))
+                     (and erase-raw #t)))
          (answer (storage-answers mode disk
-                                  #:esp-size (%at values 3 1024)
-                                  #:swap-size (%at values 4 0)
-                                  #:root-size (%at values 5 0)
-                                  #:filesystem (%at values 2 (fs-default))
+                                  #:esp-size (value->integer (%at values 5 1024) 1024)
+                                  #:swap-size (value->integer (%at values 6 0) 0)
+                                  ;; The root's size is no longer a field of its
+                                  ;; own: the system disk takes the rest, which
+                                  ;; is what contract.md means by 0.
+                                  #:root-size 0
+                                  #:filesystem filesystem
                                   #:table-type table
                                   #:options (%at values 8 ""))))
     (wizard-next
-     (if (not encrypt?)
-         (wizard-set wizard 'storage answer)
-         (wizard-set wizard 'storage
-                     (append answer
+     (wizard-set wizard 'storage
+                 (append answer
+                         (if encrypt?
                              (list (cons 'encryption
                                          (list (cons 'mode 'luks)
-                                               (cons 'name "cryptroot")
-                                               (cons 'passphrase
-                                                     (%at values 9 "")))))))))))
+                                               (cons 'name "cryptroot"))))
+                             '())
+                         ;; Two tables, two levels: a disk carries its own
+                         ;; consent and table type, and the partitions that
+                         ;; name it are its own (contract.md, storage.mounts).
+                         (list (cons 'mounts
+                                     (disks->mounts disks partitions
+                                                    (%at values 1 ""))))
+                         ;; One consent, one disk.
+                         (list (cons 'erase (if erase? #t #f))))))))
+
+(define (disks->mounts disks partitions system-disk)
+  "DISKS and PARTITIONS as contract.md's storage.mounts: one entry per disk,
+each with its erase flag, table type and the partitions that name it.
+
+A disk row is (Device Erase Table-type); a partition row is (Disk Mount-point
+Filesystem Size) followed by its detail cells.  A partition whose Disk cell
+names no disk row is dropped rather than invented — the page reports it, the
+answer does not guess."
+  (map (lambda (disk-row)
+         (let* ((device (%at disk-row 0 ""))
+                (erase-raw (%at disk-row 1 #f))
+                (erase? (if (string? erase-raw)
+                            (and (member erase-raw '("yes" "on" "true")) #t)
+                            (and erase-raw #t)))
+                (table-type (if (equal? (%at disk-row 2 "gpt") "msdos")
+                                'msdos 'gpt))
+                (mine (filter (lambda (row) (equal? (%at row 0 "") device))
+                              partitions)))
+           (list (cons 'device device)
+                 (cons 'erase erase?)
+                 (cons 'table-type table-type)
+                 (cons 'partitions
+                       (map (lambda (row)
+                              (append
+                               (list (cons 'mount-point (%at row 1 "/"))
+                                     (cons 'filesystem (%at row 2 (fs-default))))
+                               (let ((size (value->integer (%at row 3 0) 0)))
+                                 (if (positive? size)
+                                     (list (cons 'size size))
+                                     '()))
+                               (let ((options (%at row 4 "")))
+                                 (if (string-null? options)
+                                     '()
+                                     (list (cons 'options options))))
+                               (let ((enc (%at row 5 #f)))
+                                 (if (if (string? enc)
+                                         (member enc '("yes" "on" "true"))
+                                         (and enc #t))
+                                     (list (cons 'encrypt #t))
+                                     '()))))
+                            mine)))))
+       disks))
 
 (define (page-apply-source wizard values)
-  (let* ((urls (%lines (%at values 0 "")))
-         (certificates (%lines (%at values 1 "")))
-         (proxy (%at values 2 ""))
-         ;; A line naming the project's own builders is an official source;
-         ;; anything else the operator typed is what they said it was — a
-         ;; mirror or a `guix publish' instance, both tried in the order given.
-         (services (map (lambda (url)
-                          (list (cons 'url url)
-                                (cons 'kind
-                                      (if (string-contains url "guix.gnu.org")
-                                          'official
-                                          'mirror))))
-                        urls)))
+  ;; Values are in page-fields order, sections included (docs/pages.md,
+  ;; "Sections"):
+  ;;   0 section   1 substitutes   2 section   3 channels
+  ;;   4 section   5 certificates  6 section   7 proxy   8 no_proxy
+  (let* ((service-rows (%at values 1 '()))
+         (channel-rows (%at values 3 '()))
+         (certificate-rows (%at values 5 '()))
+         (proxy (%at values 7 ""))
+         (no-proxy (%at values 8 ""))
+         ;; Each row is (Name URL Kind Key) as the table collected it.  The
+         ;; kind the operator chose is what they said it was; nothing is
+         ;; guessed from the URL.
+         (services (map (lambda (row)
+                          (let ((name (%at row 0 ""))
+                                (url (%at row 1 ""))
+                                (kind (%at row 2 "official"))
+                                (key (%at row 3 "")))
+                            (append
+                             (list (cons 'name name)
+                                   (cons 'url url)
+                                   (cons 'kind (string->symbol kind)))
+                             (if (string-null? key)
+                                 '()
+                                 (list (cons 'key key))))))
+                        service-rows))
+         (channels (map (lambda (row)
+                          (list (cons 'channel (%at row 0 ""))
+                                (cons 'pin (%at row 1 ""))))
+                        channel-rows))
+         (certificates (map (lambda (row)
+                              (list (cons 'name (%at row 0 ""))
+                                    (cons 'source
+                                          (string->symbol (%at row 1 "file")))
+                                    (cons 'subject (%at row 2 ""))))
+                            certificate-rows)))
     (wizard-next
      (wizard-set
       (wizard-set wizard 'source
                   (append (list (cons 'substitute-services services))
+                          (if (null? channels) '() (list (cons 'channels channels)))
                           (if (null? certificates)
                               '()
                               (list (cons 'tls-certificates certificates)))))
-      'proxy (if (string-null? proxy) #f proxy)))))
+      'proxy (let ((hosts (filter (lambda (s) (not (string-null? s)))
+                                  (map string-trim-both
+                                       (string-split no-proxy #\,)))))
+               (cond ((string-null? proxy) #f)
+                     ((null? hosts)
+                      ;; answers.scm wants an association list, not a bare
+                      ;; URL: both readers call assq-ref on it.
+                      (list (cons 'http proxy) (cons 'https proxy)))
+                     (else
+                      (list (cons 'http proxy) (cons 'https proxy)
+                            (cons 'no-proxy hosts)))))))))
 
 (define (page-apply-desktop wizard values)
-  ;; values: one flag per environment in `page-fields' order, then the
-  ;; action the list ends with.
+  ;; values: one flag per environment in `page-fields' order.
+  ;;
+  ;; The answer shape is contract.md's (desktop (environments . (...))), the
+  ;; same shape the console path writes.  A bare list here made answers.scm
+  ;; refuse the whole install with "desktop must be an association list" —
+  ;; at the Confirm button, long after the page was left.
   (let* ((symbols '(gnome xfce mate plasma sway i3))
          (flags (take (append values (make-list (length symbols) #f))
                       (length symbols)))
-         (chosen (filter-map (lambda (pair) (and (car pair) (cadr pair)))
-                             (zip flags symbols))))
+         ;; A checkbox arrives as "yes"/"no" over the wire and as #t/#f from
+         ;; the console.  "no" is a non-empty string and therefore true in
+         ;; Scheme, so the value has to be READ, not tested — otherwise every
+         ;; environment is chosen and the profile disagrees with the answer.
+         (ticked? (lambda (value)
+                    (cond ((boolean? value) value)
+                          ((string? value) (equal? value "yes"))
+                          (else (and value #t)))))
+         (chosen (filter-map (lambda (flag symbol)
+                               (and (ticked? flag) symbol))
+                             flags symbols)))
     (wizard-next
-     (let ((w (wizard-set wizard 'desktop chosen)))
+     (let ((w (wizard-set wizard 'desktop
+                          (list (cons 'environments chosen)))))
        (wizard-set w 'profile (if (null? chosen) "headless" "desktop"))))))
 
+(define (profile-from-answers answers)
+  "The profile the answers imply (docs/pages.md, page 6).
+
+`desktop` when the Desktop page chose an environment, `headless` when it chose
+none.  This is the ONE place the profile is decided: the desktop page records
+the environments and this function reads them.  Two pages writing `profile` is
+how they came to disagree.
+
+`custom` is a value of the contract, not a state this derivation invents: an
+answer file may say it, and the page shows it as such, but choosing it in the
+browser is a decision about the package list, which that page expresses
+through the groups and the extra names themselves."
+  (let* ((declared (assq-ref answers 'profile))
+         (envs (let ((desktop (assq-ref answers 'desktop)))
+                 (and desktop (assq-ref desktop 'environments)))))
+    (if (equal? declared "custom")
+        "custom"
+        (if (pair? envs) "desktop" "headless"))))
+
 (define (page-apply-software wizard values)
-  ;; values: base profile, package groups, extra packages, manifest.  The
-  ;; manifest belongs to the software answer — %known-keys admits no
-  ;; top-level manifest, and check-software validates it inside.
-  (let ((software (list (cons 'package-groups (%lines (%at values 1 "")))
-                        (cons 'extra-packages (%lines (%at values 2 "")))
-                        (cons 'manifest
-                              (let ((m (%at values 3 "")))
-                                (if (string-null? m) #f m))))))
+  ;; Values in page-fields order (docs/pages.md, page 6):
+  ;;   0 the derived profile, a note and never a setting
+  ;;   1 the custom switch   2 package groups   3 extra packages   4 manifest
+  ;;
+  ;; The profile is NOT read from this page: it is derived from the Desktop
+  ;; page's choice, and this page only records whether the operator asked for
+  ;; a custom package set.  The manifest belongs to the software answer —
+  ;; %known-keys admits no top-level manifest, and check-software validates it
+  ;; inside.
+  (let* ((custom-raw (%at values 1 #f))
+         (custom? (if (string? custom-raw)
+                      (equal? custom-raw "yes")
+                      (and custom-raw #t)))
+         (software (list (cons 'package-groups (%lines (%at values 2 "")))
+                         (cons 'extra-packages (%lines (%at values 3 "")))
+                         (cons 'manifest
+                               (let ((m (%at values 4 "")))
+                                 (if (string-null? m) #f m)))))
+         ;; The profile follows the Desktop page unless the operator asked for
+         ;; a custom package set; `custom' is the contract's word for that, and
+         ;; it is the only case where this page decides it.
+         (profile (cond (custom? "custom")
+                        ((pair? (let ((d (assq-ref (wizard-answers wizard)
+                                                   'desktop)))
+                                  (and d (assq-ref d 'environments))))
+                         "desktop")
+                        (else "headless"))))
     (wizard-next
      (wizard-set (wizard-set wizard 'software software)
-                 'profile (%at values 0 "headless")))))
+                 'profile profile))))
+
+(define (value->integer value fallback)
+  "VALUE as an integer.  A value that crossed the wire arrives as a string,
+even when the menu offered numbers: the console path kept it an integer, and
+the web path must not hand Guile a string where a number belongs."
+  (cond ((integer? value) value)
+        ((string? value)
+         (or (string->number (string-trim-both value)) fallback))
+        ((number? value) (inexact->exact value))
+        (else fallback)))
 
 (define (page-apply-boot wizard values)
   ;; values: bootloader, kernel package, kernel arguments, menu timeout,
@@ -420,9 +976,12 @@ one-per-line field."
                              (%at values 0 (symbol->string (firmware-bootloader)))))
                       (cons 'kernel (string->symbol (%at values 1 "linux-libre")))
                       (cons 'extra-kernel-arguments (%lines (%at values 2 "")))
-                      (cons 'timeout (%at values 3 5))
+                      ;; Numbers stay numbers: the wire carries text, so the
+                      ;; page is where the type is put back.
+                      (cons 'timeout (value->integer (%at values 3 5) 5))
                       (cons 'update-nvram (not (equal? (%at values 5 "yes") "no")))
-                      (cons 'keep-generations (%at values 6 5)))
+                      (cons 'keep-generations
+                            (value->integer (%at values 6 5) 5)))
                 (if serial?
                     (list (cons 'terminal-outputs '(console serial))
                           (cons 'terminal-inputs '(serial)))
@@ -430,21 +989,88 @@ one-per-line field."
     (wizard-next (wizard-set wizard 'boot boot))))
 
 (define (page-apply-network wizard values)
-  (let* ((static? (equal? (%at values 1 "Automatic (DHCP)") "Static"))
-         (w (wizard-set (wizard-set wizard 'host-name (%at values 0 "gradus"))
-                        'network
-                        (list (cons 'management (if static? 'static 'dhcp))
-                              (cons 'interface (%at values 2 "eno1"))
-                              (cons 'address (%at values 3 "192.168.1.10/24"))
-                              (cons 'gateway (%at values 4 "192.168.1.1"))
-                              (cons 'name-servers
-                                    (%lines (%at values 5 "1.1.1.1")))))))
-    (wizard-next w)))
+  ;; values: host name, then the connections table (docs/pages.md, page 7).
+  ;;
+  ;; A row is its summary cells followed by its detail cells: interface,
+  ;; kind, method, role, then security, SSID, address, gateway, DNS and the
+  ;; row's own EAP settings.  The summary is what the table shows; the detail
+  ;; is what the row's page collects.  One row is always the whole record.
+  ;;
+  ;; The answer keeps contract.md's single (network ...): the row marked as
+  ;; the management connection becomes it.  Nothing here picks "the first
+  ;; row"; that would be choosing a network on the operator's behalf.
+  (let* ((host (or (%at values 0 "gradus") "gradus"))
+         (rows (or (%at values 1 '()) '()))
+         (marked (find (lambda (row) (equal? (%at row 3 "member") "management"))
+                       rows)))
+    (if (not marked)
+        ;; Nothing is marked: stay on this page rather than choosing for the
+        ;; operator.  A wizard that does not advance is what "the page
+        ;; requires a marked row before it will continue" means.
+        wizard
+        (let* ((interface (%at marked 0 "eth0"))
+               (method (%at marked 2 "dhcp"))
+               (security (%at marked 4 "none"))
+               (ssid (%at marked 5 ""))
+               (address (%at marked 6 ""))
+               (gateway (%at marked 7 ""))
+               (dns (%at marked 8 ""))
+               (network
+                (append
+                 (list (cons 'management (string->symbol method))
+                       (cons 'interface interface))
+                 ;; Address and gateway belong to static networking and to
+                 ;; nothing else: answers.scm refuses them next to dhcp.
+                 (if (equal? method "static")
+                     (list (cons 'address address)
+                           (cons 'gateway gateway))
+                     '())
+                 (if (string-null? dns)
+                     '()
+                     (list (cons 'name-servers
+                                 (filter (lambda (s) (not (string-null? s)))
+                                         (map string-trim-both
+                                              (string-split dns #\space))))))
+                 (if (and (member security '("wpa-psk" "wpa-eap"))
+                          (not (string-null? ssid)))
+                     (list (cons 'ssid ssid))
+                     '())
+                 (if (member security '("wpa-psk" "wpa-eap"))
+                     (list (cons 'security (string->symbol security)))
+                     '())))
+               ;; 802.1X belongs to the row that carries it.
+               (eap (and (equal? security "wpa-eap")
+                         (let ((eap-method (%at marked 9 "PEAP"))
+                               (eap-inner (%at marked 10 "MSCHAPv2"))
+                               (identity (%at marked 11 ""))
+                               (anonymous (%at marked 12 ""))
+                               (password (%at marked 13 ""))
+                               (client-cert (%at marked 14 ""))
+                               (ca (%at marked 15 "")))
+                           (append
+                            (list (cons 'eap-method (string->symbol eap-method))
+                                  (cons 'eap-inner (string->symbol eap-inner))
+                                  (cons 'identity identity))
+                            (if (string-null? anonymous) '()
+                                (list (cons 'anonymous-identity anonymous)))
+                            (if (string-null? password) '()
+                                (list (cons 'password password)))
+                            (if (string-null? client-cert) '()
+                                (list (cons 'client-certificate client-cert)))
+                            ;; An empty CA means "the server is not verified",
+                            ;; which the page states.  It is a value.
+                            (list (cons 'ca-certificate
+                                        (if (string-null? ca) #f ca))))))))
+          (wizard-next
+           (wizard-set
+            (wizard-set wizard 'host-name host)
+            'network
+            (if eap (append network (list (cons 'eap eap))) network)))))))
 
 (define (page-apply-users wizard values)
   ;; values: name, password, password again, root password, root password
-  ;; again, root ssh policy, root ssh key.  The repeats are compared here so
-  ;; that no front end can skip the check.
+  ;; again, root ssh policy, then the authorised-keys table.  The repeats are
+  ;; compared here so that no front end can skip the check.
   (let* ((name (%at values 0 "user"))
          (password (%at values 1 ""))
          (password-again (%at values 2 ""))
@@ -452,9 +1078,17 @@ one-per-line field."
          (root-again (%at values 4 ""))
          (policy (or (cdr (assoc (%at values 5 "disabled") %root-ssh-policies))
                      'disabled))
-         (keys (if (eq? policy 'key-only)
-                   (list (%at values 6 ""))
-                   '()))
+         ;; The key table's rows: (Source Where Key).  A key is either
+         ;; authorised for the user or for root; the page shows which, and the
+         ;; answer keeps them apart rather than merging them.
+         (key-rows (or (%at values 6 '()) '()))
+         (keys (filter (lambda (s) (not (string-null? s)))
+                       (map (lambda (row) (%at row 2 "")) key-rows)))
+         (root-keys (filter (lambda (s) (not (string-null? s)))
+                            (map (lambda (row) (%at row 2 ""))
+                                 (filter (lambda (row)
+                                           (equal? (%at row 1 "user") "root"))
+                                         key-rows))))
          (s (salt)))
     (unless (equal? password password-again)
       (error "the two user passwords do not match"))
@@ -468,7 +1102,7 @@ one-per-line field."
        (wizard-set
         (wizard-set (wizard-set w 'root-password (crypt root s))
                     'root-ssh policy)
-        'root-ssh-keys keys)))))
+        'root-ssh-keys root-keys)))))
 
 (define (page-apply step wizard values)
   "The wizard that results from submitting VALUES to STEP.  The answer shape

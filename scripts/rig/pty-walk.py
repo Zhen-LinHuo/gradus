@@ -76,8 +76,10 @@ def read_until(fd, markers, timeout):
 
 def main():
     pid, fd = spawn()
+    seen = b""
     for i, (markers, keys) in enumerate(STEPS):
         hit, buf = read_until(fd, markers, 90 if i == 0 else 45)
+        seen += buf
         if hit is None:
             sys.stderr.write(f"step {i}: none of {markers} appeared; saw:\n")
             sys.stderr.write(buf.decode("utf-8", "replace") + "\n")
@@ -88,7 +90,16 @@ def main():
                 os.write(fd, ch.encode())
                 time.sleep(0.05)
     os.waitpid(pid, 0)
-    print("walkthrough OK: all pages reached, validation mode, nothing written")
+    # What the console front end owes the install engine is a plan: the pages
+    # are one half of an install, and the engine that carries a plan out is
+    # proven separately.  A walkthrough that reaches the last page but prints
+    # no plan has not handed anything over.
+    text = seen.decode("utf-8", "replace")
+    if "-> /" not in text:
+        sys.stderr.write("FAIL: the console front end printed no plan\n")
+        sys.stderr.write(text[-800:] + "\n")
+        return 1
+    print("walkthrough OK: all pages reached, a plan printed, nothing written")
     return 0
 
 

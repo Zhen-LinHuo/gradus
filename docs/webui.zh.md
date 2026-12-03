@@ -90,6 +90,7 @@ AGPL-3.0 承载不了它们。并且它的来源必须在此具名，使读者�
 
 | 方法 | 路径 | 用途 |
 |:--|:--|:--|
+| POST | `/api/pair` | 用配对码换取会话 cookie——LAN 监听器上其他端点都要求它；它是唯一开放的路由 |
 | GET | `/api/wizard` | 当前步骤、其字段、字段值与选项列表 |
 | POST | `/api/wizard/next` | 前进一个步骤；执行该步骤的校验 |
 | POST | `/api/wizard/back` | 后退一个步骤 |
@@ -138,12 +139,86 @@ AGPL-3.0 承载不了它们。并且它的来源必须在此具名，使读者�
 | `GET /api/review` | `<review prepared="no">…<summary><row><key>…</key><value>…</value></row>…</summary></review>` |
 | `GET /api/progress` | `<progress stage="idle"><log>…</log></progress>` |
 
-`kind` 只能是 `menu`、`text`、`password`、`check`、`action` 之一。值按字段顺序
+`kind` 只能是 `text`、`secret`、`menu`、`check`、`multi`、`table`、`action`
+与 `note`——即 `pages.md` 定义的那套词汇，也就是全部。值按字段顺序
 传递，因为那正是 `page-fields` 产出它们的顺序、也是 `page-apply` 接收它们的顺序
 —— 与控制台读取的顺序相同。
 
 声明了实体（`<!DOCTYPE`）的请求体会在解析器看到之前被拒绝：Guile 的解析器会解析
 外部实体，而一个请求绝不应该指定本机上的文件。
+
+### 表格、分组与汇总块（线格式）
+
+一个 `table` 控件携带它的列、它的行，以及本页允许的行操作。行以 `<row>` 传递，
+单元格按列顺序以 `<cell>` 传递，菜单列与字段一样用 `<option>` 列出选项：
+
+```xml
+<field label="替代服务" kind="table">
+  <column name="Name" kind="text"/>
+  <column name="URL" kind="text"/>
+  <column name="Kind" kind="menu">
+    <option>official</option><option>mirror</option><option>builder</option>
+  </column>
+  <actions><action>add</action><action>edit</action>
+           <action>remove</action><action>up</action><action>down</action></actions>
+  <detail>
+    <column name="Key" kind="text"/>
+    <column name="Test result" kind="text"/>
+  </detail>
+  <row><cell>sjtu</cell><cell>https://mirror.sjtu.edu.cn/guix</cell>
+       <cell>mirror</cell><cell></cell><cell></cell></row>
+</field>
+```
+
+`<detail>` 是**行页**收集的列：表格只显示摘要列，`edit` 打开该行的页面。
+没有 `<detail>` 的表格把所有内容都放在摘要列里。只读汇总表就是**没有 `<actions>`**
+的同一个元素——前端渲染行，不画按钮。
+
+**分组**是只有标题的控件，它开启一段控件；页面结束时关闭该段。它像任何无值控件
+一样在值列表里贡献一个空值，因此真实值的位置不会移动：
+
+```xml
+<field label="System disk" kind="section" value=""/>
+```
+
+**「安装设置」屏**是一页，其控件是 `summary`。每个 summary 指名它所代表的页面，
+所以「更改」是一次跳转，而不是另一种调用：
+
+```xml
+<wizard step="settings" index="1" …>
+  <fields>
+    <field kind="summary" label="本地化" page="locale">
+      <row key="语言"><value>English</value></row>
+      <row key="键盘"><value>us</value></row>
+    </field>
+    <field kind="summary" label="存储" page="storage" read_only="no">
+      <row key="磁盘"><value>/dev/vda（24 GiB）</value></row>
+    </field>
+    <field kind="summary" label="live 环境" page="" read_only="yes">
+      <row key="固件"><value>BIOS</value></row>
+    </field>
+    <field kind="action" label="查看声明" value=""/>
+    <field kind="action" label="安装" value=""/>
+  </fields>
+</wizard>
+```
+
+summary **不携带任何值**：它的行是其它页面拥有的答案的渲染，把它们回传，等于给同一个
+设置安排第二个写者（`pages.md` 规则 4）。`page` 属性是「更改」要打开的页面；
+为空表示该块不可打开，`read_only="yes"` 对否则会提供该动作的前端明说这一点。
+
+「安装设置」屏**没有「下一步」**：跳到 `install` 是唯一的前进方式，用
+`POST /api/wizard/jump` 指向安装步骤来完成。
+
+### 从设置到安装
+
+「安装设置」屏上按「安装」即调用 `POST /api/install/begin`
+（`contract.md` 的擦除同意）：声明被准备好，审查变为 `prepared="yes"`，
+随后进入 Install 屏。Install 屏提供**开始**，调用 `POST /api/install/run`，
+并持续读取 `GET /api/progress`，直到日志显示安装完成。
+
+从设置屏跳到任一子页**不需要回答任何东西**；返回时回到设置屏。
+跳到 Install 而声明尚未准备好，会被 `409` 拒绝并给出原因。
 
 ## 可达性
 
@@ -151,6 +226,10 @@ AGPL-3.0 承载不了它们。并且它的来源必须在此具名，使读者�
 控制台 TUI 通过串口服务的无头场景，改由 HTTP 提供。地址与自签名证书的指纹
 打印在被安装机器的控制台上，因为一张无人能核验的证书，等于邀请别人把 root
 口令敲进错误的页面。
+
+监听地址是一个**参数**而非常量：只有本机要访问时用 `127.0.0.1`；live 介质上用
+`0.0.0.0`——介质自己没有浏览器，页面要从网络上另一台机器读取，绑 loopback 就没有
+可连之处。
 
 ## 两种机器
 

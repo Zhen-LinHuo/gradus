@@ -42,6 +42,7 @@ D=/tmp/gradus-src-$(echo $CONS | tr -c a-zA-Z0-9 _)
 mkdir -p $D && tar xzf /etc/gradus-src.tar.gz -C $D
 cd $D
 export GRADUS_WEB_ROOT=$D/gradus/web
+export GRADUS_WEB_ADDRESS=0.0.0.0
 echo gradus-diag-begin >/dev/console
 df -h / /var /var/log 2>&1 | sed 's/^/diag: /' >/dev/console
 mount | grep -E ' / | /var|overlay|tmpfs' | sed 's/^/diag: /' >/dev/console
@@ -83,48 +84,21 @@ echo gradus-installer-exit-$? >/dev/console
 sleep 15
 "))
 
-(operating-system
-  (host-name "gradus-live")
-  (timezone "UTC")
-  (locale "en_US.utf8")
-  (bootloader (bootloader-configuration
-               (bootloader grub-bootloader)
-               (targets '("/dev/sda"))
-               (terminal-outputs '(console serial))
-               (serial-unit 0)
-               (serial-speed 115200)))
-  (file-systems (cons (file-system
-                        (mount-point "/")
-                        (device "/dev/sda1")
-                        (type "ext4"))
-                      %base-file-systems))
-  (kernel-arguments '("console=ttyS0" "quiet"))
-  (packages (append (map specification->package
-                         '("parted" "cryptsetup" "dosfstools" "e2fsprogs"
-                           "util-linux" "tmux" "guile" "guile-ncurses"
-                           "gnutls"
-                           "btrfs-progs" "xfsprogs" "nano"))
-                    %base-packages))
-  (services
-   (append
+;; The live medium's services, named so the DVD variant can append to
+;; them: operating-system-services cannot be called on an OS that has no
+;; root file system (guix system image injects one later).
+(define live-services
+  (append
     (list (extra-special-file "/etc/gradus-src.tar.gz"
                               (local-file "../.build/gradus-src.tar.gz"))
           (extra-special-file "/root/.bash_profile" %live-profile)
           (service dhcpcd-service-type))
     %baked-answers
+    ;; No substitute URLs are set here: a live image ships to strangers and
+    ;; cannot name a mirror belonging to one network.  The medium uses Guix's
+    ;; own hosts, and an operator who needs another source adds it on the
+    ;; Source page, which the answers carry into the install.
     (modify-services %base-services
-            ;; The guest otherwise uses Guix's default substitute hosts, which
-            ;; are unreachable from this network (TLS handshake fails) — and
-            ;; without substitutes it builds guix from source, which does not
-            ;; fit the medium's 3.9G writable root.  Point it at the mirrors
-            ;; this fleet already uses.
-            (guix-service-type config =>
-                               (guix-configuration
-                                (inherit config)
-                                (substitute-urls
-                                 (list "https://cache01.wrt.astra-lab.org:10443/guix"
-                                       "https://ds425plus.nb.internal/cache/guix/"
-                                       "https://mirrors.sjtug.sjtu.edu.cn/guix"))))
             (mingetty-service-type config =>
                                (mingetty-configuration
                                 (inherit config)
@@ -132,4 +106,33 @@ sleep 15
             (agetty-service-type config =>
                                (agetty-configuration
                                 (inherit config)
-                                (auto-login "root")))))))
+                                (auto-login "root"))))))
+
+(define live-os
+  (operating-system
+    (host-name "gradus-live")
+  (timezone "UTC")
+  (locale "en_US.utf8")
+  ;; The live medium boots from the CD (sr0) with its root in an overlayfs on
+  ;; tmpfs: there is no real disk to install a bootloader onto.  Declaring a
+  ;; target is what made Guix mount the first virtio disk (/dev/vda) as if it
+  ;; were the system — which the installer then refused to write to, because it
+  ;; was right.  An ISO image carries its own boot apparatus; the field stays
+  ;; because the operating-system form requires it, with no target.
+  (bootloader (bootloader-configuration
+               (bootloader grub-bootloader)
+               (terminal-outputs '(console serial))
+               (serial-unit 0)
+               (serial-speed 115200)))
+  (file-systems %base-file-systems)
+  (kernel-arguments '("console=ttyS0" "quiet"))
+  (packages (append (map specification->package
+                         '("parted" "cryptsetup" "dosfstools" "e2fsprogs"
+                           "util-linux" "lvm2" "tmux" "guile" "guile-ncurses"
+                           "gnutls"
+                           "btrfs-progs" "xfsprogs" "nano"))
+                    %base-packages))
+  (services live-services))
+)
+
+live-os
