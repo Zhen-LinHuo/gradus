@@ -23,6 +23,13 @@
   (test-assert "VERSION is found beside the tree root"
     (and %version-file (file-exists? %version-file)))
 
+  ;; The packaged installer loads this module from bytecode, where
+  ;; `current-filename' is #f: an installed gradus answered 0.0.0-unknown while
+  ;; the checkout answered correctly.  The file is found through the load path
+  ;; now, and this says so — the load path is the one thing both layouts share.
+  (test-assert "the version file is found through the load path"
+    (and %version-directory (member %version-directory %load-path)))
+
   (test-equal "the value is VERSION's, trimmed"
     (call-with-input-file %version-file
       (lambda (port) (string-trim-both (get-string-all port))))
