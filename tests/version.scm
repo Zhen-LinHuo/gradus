@@ -12,6 +12,7 @@
              (srfi srfi-1)
              (ice-9 textual-ports)
              (ice-9 string-fun)
+             (ice-9 regex)
              (gradus version))
 
 (define runner (test-runner-simple))
@@ -41,5 +42,27 @@
   (test-equal "the contract version is 1"
     1
     %contract-version)
+
+  ;; The documents restate the product version, so they are where it drifts
+  ;; to: they said 0.3.0 while VERSION said 0.5.0.  The check reads the first
+  ;; lines of each document and looks for the number VERSION holds.
+  ;;
+  ;; A substring, not a regex on the surrounding words: the Chinese pages carry
+  ;; the version behind their own label, and a source file that names it in
+  ;; Chinese does not survive a build with no UTF-8 locale.
+  (define (head text lines)
+    (let loop ((rest (string-split text #\newline)) (left lines) (acc '()))
+      (if (or (zero? left) (null? rest))
+          (string-join (reverse acc) "\n")
+          (loop (cdr rest) (- left 1) (cons (car rest) acc)))))
+
+  (for-each
+   (lambda (file)
+     (test-assert (string-append file " states the product version")
+       (and (file-exists? file)
+            (string-contains (head (call-with-input-file file get-string-all) 12)
+                             %version))))
+   '("docs/architecture.md" "docs/contract.md" "docs/implementation.md"
+     "docs/architecture.zh.md" "docs/contract.zh.md" "docs/implementation.zh.md"))
 
   (test-end "version"))

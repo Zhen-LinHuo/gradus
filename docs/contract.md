@@ -5,7 +5,7 @@ what it produces, and what it promises. Anything that consumes the installer —
 an automated pipeline, a CI job, a human with a USB stick — may rely on this file
 and on nothing else.
 
-Contract version: **1**. Product version: **0.3.0**.
+Contract version: **1**. Product version: **0.6.0**.
 
 Which parts of this contract the software implements today is tracked in the
 roadmap in `README.md`. This file states the contract; it does not narrate

@@ -39,7 +39,7 @@ installs, so it needs a network.
 
 ```sh
 # write it (the device, not a partition)
-sudo dd if=guix-system-gradus-0.5.0-x86_64-netinst.iso of=/dev/sdX bs=4M status=progress oflag=sync
+sudo dd if=guix-system-gradus-<version>-x86_64-netinst.iso of=/dev/sdX bs=4M status=progress oflag=sync
 ```
 
 To install without a network, build the DVD — it carries every guided
@@ -48,7 +48,7 @@ several gigabytes and is not published; build it from the tag:
 
 ```sh
 git clone https://github.com/Zhen-LinHuo/gradus && cd gradus
-git checkout v0.5.0
+git checkout v<version>
 guix shell -m release/guix.scm -- make dvd-iso
 ```
 
@@ -79,7 +79,7 @@ guix git authenticate <intro-commit> <fingerprint> -r <clone-of-capsa>
 Each release carries `gradus-<version>-SHA256SUMS`:
 
 ```sh
-sha256sum -c gradus-0.5.0-SHA256SUMS
+sha256sum -c gradus-<version>-SHA256SUMS
 ```
 
 CI builds the images and writes the checksums; it does not hold a signing key,

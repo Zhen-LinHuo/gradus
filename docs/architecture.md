@@ -8,7 +8,7 @@ front end (`gradus/server.scm` over `gradus/web/`) are both frontends: the
 former speaks a terminal, the latter speaks XML over the wizard state
 machine, and neither may change the core to do it.
 
-Contract version: **1**. Product version: **0.3.0**.
+Contract version: **1**. Product version: **0.6.0**.
 
 ## Design pattern
 

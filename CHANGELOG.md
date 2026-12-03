@@ -6,6 +6,8 @@ numbering is [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.6.0] — 2026-12-04
+
 ### Added
 
 - **The command line the contract specifies**: `--target`, `--erase`, `--yes`,
@@ -18,6 +20,13 @@ numbering is [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   disk nobody asked it to. `--config` and `--answers` are refused together, and
   `--target` is refused with `--config`: that mode installs the declaration
   exactly as written.
+
+- **Channels**: an ordered table of channels, each a name or repository URL with
+  an optional commit pin. The installer writes the channel file Guix reads,
+  applies it with `guix pull -C` before installing, keeps it on the target at
+  `/etc/gradus/channels.scm`, and records the commit each channel resolved to in
+  provenance. A pin must be a commit — a branch name is refused, because "the
+  latest" is what a target should stop chasing.
 
 ## [0.5.0] — 2026-12-03
 
@@ -45,12 +54,6 @@ on it afterwards.
 - **Substitutes, proxy and certificates**: substitute services with their
   signing keys, an HTTP proxy, and TLS certificates to trust — applied to the
   live installation and written into the installed system.
-- **Channels**: an ordered table of channels, each a name or repository URL with
-  an optional commit pin. The installer writes the channel file Guix reads,
-  applies it with `guix pull -C` before installing, keeps it on the target at
-  `/etc/gradus/channels.scm`, and records the commit each channel resolved to in
-  provenance. A pin must be a commit — a branch name is refused, because "the
-  latest" is what a target should stop chasing.
 - **Files and hooks**: files written into the target, with their mode, and
   pre/post-install scripts.
 - **Web front end**: the installer serves itself to a browser, with a pairing
@@ -80,5 +83,6 @@ on it afterwards.
   kernel modules are not included; a channel that provides them can be added
   by the operator afterwards.
 
-[Unreleased]: https://github.com/Zhen-LinHuo/gradus/compare/v0.5.0...development
+[Unreleased]: https://github.com/Zhen-LinHuo/gradus/compare/v0.6.0...development
+[0.6.0]: https://github.com/Zhen-LinHuo/gradus/releases/tag/v0.6.0
 [0.5.0]: https://github.com/Zhen-LinHuo/gradus/releases/tag/v0.5.0
