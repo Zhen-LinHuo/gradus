@@ -27,7 +27,7 @@ The pattern is **model–view–controller over a finite state machine**.
   the browser, and it lives next to the page that owns the value, not in a
   front end.
 - **View** — the frontends. They render the model and report input; they never
-  compute it. The ncurses TUI, the planned web front end and the
+  compute it. The ncurses TUI, the web front end and the
   `--config`/`--answers` CLI are three views of the same model.
 - **Controller** — the state machines. `wizard.scm` decides which page follows
   which and how far back reaches; `review.scm` decides when a declaration is
