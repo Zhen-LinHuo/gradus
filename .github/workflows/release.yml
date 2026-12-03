@@ -180,7 +180,7 @@ jobs:
             printf 'guided install finishes without a network.  It is not published:\n'
             printf 'build it from this tag.\n\n'
             printf '```\ngit clone https://github.com/Zhen-LinHuo/gradus.git\n'
-            printf 'cd gradus && git checkout %s\nguix shell -m guix.scm -- make dvd-iso\n```\n' "$tag"
+            printf 'cd gradus && git checkout %s\nguix shell -m release/guix.scm -- make dvd-iso\n```\n' "$tag"
           } > /tmp/notes.md
           gh release edit "$tag" --notes-file /tmp/notes.md
 
