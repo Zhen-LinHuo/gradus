@@ -84,8 +84,33 @@ echo gradus-installer-exit-$? >/dev/console
 sleep 15
 "))
 
-(operating-system
-  (host-name "gradus-live")
+;; The live medium's services, named so the DVD variant can append to
+;; them: operating-system-services cannot be called on an OS that has no
+;; root file system (guix system image injects one later).
+(define live-services
+  (append
+    (list (extra-special-file "/etc/gradus-src.tar.gz"
+                              (local-file "../.build/gradus-src.tar.gz"))
+          (extra-special-file "/root/.bash_profile" %live-profile)
+          (service dhcpcd-service-type))
+    %baked-answers
+    ;; No substitute URLs are set here: a live image ships to strangers and
+    ;; cannot name a mirror belonging to one network.  The medium uses Guix's
+    ;; own hosts, and an operator who needs another source adds it on the
+    ;; Source page, which the answers carry into the install.
+    (modify-services %base-services
+            (mingetty-service-type config =>
+                               (mingetty-configuration
+                                (inherit config)
+                                (auto-login "root")))
+            (agetty-service-type config =>
+                               (agetty-configuration
+                                (inherit config)
+                                (auto-login "root"))))))
+
+(define live-os
+  (operating-system
+    (host-name "gradus-live")
   (timezone "UTC")
   (locale "en_US.utf8")
   ;; The live medium boots from the CD (sr0) with its root in an overlayfs on
@@ -107,23 +132,7 @@ sleep 15
                            "gnutls"
                            "btrfs-progs" "xfsprogs" "nano"))
                     %base-packages))
-  (services
-   (append
-    (list (extra-special-file "/etc/gradus-src.tar.gz"
-                              (local-file "../.build/gradus-src.tar.gz"))
-          (extra-special-file "/root/.bash_profile" %live-profile)
-          (service dhcpcd-service-type))
-    %baked-answers
-    ;; No substitute URLs are set here: a live image ships to strangers and
-    ;; cannot name a mirror belonging to one network.  The medium uses Guix's
-    ;; own hosts, and an operator who needs another source adds it on the
-    ;; Source page, which the answers carry into the install.
-    (modify-services %base-services
-            (mingetty-service-type config =>
-                               (mingetty-configuration
-                                (inherit config)
-                                (auto-login "root")))
-            (agetty-service-type config =>
-                               (agetty-configuration
-                                (inherit config)
-                                (auto-login "root")))))))
+  (services live-services))
+)
+
+live-os

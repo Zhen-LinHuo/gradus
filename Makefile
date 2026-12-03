@@ -100,6 +100,41 @@ iso: .build/gradus-src.tar.gz
 	   [ "$$iso" = "$$current" ] || echo "$$iso"; \
 	 done | xargs -r guix gc -D 2>/dev/null || true
 
+# The DVD: the same installer, plus the closures of every system the guided
+# wizard can produce, so any guided installation finishes without a network.
+# It is large (the desktop environments alone are several gigabytes each) and
+# is not published — build it here when you need it.
+#
+# No store cleanup here: the images are large, and deleting "the other image"
+# would delete whichever of the two the operator still wants.
+dvd: .build/gradus-src.tar.gz
+	@mkdir -p .build
+	# GUILE_LOAD_PATH=. : the DVD declaration renders the guided cases with
+	# the installer's own modules, which guix system does not find on its own.
+	# (-L . is not used: it makes guix load the repository's own top level,
+	# with consequences that took a while to read.)
+	env GUILE_LOAD_PATH=. guix system image --image-type=iso9660 --image-size=20G \
+	  --substitute-urls="$(DEFAULT_SUBSTITUTE_URLS) $(SUBSTITUTE_URLS)" \
+	  conf/live-dvd.scm | tee .build/dvd-path
+
+# File names follow the distribution convention:
+#   guix-system-gradus-<version>-x86_64-<type>.iso
+# guix-system is the system these images install; gradus is the installer on
+# them, and the version is gradus's — the two must not be confused, so the
+# system leads and the version follows the name it belongs to.
+# Read from the one place that defines it: a plain VERSION file and a
+# Scheme constant drifted apart once already.
+VERSION := $(shell sed -n 's/^(define %version "\(.*\)")/\1/p' gradus/version.scm)
+IMAGE_STEM = guix-system-gradus-$(VERSION)-x86_64
+
+netinst-iso: iso
+	install -m 0644 "$$(cat .build/iso-path)" ".build/$(IMAGE_STEM)-netinst.iso"
+	@echo ".build/$(IMAGE_STEM)-netinst.iso"
+
+dvd-iso: dvd
+	install -m 0644 "$$(cat .build/dvd-path)" ".build/$(IMAGE_STEM)-DVD.iso"
+	@echo ".build/$(IMAGE_STEM)-DVD.iso"
+
 # The archive follows the *contents* of the tree, not its file list.  Depending
 # on `git ls-files` alone means an edit to a file that already exists never
 # rebuilds the archive — and every ISO after it carries the previous code, so a

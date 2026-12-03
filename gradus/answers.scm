@@ -19,6 +19,7 @@
             answers-error
             answers-error?
             non-empty-string?
+            %known-environments
             %known-keys))
 
 (define %known-keys
