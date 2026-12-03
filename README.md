@@ -48,7 +48,7 @@ several gigabytes and is not published; build it from the tag:
 ```sh
 git clone https://github.com/Zhen-LinHuo/gradus && cd gradus
 git checkout v0.5.0
-guix shell -m guix.scm -- make dvd-iso
+guix shell -m release/guix.scm -- make dvd-iso
 ```
 
 ### From the channel
