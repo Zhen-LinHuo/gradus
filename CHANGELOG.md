@@ -32,6 +32,12 @@ on it afterwards.
 - **Substitutes, proxy and certificates**: substitute services with their
   signing keys, an HTTP proxy, and TLS certificates to trust — applied to the
   live installation and written into the installed system.
+- **Channels**: an ordered table of channels, each a name or repository URL with
+  an optional commit pin. The installer writes the channel file Guix reads,
+  applies it with `guix pull -C` before installing, keeps it on the target at
+  `/etc/gradus/channels.scm`, and records the commit each channel resolved to in
+  provenance. A pin must be a commit — a branch name is refused, because "the
+  latest" is what a target should stop chasing.
 - **Files and hooks**: files written into the target, with their mode, and
   pre/post-install scripts.
 - **Web front end**: the installer serves itself to a browser, with a pairing
@@ -60,10 +66,6 @@ on it afterwards.
 - The installation images carry free software only. Non-free firmware and
   kernel modules are not included; a channel that provides them can be added
   by the operator afterwards.
-- `source.channels` in an answer file is accepted and validated, but not yet
-  passed to `guix system init`, so a custom channel file does not take effect
-  and its resolved commit is not recorded in provenance. The installed system
-  uses the distribution's own channels.
 
 [Unreleased]: https://github.com/Zhen-LinHuo/gradus/compare/v0.5.0...development
 [0.5.0]: https://github.com/Zhen-LinHuo/gradus/releases/tag/v0.5.0

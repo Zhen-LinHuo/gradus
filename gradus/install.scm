@@ -20,6 +20,7 @@
   #:use-module (gradus answers)
   #:use-module (gradus config)
   #:use-module (gradus provenance)
+  #:use-module (gradus channels)
   #:use-module (srfi srfi-1)
   #:use-module (srfi srfi-13)
   #:use-module (ice-9 format)
@@ -114,7 +115,7 @@ success; raise on the first failure."
     (log-line "==> [3/4] installing the system (downloads may take 10-30 minutes)")
     (unless (zero? (run-command/stream "guix" "system" "init" config-file root))
       (exit +exit-install+))
-    (write-provenance root config-file "config")
+    (write-provenance root config-file "config" #f)
     (finish-target root)
     (log-line "==> [4/4] installed; declaration kept at ~a/etc/config.scm" root)))
 
@@ -592,18 +593,44 @@ result.  The declaration is built before the target is written, so a
 declaration that does not build stops the install before it reaches the
 system."
   (log-line "==> [3/4] installing the system (downloads may take 10-30 minutes)")
-  (let* ((urls (selection-substitute-urls answers))
-         (options (if (null? urls) '()
-                      (list (string-append "--substitute-urls="
-                                           (string-join urls " "))))))
-    (when (pair? urls)
-      (log-line "substitutes: ~a" (string-join urls " ")))
-    (unless (zero? (apply run-command/stream
-                          (append (list "guix" "system" "init")
-                                  options
-                                  (list declaration root))))
-      (exit +exit-install+)))
-  (write-provenance root declaration "answers")
+  ;; Channels are applied to the live environment before the system is
+  ;; installed, because `guix system init' takes no channel file: a package the
+  ;; declaration asks for can only come from a channel that is already there.
+  ;;
+  ;; The file is written outside the target and copied in afterwards.  The
+  ;; target has to be empty when `guix system init' runs — anything in it is
+  ;; cleared first — so a file written there beforehand would either be
+  ;; destroyed or stop the install.
+  (let* ((source (and (pair? answers) (assq-ref answers 'source)))
+         (declared (and source (assq-ref source 'channels)))
+         (scratch (and (pair? declared)
+                       (string-append (or (getenv "TMPDIR") "/tmp")
+                                      "/gradus-channels.scm")))
+         (resolved (and scratch
+                        (begin (pull-channels! declared scratch log-line)
+                               (resolved-channels declared)))))
+    (let* ((urls (selection-substitute-urls answers))
+           (options (if (null? urls) '()
+                        (list (string-append "--substitute-urls="
+                                             (string-join urls " "))))))
+      (when (pair? urls)
+        (log-line "substitutes: ~a" (string-join urls " ")))
+      (unless (zero? (apply run-command/stream
+                            (append (list "guix" "system" "init")
+                                    options
+                                    (list declaration root))))
+        (exit +exit-install+)))
+    (write-provenance root declaration "answers"
+                      (and resolved (cons 'channels resolved)))
+    ;; Keep the channel file the install actually used, beside the other
+    ;; artefacts: it is the input to `guix pull -C' on the target, and the
+    ;; contract says the installer leaves it alone after writing it.
+    (when scratch
+      (let ((kept (string-append root "/etc/gradus/channels.scm")))
+        (mkdir-p (dirname kept))
+        (copy-file scratch kept)
+        (delete-file scratch)
+        (log-line "channels file kept at ~a" kept))))
   ;; The bundle goes where the installer already owns /etc/gradus, so it never
   ;; collides with whatever the system profile puts in /etc/ssl.
   (let ((bundle (build-ca-bundle

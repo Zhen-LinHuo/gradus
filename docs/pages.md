@@ -286,7 +286,10 @@ the answer, not to the view.
 
 The page the official installer lacks. It collects:
 
-- a channels file (path or URL), defaulting to the distribution's own;
+- an ordered list of **channels**, each with a name (or a repository URL) and an
+  optional commit to pin it to — collected as a **table**, not a file path: the
+  installer writes the channel file Guix reads. A pin is a 40-character commit,
+  never a branch;
 - an ordered list of **substitute services**, each with a name, a URL, a kind
   (`official`, `mirror` or `builder`) and, for a builder, a signing key —
   collected as a **table** with four columns (`Name`, `URL`, `Kind`, `Key`),
