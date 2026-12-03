@@ -884,14 +884,14 @@
 </tr>
 <tr>
 <td style="text-align: left;">来自配置</td>
-<td style="text-align: left;"><code>gradus --config FILE --target DEV</code></td>
+<td style="text-align: left;"><code>gradus --config FILE</code></td>
 <td style="text-align: left;"><code>FILE</code> 中的文件系统必须能在目标机上解析</td>
 <td style="text-align: left;">目标盘、引导器</td>
 </tr>
 <tr>
 <td style="text-align: left;">无人值守</td>
-<td style="text-align: left;"><code>gradus --answers FILE --target DEV --erase</code></td>
-<td style="text-align: left;">完整的答案文件</td>
+<td style="text-align: left;"><code>gradus --answers FILE [--target DEV] [--erase]</code></td>
+<td style="text-align: left;">完整的答案文件；它点名的盘，或 <code>--target</code></td>
 <td style="text-align: left;">答案描述的一切</td>
 </tr>
 <tr>
@@ -923,11 +923,11 @@
 </tr>
 <tr>
 <td style="text-align: left;"><code>--target DEV</code></td>
-<td style="text-align: left;">接收引导器（以及在 <code>--erase</code> 下，系统）的设备</td>
+<td style="text-align: left;">系统盘，取代答案文件点名的那个。它同时移动引导器：BIOS GRUB 安装进<strong>设备</strong>，系统在一块盘、引导器在另一块盘，机器起不来</td>
 </tr>
 <tr>
 <td style="text-align: left;"><code>--erase</code></td>
-<td style="text-align: left;">允许写入 <code>DEV</code>。没有它时，带有文件系统的设备会被拒绝</td>
+<td style="text-align: left;">授予写入该盘的同意。答案文件自己的 <code>erase</code> 标志是另一个同意的来源；两者皆无时，带有文件系统的盘会被拒绝</td>
 </tr>
 <tr>
 <td style="text-align: left;"><code>--proxy URL</code></td>
@@ -947,7 +947,7 @@
 </tr>
 <tr>
 <td style="text-align: left;"><code>--yes</code></td>
-<td style="text-align: left;">对确认提示一律回答"是"（破坏性模式下仍需 <code>--erase</code>）</td>
+<td style="text-align: left;">对确认提示一律回答"是"。它需要 <code>--erase</code>：一台没有人守着的机器，不该替操作员确认一次擦除</td>
 </tr>
 <tr>
 <td style="text-align: left;"><code>--log FILE</code></td>
@@ -959,7 +959,7 @@
 </tr>
 </tbody>
 </table>
-<p><code>--config</code> 与 <code>--answers</code> 互斥。两种非交互模式下 <code>--target</code> 都是必需的。</p>
+<p><code>--config</code> 与 <code>--answers</code> 互斥。<code>--target</code> 不与 <code>--config</code> 同用：那个模式要按原样安装声明，在命令行替换它的设备，装出来的就是文件里没有的系统。</p>
 <h2 id="3">3. 配置模式<a class="headerlink" href="#3" title="Permanent link">&para;</a></h2>
 <p>在 <code>--config</code> 模式下，安装器<strong>不修改</strong>声明。它会：</p>
 <ol>

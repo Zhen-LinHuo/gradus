@@ -889,14 +889,14 @@ behind.</p>
 </tr>
 <tr>
 <td style="text-align: left;">From configuration</td>
-<td style="text-align: left;"><code>gradus --config FILE --target DEV</code></td>
+<td style="text-align: left;"><code>gradus --config FILE</code></td>
 <td style="text-align: left;"><code>FILE</code>'s file systems must resolve on the target</td>
 <td style="text-align: left;">Target disk, bootloader</td>
 </tr>
 <tr>
 <td style="text-align: left;">Unattended</td>
-<td style="text-align: left;"><code>gradus --answers FILE --target DEV --erase</code></td>
-<td style="text-align: left;">Complete answer file</td>
+<td style="text-align: left;"><code>gradus --answers FILE [--target DEV] [--erase]</code></td>
+<td style="text-align: left;">Complete answer file; the disk it names, or <code>--target</code></td>
 <td style="text-align: left;">Everything the answers describe</td>
 </tr>
 <tr>
@@ -928,11 +928,11 @@ prints it to standard output, and exits without touching any device.</p>
 </tr>
 <tr>
 <td style="text-align: left;"><code>--target DEV</code></td>
-<td style="text-align: left;">Device that receives the bootloader (and, with <code>--erase</code>, the system)</td>
+<td style="text-align: left;">The system disk, replacing the one the answer file names. It also moves the bootloader: BIOS GRUB is installed into a device, and a system on one disk whose bootloader went to another does not start</td>
 </tr>
 <tr>
 <td style="text-align: left;"><code>--erase</code></td>
-<td style="text-align: left;">Permit writing to <code>DEV</code>. Without it, a device carrying a file system is refused</td>
+<td style="text-align: left;">Grant consent to write to that disk. The answer file's own <code>erase</code> flag is the other place consent can come from; without either, a disk carrying a file system is refused</td>
 </tr>
 <tr>
 <td style="text-align: left;"><code>--proxy URL</code></td>
@@ -952,7 +952,7 @@ prints it to standard output, and exits without touching any device.</p>
 </tr>
 <tr>
 <td style="text-align: left;"><code>--yes</code></td>
-<td style="text-align: left;">Answer confirmation prompts affirmatively (requires <code>--erase</code> for destructive modes)</td>
+<td style="text-align: left;">Answer confirmation prompts affirmatively. It requires <code>--erase</code>: a machine nobody is sitting at must not confirm an erase the operator did not ask for</td>
 </tr>
 <tr>
 <td style="text-align: left;"><code>--log FILE</code></td>
@@ -964,8 +964,10 @@ prints it to standard output, and exits without touching any device.</p>
 </tr>
 </tbody>
 </table>
-<p><code>--config</code> and <code>--answers</code> are mutually exclusive. <code>--target</code> is mandatory in
-both non-interactive modes.</p>
+<p><code>--config</code> and <code>--answers</code> are mutually exclusive.  <code>--target</code> is not used with
+<code>--config</code>: that mode installs the declaration exactly as written, and
+replacing its devices on the command line would install a system the file does
+not describe.</p>
 <h2 id="3-configuration-mode">3. Configuration mode<a class="headerlink" href="#3-configuration-mode" title="Permanent link">&para;</a></h2>
 <p>In <code>--config</code> mode the installer does <strong>not</strong> modify the declaration. It:</p>
 <ol>
