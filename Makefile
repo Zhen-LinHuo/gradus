@@ -12,6 +12,7 @@ check-parens:
 
 check: check-parens
 	$(GUILE) -L . tests/script.scm
+	$(GUILE) -L . tests/version.scm
 	$(GUILE) -L . tests/answers.scm
 	$(GUILE) -L . tests/fs.scm
 	$(GUILE) -L . tests/package-groups.scm
@@ -122,9 +123,9 @@ dvd: .build/gradus-src.tar.gz
 # guix-system is the system these images install; gradus is the installer on
 # them, and the version is gradus's — the two must not be confused, so the
 # system leads and the version follows the name it belongs to.
-# Read from the one place that defines it: a plain VERSION file and a
-# Scheme constant drifted apart once already.
-VERSION := $(shell sed -n 's/^(define %version "\(.*\)")/\1/p' gradus/version.scm)
+# VERSION at the root is the product version (AGENTS.md).  gradus/version.scm
+# reads the same file, so the two cannot drift apart again.
+VERSION := $(shell cat VERSION)
 IMAGE_STEM = guix-system-gradus-$(VERSION)-x86_64
 
 netinst-iso: iso

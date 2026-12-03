@@ -54,25 +54,25 @@ location of the first imbalance. It is part of `make check`.
 
 ## Branches and review
 
-The model is `feat/* → development → main`:
+The model is `feat/* → development → master`:
 
 ```
-docs/* · feat/* · fix/* ──merge──▶ development ──pull request──▶ main ──tag──▶ release
+docs/* · feat/* · fix/* ──merge──▶ development ──pull request──▶ master ──tag──▶ release
    short-lived                     integration                    release line
 ```
 
-- `main` is the release line. It is protected by a repository ruleset: no direct
-  push, no deletion, no force push, linear history only, signed commits only, and
-  every change arrives through a pull request. Feature work never lands on
-  `main` directly.
+- `master` is the release line. It is protected by a repository ruleset: no
+  direct push, no deletion, no force push, linear history only, signed commits
+  only, and every change arrives through a pull request. Feature work never
+  lands on `master` directly.
 - `development` is the integration line. Direct pushes are allowed; deletion and
   force pushes are not.
 - Work happens on `feat/<topic>`, `fix/<topic>` or `docs/<topic>`, cut from
   `development` and merged back into it.
-- `development` reaches `main` by pull request, squash-merged so that `main`
-  stays linear. `main` is then merged back into `development`, so the
+- `development` reaches `master` by pull request, squash-merged so that `master`
+  stays linear. `master` is then merged back into `development`, so the
   integration line includes the release commit; force pushes are never used.
-- Tags are created on `main` only.
+- Tags are created on `master` only.
 - A change to the contract needs its own commit and an explicit version
   decision (see below).
 
@@ -82,7 +82,7 @@ docs/* · feat/* · fix/* ──merge──▶ development ──pull request─
 - The contract version lives in `docs/contract.md` and changes only on a
   breaking change to an existing caller.
 - Product major version never runs ahead of contract major version.
-- Releases are tagged `vX.Y.Z` on `main`, signed, with the acceptance-test
+- Releases are tagged `vX.Y.Z` on `master`, signed, with the acceptance-test
   evidence from `docs/testing.md` in the release notes.
 
 ## Testing
