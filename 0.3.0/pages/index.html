@@ -1625,7 +1625,10 @@ the answer, not to the view.</p>
 <h3 id="2-source">2. Source<a class="headerlink" href="#2-source" title="Permanent link">&para;</a></h3>
 <p>The page the official installer lacks. It collects:</p>
 <ul>
-<li>a channels file (path or URL), defaulting to the distribution's own;</li>
+<li>an ordered list of <strong>channels</strong>, each with a name (or a repository URL) and an
+  optional commit to pin it to — collected as a <strong>table</strong>, not a file path: the
+  installer writes the channel file Guix reads. A pin is a 40-character commit,
+  never a branch;</li>
 <li>an ordered list of <strong>substitute services</strong>, each with a name, a URL, a kind
   (<code>official</code>, <code>mirror</code> or <code>builder</code>) and, for a builder, a signing key —
   collected as a <strong>table</strong> with four columns (<code>Name</code>, <code>URL</code>, <code>Kind</code>, <code>Key</code>),
