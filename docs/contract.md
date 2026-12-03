@@ -25,8 +25,8 @@ behind.
 | Mode | Command shape | What is required | What is written |
 |:--|:--|:--|:--|
 | Interactive | `gradus` | Nothing | Target disk, only after explicit confirmation |
-| From configuration | `gradus --config FILE --target DEV` | `FILE`'s file systems must resolve on the target | Target disk, bootloader |
-| Unattended | `gradus --answers FILE --target DEV --erase` | Complete answer file | Everything the answers describe |
+| From configuration | `gradus --config FILE` | `FILE`'s file systems must resolve on the target | Target disk, bootloader |
+| Unattended | `gradus --answers FILE [--target DEV] [--erase]` | Complete answer file; the disk it names, or `--target` | Everything the answers describe |
 | Validation | any of the above plus `--dry-run` | As above | Nothing |
 
 `--dry-run` performs every check, renders the resulting `operating-system`,
@@ -38,18 +38,20 @@ prints it to standard output, and exits without touching any device.
 |:--|:--|
 | `--config FILE` | Install this `operating-system` declaration as written |
 | `--answers FILE` | Read installation decisions from `FILE`; render the configuration from them |
-| `--target DEV` | Device that receives the bootloader (and, with `--erase`, the system) |
-| `--erase` | Permit writing to `DEV`. Without it, a device carrying a file system is refused |
+| `--target DEV` | The system disk, replacing the one the answer file names. It also moves the bootloader: BIOS GRUB is installed into a device, and a system on one disk whose bootloader went to another does not start |
+| `--erase` | Grant consent to write to that disk. The answer file's own `erase` flag is the other place consent can come from; without either, a disk carrying a file system is refused |
 | `--proxy URL` | Use this HTTP/HTTPS proxy for the installation, overriding the answer file |
 | `--no-proxy LIST` | Comma-separated hosts that bypass the proxy, overriding the answer file |
 | `--root DIR` | Mount point under which the target's file systems are mounted (default `/mnt`) |
 | `--dry-run` | Check and print; write nothing |
-| `--yes` | Answer confirmation prompts affirmatively (requires `--erase` for destructive modes) |
+| `--yes` | Answer confirmation prompts affirmatively. It requires `--erase`: a machine nobody is sitting at must not confirm an erase the operator did not ask for |
 | `--log FILE` | Write the transcript to `FILE` in addition to the default location |
 | `--version` | Print product and contract version, exit 0 |
 
-`--config` and `--answers` are mutually exclusive. `--target` is mandatory in
-both non-interactive modes.
+`--config` and `--answers` are mutually exclusive.  `--target` is not used with
+`--config`: that mode installs the declaration exactly as written, and
+replacing its devices on the command line would install a system the file does
+not describe.
 
 ## 3. Configuration mode
 

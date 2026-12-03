@@ -22,6 +22,8 @@
             apply-proxy-environment
             install-answers
             install-config
+            cli-overrides
+            check-option-combinations
             web-root))
 
 
@@ -60,7 +62,8 @@ message at all is worse than both."
   (display "\
 Usage: gradus --tui
        gradus --config FILE [--root DIR] [--dry-run]
-       gradus --answers FILE [--root DIR] [--dry-run]
+       gradus --answers FILE [--target DEV] [--erase] [--yes]
+              [--proxy URL] [--no-proxy HOSTS] [--root DIR] [--dry-run]
        gradus --version
        gradus --help
 
@@ -68,6 +71,12 @@ Options:
   --tui           interactive installer (console)
   --config FILE   install this operating-system declaration
   --answers FILE  install from an answer file (the target disk is prepared)
+  --target DEV    the disk to install on, overriding the answer file
+  --erase         permit writing to that disk (a disk with a file system is
+                  refused without it)
+  --yes           answer confirmation prompts affirmatively; needs --erase
+  --proxy URL     HTTP/HTTPS proxy for this installation, overriding the file
+  --no-proxy LIST comma-separated hosts that bypass the proxy
   --root DIR      mount point for the target (default: /mnt)
   --dry-run       check and print the plan; write nothing
   --log FILE      also write the transcript to FILE
@@ -79,6 +88,75 @@ Options:
   "Raise a usage error."
   (throw 'gradus-usage (apply format #f fmt args)))
 
+;;; Command-line overrides.  The answer file describes a machine; the command
+;;; line says what is true right now.  The two are merged here, once, so the
+;;; installation pipeline never learns which of them a value came from.
+
+(define (alist-set alist key value)
+  "Return ALIST with KEY bound to VALUE, replacing any existing binding."
+  (cons (cons key value) (alist-delete key alist)))
+
+(define (split-hosts text)
+  "The hosts in a comma-separated TEXT, with the blanks dropped."
+  (filter (lambda (host) (not (string-null? host)))
+          (map string-trim-both (string-split text #\,))))
+
+(define (cli-overrides opts answers)
+  "Apply the overrides in OPTS to ANSWERS and return the result.
+
+`--target' replaces the system disk the answers named, `--erase' grants consent
+to write to it, and `--proxy'/`--no-proxy' replace the proxy section.  Nothing
+else is touched, and nothing is inferred: a value the operator did not give on
+the command line stands as the answer file has it."
+  (let* ((target (assoc-ref opts 'target))
+         (erase? (assoc-ref opts 'erase?))
+         (proxy (assoc-ref opts 'proxy))
+         (no-proxy (assoc-ref opts 'no-proxy))
+         (storage (assq-ref answers 'storage))
+         (boot (assq-ref answers 'boot)))
+    (let* ((storage (cond (target
+                           (if storage
+                               (alist-set storage 'disk target)
+                               `((mode . simple) (disk . ,target))))
+                          (else storage)))
+           (storage (if (and erase? storage)
+                        (alist-set storage 'erase #t)
+                        storage))
+           ;; BIOS GRUB is installed into a device, and `boot.target' wins over
+           ;; the system disk when it is present.  Overriding only the storage
+           ;; side would leave the bootloader writing to the disk the answers
+           ;; named while the system went to the one on the command line.
+           (boot (if (and target boot)
+                     (alist-set boot 'target target)
+                     boot))
+           (answers (if storage (alist-set answers 'storage storage) answers))
+           (answers (if boot (alist-set answers 'boot boot) answers))
+           (proxy-alist (or (assq-ref answers 'proxy) '()))
+           (proxy-alist (if proxy
+                            (alist-set (alist-set proxy-alist 'http proxy)
+                                       'https proxy)
+                            proxy-alist))
+           (proxy-alist (if no-proxy
+                            (alist-set proxy-alist 'no-proxy
+                                       (split-hosts no-proxy))
+                            proxy-alist)))
+      (if (pair? proxy-alist)
+          (alist-set answers 'proxy proxy-alist)
+          answers))))
+
+(define (check-option-combinations opts)
+  "Refuse option combinations that cannot mean one thing."
+  (when (and (assoc-ref opts 'config) (assoc-ref opts 'answers))
+    (usage-error "--config and --answers are mutually exclusive"))
+  (when (and (assoc-ref opts 'yes?) (not (assoc-ref opts 'erase?)))
+    (usage-error
+     "--yes needs --erase: it answers the confirmation that permits erasing"))
+  (when (and (assoc-ref opts 'target) (assoc-ref opts 'config))
+    (usage-error
+     (string-append "--target is not used with --config: the declaration names "
+                    "its own devices, and replacing them would install a "
+                    "system the file does not describe"))))
+
 (define (parse-arguments args)
   "Parse command-line ARGS (without the program name) into an alist.  Unknown
 options and missing values are usage errors."
@@ -89,6 +167,12 @@ options and missing values are usage errors."
        (loop rest (acons 'answers value result)))
       (("--config" value . rest)
        (loop rest (acons 'config value result)))
+      (("--target" value . rest)
+       (loop rest (acons 'target value result)))
+      (("--proxy" value . rest)
+       (loop rest (acons 'proxy value result)))
+      (("--no-proxy" value . rest)
+       (loop rest (acons 'no-proxy value result)))
       (("--root" value . rest)
        (loop rest (acons 'root value result)))
       (("--log" value . rest)
@@ -97,6 +181,10 @@ options and missing values are usage errors."
        (loop rest (acons 'tui? #t result)))
       (("--dry-run" . rest)
        (loop rest (acons 'dry-run? #t result)))
+      (("--erase" . rest)
+       (loop rest (acons 'erase? #t result)))
+      (("--yes" . rest)
+       (loop rest (acons 'yes? #t result)))
       (("--version" . rest)
        (loop rest (acons 'version? #t result)))
       (("--help" . rest)
@@ -159,6 +247,7 @@ would install for real."
 
 (define (run opts)
   "Dispatch on parsed options OPTS and return an exit status."
+  (check-option-combinations opts)
   (cond
    ((assoc-ref opts 'tui?)
     (run-tui opts))
@@ -180,23 +269,23 @@ would install for real."
       (unless (file-exists? answers-file)
         (log-line "no such answer file: ~a" answers-file)
         (exit +exit-validation+))
-      (if (assoc-ref opts 'dry-run?)
-          (begin
-            (display (plan->string
-                      (configuration-plan
-                       (render-answers
-                        (validate-answers (read-answers answers-file))))))
-            0)
-          (begin
-            (unless (zero? (getuid))
-              (log-line "must run as root to install")
-              (exit +exit-target+))
-            (catch #t
-              (lambda () (install-answers answers-file root) 0)
-              (lambda (key . args)
-                (log-line "answers installation failed: ~a"
-                          (throw-message key args))
-                (exit +exit-validation+))))))
+      (let ((answers (cli-overrides opts (read-answers answers-file))))
+        (if (assoc-ref opts 'dry-run?)
+            (begin
+              (display (plan->string
+                        (configuration-plan
+                         (render-answers (validate-answers answers)))))
+              0)
+            (begin
+              (unless (zero? (getuid))
+                (log-line "must run as root to install")
+                (exit +exit-target+))
+              (catch #t
+                (lambda () (install:install-answers/alist answers answers-file root) 0)
+                (lambda (key . args)
+                  (log-line "answers installation failed: ~a"
+                            (throw-message key args))
+                  (exit +exit-validation+)))))))
     )
    ((assoc-ref opts 'config)
     (let ((config (absolute-path (assoc-ref opts 'config)))
