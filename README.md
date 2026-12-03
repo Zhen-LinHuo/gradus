@@ -21,8 +21,8 @@ machine afterwards.
 > **web** UI, which serves itself to a browser over the LAN — the surface a
 > router or a NAS uses, since those have no display output — and the **console**
 > wizard, which is what the web UI falls back to.  A graphical desktop
-> installer does not exist yet; options the software does not implement are
-> marked *(planned)* below and in `gradus --help`.
+> installer does not exist yet; the options the software does not implement
+> are listed under *Invocations*.
 
 ## Installing
 
@@ -166,8 +166,10 @@ bootloaders and packages — not about "routers" or "NAS boxes".
 
 ## Invocations
 
-The CLI below is the contract; options marked *(planned)* are specified in
-[`docs/contract.md`](docs/contract.md) but not implemented yet.
+The CLI below is the implemented part of the contract. The option list in
+[`docs/contract.md`](docs/contract.md) is authoritative and specifies more:
+`--target`, `--erase`, `--yes`, `--proxy` and `--no-proxy` are not implemented
+yet (roadmap v0.6).
 
 ```sh
 # The installer: it serves itself to a browser and, when it cannot, runs the
@@ -183,8 +185,8 @@ gradus --tui
 # beneath --root
 gradus --config config.scm --root /mnt/target
 
-# Unattended: the answer file supplies the facts *and* the disk layout, the
-# target disk is prepared for you (--target/--erase/--yes are planned)
+# Unattended: the answer file supplies the facts *and* the disk layout; the
+# target disk is partitioned, formatted and mounted for you
 gradus --answers answers.scm --root /mnt/target
 
 # Validate everything, write nothing
@@ -233,7 +235,9 @@ storage operations for the supported file systems, the install pipeline —
 mount plan, declaration, certificate trust, target files and pre/post-install
 scripts — and both front-ends over that pipeline: the console TUI and the web
 UI with its own API, three-step review surface and progress polling.
-Not yet consumed: channels, and the `profile` key's own package set.
+Not yet consumed: the `source.channels` file — the answers accept a channel
+file and the contract says its resolved commit is recorded in provenance, but
+the installer does not yet pass it to `guix system init` and records nothing.
 
 - [x] v0.1 — `--config` mode: mount a prepared target, install a given
       `operating-system`, keep provenance.
@@ -254,9 +258,11 @@ Not yet consumed: channels, and the `profile` key's own package set.
 - [x] v0.5 — **Web front-end**: a graphical installation for desktops, and
       remote installation for headless machines, served by the same core (the
       Agama shape: one service, front-ends as clients).
-- [ ] v0.6 — **Unattended installs**: `--target`, `--erase`, `--yes` and the
-      boot page, making the answer file the path for a machine nobody is
-      sitting at.
+- [ ] v0.6 — **The command line the contract specifies**: `--target`,
+      `--erase`, `--yes`, `--proxy` and `--no-proxy`, plus the boot page. The
+      answer file already partitions and formats the disk it names; what is
+      missing is the command-line form of that decision, and the confirmation
+      gate that makes an unattended run safe on a machine nobody is sitting at.
 - [ ] v0.7 — arm64 and RISC-V targets.
 
 ## Non-goals

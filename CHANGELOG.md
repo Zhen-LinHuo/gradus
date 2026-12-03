@@ -60,6 +60,10 @@ on it afterwards.
 - The installation images carry free software only. Non-free firmware and
   kernel modules are not included; a channel that provides them can be added
   by the operator afterwards.
+- `source.channels` in an answer file is accepted and validated, but not yet
+  passed to `guix system init`, so a custom channel file does not take effect
+  and its resolved commit is not recorded in provenance. The installed system
+  uses the distribution's own channels.
 
 [Unreleased]: https://github.com/Zhen-LinHuo/gradus/compare/v0.5.0...development
 [0.5.0]: https://github.com/Zhen-LinHuo/gradus/releases/tag/v0.5.0
