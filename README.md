@@ -38,9 +38,9 @@ USB stick, and boot it. The medium starts the installer; it fetches what it
 installs, so it needs a network.
 
 **Secure Boot must be disabled in the firmware first.** Guix has no bootloader
-signing, so a machine with Secure Boot enabled will refuse to load the medium —
-and a system installed from it. Why, and what would have to change:
-[`PLAN.md`](PLAN.md).
+signing, so a machine with Secure Boot enabled refuses to load the medium — and
+a system installed from it. Support is a roadmap item: what exists today is the
+signing tools and a design, not a bootloader Guix can run.
 
 ```sh
 # write it (the device, not a partition)
@@ -279,9 +279,11 @@ each channel resolved to in provenance.
       other way to say it: `--target` replaces the disk and moves the bootloader
       with it, `--erase` grants the consent, and `--yes` answers the
       confirmation a machine nobody is sitting at cannot.
-- [ ] v0.7 — arm64 and RISC-V targets, and Secure Boot — the tools packaged in
-      the channel, the key story, and a proof of concept in the install rig.
-      What waits on upstream, and why, is in [`PLAN.md`](PLAN.md).
+- [ ] v0.7 — arm64 and RISC-V targets, and Secure Boot. The signing tools and
+      the key story are ours to do; the bootloader wiring is not — Guix's own
+      bootloader does not sign, three proposals for changing that are open, and
+      signing has to survive every `guix system reconfigure`, which is
+      upstream's code path.
 
 ## Non-goals
 
@@ -322,8 +324,9 @@ guix install gradus
 ```
 
 当前状态：x86_64-linux 已构建并测试；aarch64 与 RISC-V 尚未支持（路线图 v0.7）；
-**安全启动必须在固件中关闭**——Guix 尚无引导器签名支持（分析见
-[`PLAN.md`](PLAN.md)）。启动镜像只包含自由软件。详细文档见 [`docs/`](docs/)。
+**安全启动必须在固件中关闭**——Guix 尚无引导器签名支持，开启它的机器既不会
+引导安装介质，也不会引导装出来的系统；补上签名要等上游的引导器改造。启动镜像
+只包含自由软件。详细文档见 [`docs/`](docs/)。
 
 ---
 

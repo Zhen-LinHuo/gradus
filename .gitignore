@@ -17,3 +17,6 @@ AGENTS.local.md
 .DS_Store
 *~
 .build/
+
+# Internal planning notes, same layer as AGENTS.local.md
+PLAN.md
