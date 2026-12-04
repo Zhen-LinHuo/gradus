@@ -37,6 +37,11 @@ Download `guix-system-gradus-<version>-x86_64-netinst.iso` from the
 USB stick, and boot it. The medium starts the installer; it fetches what it
 installs, so it needs a network.
 
+**Secure Boot must be disabled in the firmware first.** Guix has no bootloader
+signing, so a machine with Secure Boot enabled will refuse to load the medium —
+and a system installed from it. Why, and what would have to change:
+[`PLAN.md`](PLAN.md).
+
 ```sh
 # write it (the device, not a partition)
 sudo dd if=guix-system-gradus-<version>-x86_64-netinst.iso of=/dev/sdX bs=4M status=progress oflag=sync
@@ -274,7 +279,9 @@ each channel resolved to in provenance.
       other way to say it: `--target` replaces the disk and moves the bootloader
       with it, `--erase` grants the consent, and `--yes` answers the
       confirmation a machine nobody is sitting at cannot.
-- [ ] v0.7 — arm64 and RISC-V targets.
+- [ ] v0.7 — arm64 and RISC-V targets, and Secure Boot — the tools packaged in
+      the channel, the key story, and a proof of concept in the install rig.
+      What waits on upstream, and why, is in [`PLAN.md`](PLAN.md).
 
 ## Non-goals
 
@@ -315,7 +322,8 @@ guix install gradus
 ```
 
 当前状态：x86_64-linux 已构建并测试；aarch64 与 RISC-V 尚未支持（路线图 v0.7）；
-启动镜像只包含自由软件。详细文档见 [`docs/`](docs/)。
+**安全启动必须在固件中关闭**——Guix 尚无引导器签名支持（分析见
+[`PLAN.md`](PLAN.md)）。启动镜像只包含自由软件。详细文档见 [`docs/`](docs/)。
 
 ---
 
