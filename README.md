@@ -279,11 +279,14 @@ each channel resolved to in provenance.
       other way to say it: `--target` replaces the disk and moves the bootloader
       with it, `--erase` grants the consent, and `--yes` answers the
       confirmation a machine nobody is sitting at cannot.
-- [ ] v0.7 — arm64 and RISC-V targets, and Secure Boot. The signing tools and
-      the key story are ours to do; the bootloader wiring is not — Guix's own
-      bootloader does not sign, three proposals for changing that are open, and
-      signing has to survive every `guix system reconfigure`, which is
-      upstream's code path.
+- [ ] v0.7 — arm64 and RISC-V targets, and Secure Boot, after the pattern of
+      adopting an upstream proposal before it lands: the signing tools come into
+      the channel from the patch stream (bug#68524 adds `pesign`, `ukify` and
+      `systemd-stub` as plain packages) and are dropped when upstream merges
+      them; the key story is a design decision; a proof of concept in the
+      install rig answers whether the route works. The bootloader wiring waits
+      on upstream — three proposals are open, and signing has to survive every
+      `guix system reconfigure`, which is upstream's code path.
 
 ## Non-goals
 
