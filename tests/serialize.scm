@@ -50,7 +50,9 @@
 (test-equal "the host name survives" "vm0"
   (operating-system-host-name os))
 
-(test-equal "both file systems are present" 2
+;; The two the answers declare plus the five %base-file-systems carries
+;; (/dev/pts, /dev/shm, /sys/kernel/debug, efivars, /gnu/store) since #108.
+(test-equal "all the file systems are present" 7
   (length (operating-system-file-systems os)))
 
 (test-equal "the keyboard layout is rendered"
@@ -309,8 +311,52 @@
     (and (string-contains text "SSL_CERT_FILE=/etc/gradus/ca-certificates.crt")
          (string-contains text "GIT_SSL_CAINFO=/etc/gradus/ca-certificates.crt"))))
 
-(test-assert "a declaration without a certificate says nothing about one"
+(test-assert "the declaration without a certificate says nothing about one"
   (not (string-contains (generated '()) "SSL_CERT_FILE")))
+
+;; The field takes a keyboard-layout record, not a string: a bare string
+;; reads back as the layout the service cannot use (#104).
+(test-assert "the keyboard layout is written as a record (#104)"
+  (string-contains (generated '((desktop (environments . (gnome)))))
+                   "(keyboard-layout (keyboard-layout \"us\"))"))
+
+;; A desktop runs ntp through %desktop-services: a second service of the
+;; type would provide it twice, so the servers become an override inside
+;; modify-services (#105).
+(test-assert "the desktop's ntp servers become an override, not a second service (#105)"
+  (let ((text (generated '((desktop (environments . (gnome)))
+                           (ntp (policy . daemon)
+                                (servers . ("time.example.net")))))))
+    (and (string-contains text "(ntp-service-type config =>")
+         (string-contains text "time.example.net")
+         (not (string-contains text "(service ntp-service-type")))))
+
+;; A configuration's servers are `ntp-server' records, so what the reload
+;; reads back is their addresses (#105).
+(define (ntp-server-addresses service)
+  (map ntp-server-address
+       (ntp-configuration-servers (service-value service))))
+
+(test-assert "the reloaded desktop declaration carries one ntp override (#105)"
+  (let* ((os (generated-os '((desktop (environments . (gnome)))
+                             (ntp (policy . daemon)
+                                  (servers . ("time.example.net"))))
+                          device-map))
+         (ntps (filter (lambda (service)
+                         (eq? ntp-service-type (service-kind service)))
+                       (operating-system-services os))))
+    (and (= 1 (length ntps))
+         (equal? '("time.example.net")
+                 (ntp-server-addresses (car ntps))))))
+
+;; %base-services provides no ntp, so the plain service stays and carries
+;; the servers (#105).
+(test-assert "a headless declaration keeps its plain ntp service (#105)"
+  (let ((text (generated '((ntp (policy . daemon)
+                                (servers . ("time.example.net")))))))
+    (and (string-contains text "(service ntp-service-type")
+         (string-contains text "(ntp-server (address \"time.example.net\"))")
+         (not (string-contains text "(ntp-service-type config =>")))))
 
 
 (exit (if (zero? (test-runner-fail-count runner)) 0 1))

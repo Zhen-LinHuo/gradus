@@ -16,8 +16,6 @@
   #:use-module (gnu system keyboard)
   #:use-module (gnu system mapped-devices)
   #:use-module (gnu system file-systems)
-  #:use-module (gnu system file-systems)
-  #:use-module (gnu system mapped-devices)
   #:use-module (gnu system uuid)
   #:use-module (gnu services)
   #:use-module (gnu services base)
@@ -146,6 +144,20 @@ set plus the package sets of the environments that are not services."
 (define (answer-keyboard answers)
   (and=> (assq-ref answers 'keyboard) keyboard-layout))
 
+;; The groups a desktop user joins beyond the answers' own choice: the
+;; devices a desktop talks to answer to these groups, and a user without
+;; them cannot use audio, a camera or a plugged-in input device.
+(define %desktop-user-groups '("input" "audio" "video"))
+
+(define (supplementary-groups u desktop?)
+  "The groups USER U joins beyond its primary one: the answers' choice, or
+`wheel' when the answers say nothing.  A desktop user also joins the groups
+the desktop's devices answer to, without duplicates."
+  (let ((groups (or (assq-ref u 'groups) '("wheel"))))
+    (if desktop?
+        (delete-duplicates (append groups %desktop-user-groups))
+        groups)))
+
 (define (boot-serial? boot)
   "True when GRUB is asked to talk on a serial line."
   (any (lambda (key)
@@ -199,17 +211,17 @@ larger change than this slice."
           (else
            (answers-error (format #f "unsupported bootloader: ~a" kind))))))
 
-(define (answer-users users)
+(define (answer-users users desktop?)
   "Map the answer users onto user-account records.  Every user gets the
-`users' group and a home directory; the administrative group is added by the
+`users' group and a home directory; a desktop user joins the groups the
+desktop's devices answer to, and the administrative group is added by the
 caller when the answers name it."
   (map
    (lambda (u)
      (user-account
       (name (assq-ref u 'name))
       (group (or (assq-ref u 'group) "users"))
-      (supplementary-groups
-       (or (assq-ref u 'groups) '("wheel")))
+      (supplementary-groups (supplementary-groups u desktop?))
       (home-directory (string-append "/home/" (assq-ref u 'name)))
       (password (assq-ref u 'password))))
    users))
@@ -661,18 +673,29 @@ plain record: nothing is installed by this procedure."
            (list (swap-space
                   (target (file-system-label "gradus-swap"))))
            '()))
-      (file-systems (append (if (eq? mode 'lvm)
-                                (lvm-file-systems
-                                 storage device-map
-                                 (eq? (assq-ref boot 'bootloader) 'grub-efi)
-                                 root-dependency)
-                                (simple-file-systems
-                                 answers device-map
-                                 (eq? (assq-ref boot 'bootloader)
-                                      'grub-efi)
-                                 root-dependency))
-                            (mount-file-systems answers device-map)
-                            (data-volume-file-systems storage)))
+      ;; Guix's %base-file-systems carries the pseudo file systems every
+      ;; Linux system needs (/dev/pts, /dev/shm, /sys/kernel/debug, efivars,
+      ;; /gnu/store): a declaration without them loses them.  Append the
+      ;; entries the answers do not already declare, by mount point — a
+      ;; data volume may legitimately declare /gnu/store itself (#108).
+      (file-systems
+       (let* ((declared (append (if (eq? mode 'lvm)
+                                    (lvm-file-systems
+                                     storage device-map
+                                     (eq? (assq-ref boot 'bootloader) 'grub-efi)
+                                     root-dependency)
+                                    (simple-file-systems
+                                     answers device-map
+                                     (eq? (assq-ref boot 'bootloader)
+                                          'grub-efi)
+                                     root-dependency))
+                                (mount-file-systems answers device-map)
+                                (data-volume-file-systems storage)))
+               (points (map file-system-mount-point declared)))
+         (append declared
+                 (filter (lambda (fs)
+                           (not (member (file-system-mount-point fs) points)))
+                         %base-file-systems))))
       (services
        (append (list (answer-openssh answers))
                ;; A desktop brings NetworkManager through %desktop-services;
@@ -680,7 +703,14 @@ plain record: nothing is installed by this procedure."
                (if (desktop-environment? answers)
                    '()
                    (list (answer-network answers)))
-               (answer-ntp answers)
+               ;; A desktop runs ntp through %desktop-services already, so
+               ;; adding one is providing the service twice (#105): the
+               ;; answers' servers, when any are named, become an override
+               ;; inside `modify-services' below.  A headless target has no
+               ;; ntp in %base-services, so the plain service carries them.
+               (if (desktop-environment? answers)
+                   '()
+                   (answer-ntp answers))
                (filter-map environment-service (answer-environments answers))
                ;; X is added only for an environment that cannot run without
                ;; it: a pure-Wayland target must not be given an X server it
@@ -691,15 +721,43 @@ plain record: nothing is installed by this procedure."
                           (xorg-configuration
                            (keyboard-layout (answer-keyboard answers)))))
                    '())
-               (modify-services (if (desktop-environment? answers)
-                                    %desktop-services
-                                    %base-services)
-                 (guix-service-type config =>
-                                    ((guix-service-for answers) config)))))
+               ;; `modify-services' takes syntactic clauses, and Guix raises
+               ;; when a clause names a service type the list does not
+               ;; provide.  %desktop-services runs ntp; %base-services does
+               ;; not.  So the two branches are spelled out: the desktop one
+               ;; carries the ntp override (#105) — the answers' servers,
+               ;; when any are named, replace the stock ones, and with none
+               ;; the clause body returns the configuration unchanged —
+               ;; while the headless one carries no ntp clause at all: the
+               ;; plain service above is the headless target's only ntp.
+               (if (desktop-environment? answers)
+                   (modify-services %desktop-services
+                     (guix-service-type config =>
+                                        ((guix-service-for answers) config))
+                     (ntp-service-type config =>
+                                       (let ((servers
+                                              (or (and=> (assq-ref answers 'ntp)
+                                                         (lambda (ntp)
+                                                           (and (pair? ntp)
+                                                                (assq-ref ntp
+                                                                          'servers))))
+                                                  '())))
+                                         (if (pair? servers)
+                                             (ntp-configuration
+                                              (inherit config)
+                                              (servers (map (lambda (name)
+                                                              (ntp-server
+                                                               (address name)))
+                                                            servers)))
+                                             config))))
+                   (modify-services %base-services
+                     (guix-service-type config =>
+                                        ((guix-service-for answers) config))))))
       ;; No `groups' field: the default (%base-groups) already carries root,
       ;; wheel and users, and replacing it would strip system accounts of
       ;; theirs.
-      (users (cons (root-account answers) (answer-users users))))))
+      (users (cons (root-account answers)
+                   (answer-users users (desktop-environment? answers)))))))
 
 (define (render-answers answers)
   "Render ANSWERS without a device map: file systems fall back to labels."

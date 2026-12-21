@@ -233,6 +233,30 @@ fetches and any HTTP the installer performs itself read these variables."
         ((zero? attempts) #f)
         (else (sleep 1) (wait-for-daemon-socket (- attempts 1)))))
 
+;; What the detector looks at is parameterised so a test can answer for both
+;; sides without a running shepherd: the herd program, by name on PATH or by
+;; path, and the socket directory herd talks to.
+(define %herd-program (make-parameter "herd"))
+(define %shepherd-socket-dir (make-parameter "/run/shepherd"))
+
+(define (program-on-path? program)
+  "True when PROGRAM is found: on PATH by name, or as the file itself when
+PROGRAM is already a path."
+  (cond ((and (string? program) (string-prefix? "/" program))
+         (file-exists? program))
+        ((getenv "PATH")
+         (any (lambda (directory)
+                (file-exists? (string-append directory "/" program)))
+              (string-split (getenv "PATH") #\:)))
+        (else #f)))
+
+(define (shepherd-available?)
+  "True when a shepherd answers on this system: `herd' is on PATH and the
+socket directory it talks to exists.  Anything else is a system where a
+restart cannot be asked for, let alone answered."
+  (and (program-on-path? (%herd-program))
+       (file-exists? (%shepherd-socket-dir))))
+
 (define (restart-guix-daemon answers)
   "Restart guix-daemon so that it inherits the proxy environment and the
 declared substitute URLs.  Substitutes are fetched by the daemon, so
@@ -240,30 +264,37 @@ exporting the variables in this process does not reach them.  The restart is
 part of every install; GRADUS_NO_DAEMON_RESTART=1 leaves a daemon the
 operator does not own alone."
   (when (not (getenv "GRADUS_NO_DAEMON_RESTART"))
-    (log-line "restarting guix-daemon to apply the proxy")
-    (unless (zero? (run-command/stream "herd" "stop" "guix-daemon"))
-      (log-line "could not stop guix-daemon")
-      (exit +exit-install+))
-    ;; A rerun must not leave a previous daemon competing for the store
-    ;; locks; the restart owns the daemon from here on.
-    (run-command/stream "pkill" "-x" "guix-daemon")
-    (sleep 1)
-    (let* ((urls (selection-substitute-urls answers))
-           (url-option (if (pair? urls)
-                           (string-append " --substitute-urls='"
-                                          (string-join urls " ") "'")
-                           "")))
-      (unless (zero? (run-command/stream
-                      "sh" "-c"
-                      (string-append
-                       "guix-daemon --build-users-group=guixbuild"
-                       url-option
-                       " >/var/log/gradus-daemon.log 2>&1 &")))
-        (log-line "could not start guix-daemon")
-        (exit +exit-install+)))
-    (unless (wait-for-daemon-socket 20)
-      (log-line "the daemon socket did not appear; restore it with 'herd start guix-daemon'")
-      (exit +exit-install+))))
+    (if (shepherd-available?)
+        (begin
+          (log-line "restarting guix-daemon to apply the proxy")
+          (unless (zero? (run-command/stream "herd" "stop" "guix-daemon"))
+            (log-line "could not stop guix-daemon")
+            (exit +exit-install+))
+          ;; A rerun must not leave a previous daemon competing for the store
+          ;; locks; the restart owns the daemon from here on.
+          (run-command/stream "pkill" "-x" "guix-daemon")
+          (sleep 1)
+          (let* ((urls (selection-substitute-urls answers))
+                 (url-option (if (pair? urls)
+                                 (string-append " --substitute-urls='"
+                                                (string-join urls " ") "'")
+                                 "")))
+            (unless (zero? (run-command/stream
+                            "sh" "-c"
+                            (string-append
+                             "guix-daemon --build-users-group=guixbuild"
+                             url-option
+                             " >/var/log/gradus-daemon.log 2>&1 &")))
+              (log-line "could not start guix-daemon")
+              (exit +exit-install+)))
+          (unless (wait-for-daemon-socket 20)
+            (log-line "the daemon socket did not appear; restore it with 'herd start guix-daemon'")
+            (exit +exit-install+)))
+        ;; Without a shepherd there is nothing to ask: the restart is skipped
+        ;; rather than aborting the install it is only a part of (#112).  The
+        ;; honest cost is the one line below, so an operator who needs the new
+        ;; proxy applied knows what to do.
+        (log-line "no shepherd found (no herd on PATH, no /run/shepherd); skipping the guix-daemon restart -- the daemon keeps its current substitute URLs, and an operator who needs the new proxy applied must restart the daemon themselves (or set GRADUS_NO_DAEMON_RESTART=1 knowingly)"))))
 
 
 ;;; The three things the answers may ask for that are not part of the
@@ -587,6 +618,48 @@ prepare step read back, which a later re-render needs."
         (exit +exit-target+)))
     (values declaration device-map)))
 
+(define (keep-channels-file! source root answers)
+  "Keep the channel file the install used — SOURCE, a scratch copy — beside
+the other artefacts at /etc/gradus/channels.scm, and copy it to every place a
+caller on the target reads channels from: root's and each user's
+~/.config/guix/channels.scm (#110).  `guix pull -C' and `guix system
+reconfigure' read the *caller's* channels file, which /etc/gradus is not.  A
+file that is already there is an operator's own and is left alone."
+  (let ((kept (string-append root "/etc/gradus/channels.scm")))
+    (mkdir-p (dirname kept))
+    (copy-file source kept)
+    (log-line "channels file kept at ~a" kept)
+    (for-each
+     (lambda (home)
+       (let ((user (car home))
+             (target (string-append root (cdr home)
+                                    "/.config/guix/channels.scm")))
+         (if (file-exists? target)
+             (log-line "channels file already at ~a; left alone" target)
+             (begin
+               (mkdir-p (dirname target))
+               (copy-file kept target)
+               ;; The installing process runs as root, so a user's copy is
+               ;; chowned to that user when the account is resolvable here;
+               ;; on the live medium it may not be yet.  A chown the process
+               ;; cannot do (running unprivileged, say) leaves the copy as
+               ;; root made it, and says so.
+               (let ((entry (false-if-exception (getpwnam user))))
+                 (when (and entry
+                            (not (false-if-exception
+                                  (chown target
+                                         (passwd:uid entry)
+                                         (passwd:gid entry)))))
+                   (log-line "cannot chown the channels copy at ~a to ~a; left as it was written"
+                             target user)))
+               (log-line "channels file kept at ~a" target)))))
+     (cons (cons "root" "/root")
+           (map (lambda (user)
+                  (let ((name (assq-ref user 'name)))
+                    (cons name (string-append "/home/" name))))
+                (or (assq-ref answers 'users) '()))))
+    (delete-file source)))
+
 (define (install-declaration! answers answers-file root declaration)
   "Install DECLARATION beneath ROOT with 'guix system init' and record the
 result.  The declaration is built before the target is written, so a
@@ -626,11 +699,7 @@ system."
     ;; artefacts: it is the input to `guix pull -C' on the target, and the
     ;; contract says the installer leaves it alone after writing it.
     (when scratch
-      (let ((kept (string-append root "/etc/gradus/channels.scm")))
-        (mkdir-p (dirname kept))
-        (copy-file scratch kept)
-        (delete-file scratch)
-        (log-line "channels file kept at ~a" kept))))
+      (keep-channels-file! scratch root answers)))
   ;; The bundle goes where the installer already owns /etc/gradus, so it never
   ;; collides with whatever the system profile puts in /etc/ssl.
   (let ((bundle (build-ca-bundle

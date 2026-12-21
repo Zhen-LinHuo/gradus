@@ -292,8 +292,12 @@ carry is absent from the alist; a file that is not a declaration raises."
             (format port "          (service dhcpcd-service-type)~%")))
       ;; `off' and `once' install no service: the answers asked for no
       ;; daemon, and writing one anyway would add a setting nobody chose.
+      ;; A desktop runs ntp through %desktop-services already, so no second
+      ;; service is emitted for one: its servers, when the answers name
+      ;; any, are written inside the `modify-services' override below (#105).
       (let ((ntp (assq-ref answers 'ntp)))
-        (unless (or (eq? ntp #f)
+        (unless (or desktop?
+                    (eq? ntp #f)
                     (and (pair? ntp) (memq (assq-ref ntp 'policy) '(off once))))
           (let ((servers (and (pair? ntp) (assq-ref ntp 'servers))))
             (if (pair? servers)
@@ -315,9 +319,14 @@ carry is absent from the alist; a file that is not a declaration raises."
              (format port "          (service ~a)~%" type))))
        (answer-environments answers))
       (when (and desktop? keyboard)
-        (format port "          (set-xorg-configuration~%")
-        (format port "            (xorg-configuration (keyboard-layout ~s)))~%"
-                keyboard)))
+        ;; The field takes a `keyboard-layout' record, not a string: a bare
+        ;; string reads back as the layout the service cannot use (#104).
+        ;; The record itself is built by the definition `serialize-answers'
+        ;; writes above the declaration: `services' is a thunked field, and
+        ;; inside its initializer the record's field names shadow the module
+        ;; bindings, so a `(keyboard-layout ...)' constructor call written
+        ;; there reads back as a call to the field's own value.
+        (format port "          (set-xorg-configuration %gradus-xorg-configuration)~%")))
     (format port "    )~%")
     (format port "    (modify-services ~a~%"
             (if (desktop-environment? answers) "%desktop-services" "%base-services"))
@@ -325,7 +334,27 @@ carry is absent from the alist; a file that is not a declaration raises."
     (format port "        (guix-configuration~%")
     (format port "         (inherit config)~%")
     (format port "         (substitute-urls '~s)~%" urls)
-    (format port "         (environment '~s))))))~%" environment)))
+    ;; On a desktop the answers' ntp servers, when any are named, become an
+    ;; override on the service %desktop-services already provides; a
+    ;; headless declaration keeps the plain service above.  The clause
+    ;; follows the guix one, matching its paren structure (#105).
+    (if (and (desktop-environment? answers)
+             (pair? (and=> (assq-ref answers 'ntp) (lambda (ntp)
+                                                     (and (pair? ntp)
+                                                          (assq-ref ntp 'servers))))))
+        (let ((servers (and=> (assq-ref answers 'ntp)
+                              (lambda (ntp) (assq-ref ntp 'servers)))))
+          ;; Three closes above: the environment field, the
+          ;; guix-configuration, and the guix clause — `modify-services'
+          ;; stays open for the clause that follows.
+          (format port "         (environment '~s)))~%" environment)
+          ;; Seven closes: the list, the servers field, the
+          ;; ntp-configuration, the clause, `modify-services', `append' and
+          ;; `services'; the operating-system is closed by the caller.
+          (format port
+                  "      (ntp-service-type config =>~%        (ntp-configuration~%         (inherit config)~%         (servers (list~%~{                   (ntp-server (address ~s))~})))))))~%"
+                  servers))
+        (format port "         (environment '~s))))))~%" environment))))
 
 (define (emit-mapped-type port type)
   "Write the TYPE of a mapped device as the variable that names it in Guix."
@@ -377,6 +406,16 @@ carry no `cryptomount' line and the machine could not boot."
              (gnu packages)~%")
        (format port "             (gnu services base) (gnu services ssh) (gnu services networking)~%")
        (format port "             (gnu services desktop) (gnu services xorg)~%             (guix gexp))~%~%")
+       ;; A desktop with a keyboard needs an `xorg-configuration' record,
+       ;; and it has to exist before the declaration: the `services' field
+       ;; is a thunked one, and a constructor call written inside it reads
+       ;; back with the record's field names in scope, where
+       ;; `keyboard-layout' is no longer the constructor (#104).
+       (let ((keyboard (assq-ref answers 'keyboard)))
+         (when (and (desktop-environment? answers) keyboard)
+           (format port "(define %gradus-xorg-configuration~%")
+           (format port "  (xorg-configuration (keyboard-layout (keyboard-layout ~s))))~%~%"
+                   keyboard)))
        (when (pair? mapped)
          (format port "(let* (~%")
          (for-each

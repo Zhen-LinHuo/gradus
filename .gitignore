@@ -20,3 +20,6 @@ AGENTS.local.md
 
 # Internal planning notes, same layer as AGENTS.local.md
 PLAN.md
+
+# Dispatched-task briefs: handed to an executor, never committed
+.task-brief.md

@@ -1079,15 +1079,18 @@ the web path must not hand Guile a string where a number belongs."
          (policy (or (cdr (assoc (%at values 5 "disabled") %root-ssh-policies))
                      'disabled))
          ;; The key table's rows: (Source Where Key).  A key is either
-         ;; authorised for the user or for root; the page shows which, and the
-         ;; answer keeps them apart rather than merging them.
+         ;; authorised for the user or for root; the page shows which, and
+         ;; the answer keeps them apart rather than merging them (#106).
          (key-rows (or (%at values 6 '()) '()))
-         (keys (filter (lambda (s) (not (string-null? s)))
-                       (map (lambda (row) (%at row 2 "")) key-rows)))
          (root-keys (filter (lambda (s) (not (string-null? s)))
                             (map (lambda (row) (%at row 2 ""))
                                  (filter (lambda (row)
                                            (equal? (%at row 1 "user") "root"))
+                                         key-rows))))
+         (user-keys (filter (lambda (s) (not (string-null? s)))
+                            (map (lambda (row) (%at row 2 ""))
+                                 (filter (lambda (row)
+                                           (equal? (%at row 1 "user") "user"))
                                          key-rows))))
          (s (salt)))
     (unless (equal? password password-again)
@@ -1095,9 +1098,17 @@ the web path must not hand Guile a string where a number belongs."
     (unless (equal? root root-again)
       (error "the two root passwords do not match"))
     (let ((w (wizard-set wizard 'users
-                         (list (list (cons 'name name)
-                                     (cons 'group "users")
-                                     (cons 'password (crypt password s)))))))
+                         (list (append (list (cons 'name name)
+                                             (cons 'group "users")
+                                             (cons 'password (crypt password s)))
+                                       ;; A key the row gave the user belongs
+                                       ;; on the user's entry (#106); an
+                                       ;; empty list is no answer, and the
+                                       ;; renderer skips an absent ssh-keys.
+                                       (if (null? user-keys)
+                                           '()
+                                           (list (cons 'ssh-keys
+                                                       user-keys))))))))
       (wizard-next
        (wizard-set
         (wizard-set (wizard-set w 'root-password (crypt root s))
