@@ -248,6 +248,10 @@ carry is absent from the alist; a file that is not a declaration raises."
     (let* ((network (or (assq-ref answers 'network) '()))
            (static? (eq? (assq-ref network 'management) 'static))
            (desktop? (desktop-environment? answers))
+           ;; A policy of `off' or `once' keeps no daemon running, on a
+           ;; desktop as on a headless target; every other answer leaves the
+           ;; base list's daemon in place.
+           (ntp-daemon? (not (memq (ntp-policy answers) '(off once))))
            (keyboard (assq-ref answers 'keyboard)))
       (format port "    (list (service openssh-service-type~%")
       (format port "     (openssh-configuration~%")
@@ -294,7 +298,10 @@ carry is absent from the alist; a file that is not a declaration raises."
       ;; daemon, and writing one anyway would add a setting nobody chose.
       ;; A desktop runs ntp through %desktop-services already, so no second
       ;; service is emitted for one: its servers, when the answers name
-      ;; any, are written inside the `modify-services' override below (#105).
+      ;; any, are written inside the `modify-services' override below
+      ;; (#105) — and under a policy of `off' or `once' the override is
+      ;; written no more than the service, the base list being filtered
+      ;; there instead.
       (let ((ntp (assq-ref answers 'ntp)))
         (unless (or desktop?
                     (eq? ntp #f)
@@ -326,10 +333,22 @@ carry is absent from the alist; a file that is not a declaration raises."
         ;; inside its initializer the record's field names shadow the module
         ;; bindings, so a `(keyboard-layout ...)' constructor call written
         ;; there reads back as a call to the field's own value.
-        (format port "          (set-xorg-configuration %gradus-xorg-configuration)~%")))
+        (format port "          (set-xorg-configuration %gradus-xorg-configuration)~%"))
     (format port "    )~%")
     (format port "    (modify-services ~a~%"
-            (if (desktop-environment? answers) "%desktop-services" "%base-services"))
+            (cond ((not desktop?) "%base-services")
+                  ;; `off' and `once' mean no daemon: %desktop-services
+                  ;; provides one unconditionally, and an override cannot
+                  ;; express "none" — the written declaration filters the
+                  ;; service out of the base list itself, the same list
+                  ;; render.scm builds for the same answers.
+                  ((not ntp-daemon?)
+                   (string-append
+                    "(filter (lambda (service)\n"
+                    "                                     (not (eq? (service-kind service)\n"
+                    "                                               ntp-service-type)))\n"
+                    "                             %desktop-services)"))
+                  (else "%desktop-services")))
     (format port "      (guix-service-type config =>~%")
     (format port "        (guix-configuration~%")
     (format port "         (inherit config)~%")
@@ -337,8 +356,11 @@ carry is absent from the alist; a file that is not a declaration raises."
     ;; On a desktop the answers' ntp servers, when any are named, become an
     ;; override on the service %desktop-services already provides; a
     ;; headless declaration keeps the plain service above.  The clause
-    ;; follows the guix one, matching its paren structure (#105).
-    (if (and (desktop-environment? answers)
+    ;; follows the guix one, matching its paren structure (#105).  Under a
+    ;; policy of `off' or `once' the filtered base list has no ntp service
+    ;; for a clause to modify, so the clause is omitted with the service:
+    ;; naming a service the list does not provide raises.
+    (if (and desktop? ntp-daemon?
              (pair? (and=> (assq-ref answers 'ntp) (lambda (ntp)
                                                      (and (pair? ntp)
                                                           (assq-ref ntp 'servers))))))
@@ -354,7 +376,7 @@ carry is absent from the alist; a file that is not a declaration raises."
           (format port
                   "      (ntp-service-type config =>~%        (ntp-configuration~%         (inherit config)~%         (servers (list~%~{                   (ntp-server (address ~s))~})))))))~%"
                   servers))
-        (format port "         (environment '~s))))))~%" environment))))
+        (format port "         (environment '~s))))))~%" environment)))))
 
 (define (emit-mapped-type port type)
   "Write the TYPE of a mapped device as the variable that names it in Guix."
