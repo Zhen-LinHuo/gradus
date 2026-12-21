@@ -126,7 +126,24 @@ the operator can repair without physical access."
            (when value
              (unless (and (integer? value) (>= value 0))
                (answers-error (format #f "~a must be a non-negative integer" key))))))
-       '(serial-unit serial-speed timeout)))))
+       '(serial-unit serial-speed timeout))
+      ;; The kernel is emitted by name into the declaration, whose imports
+      ;; bind (gnu packages linux) and nothing else that carries kernels
+      ;; (docs/contract.md, boot.kernel): a symbol that module does not
+      ;; resolve would fail only after the review, after the target had been
+      ;; prepared.  Every refusal happens before a disk is written, so the
+      ;; check lives here.
+      (let ((kernel (answer-ref boot 'kernel)))
+        (when kernel
+          (unless (symbol? kernel)
+            (answers-error
+             (format #f "boot.kernel must be a symbol, not ~a" kernel)))
+          (unless (false-if-exception
+                   (module-variable (resolve-interface '(gnu packages linux))
+                                    kernel))
+            (answers-error
+             (format #f "boot.kernel ~a is not a kernel package the declaration can import"
+                     kernel))))))))
 
 (define %source-keys '(channels substitute-services tls-certificates))
 (define %substitute-kinds '(official mirror builder))

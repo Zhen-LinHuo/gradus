@@ -275,4 +275,53 @@
       (unsetenv "GRADUS_NO_DAEMON_RESTART")
       skipped)))
 
+
+;; --- the desktop's static address reaches the installed target -----------
+
+;; `install-declaration!' has to carry the keyfile into the target itself:
+;; a static address a desktop reviewed but that no declaration carries is
+;; lost unless this call writes it.  The stub lets `guix system init' pass
+;; and runs everything else for real.
+(test-assert "install-declaration! writes the desktop's static keyfile"
+  (let* ((utils (resolve-interface '(gradus utils)))
+         (real (variable-ref (module-variable utils 'run-command/stream)))
+         (root (string-append scratch "/installed"))
+         (decl (write-file (string-append scratch "/decl.scm")
+                           ";;; a declaration stub")))
+    (variable-set! (module-variable utils 'run-command/stream)
+                   (lambda (program . args)
+                     (if (equal? program "guix")
+                         0
+                         (apply real program args))))
+    (dynamic-wind
+     (lambda () #t)
+     (lambda ()
+       (install-declaration! desktop-static "/dev/null" root decl)
+       (file-exists? (keyfile-under root)))
+     (lambda ()
+       (variable-set! (module-variable utils 'run-command/stream) real)))))
+
 (exit (if (zero? (test-runner-fail-count runner)) 0 1))
+
+;; --- the init command line ----------------------------------------------
+
+;; `bootloader = none' cannot be expressed in the declaration alone: the
+;; record needs a bootloader field, and `guix system init' installs one
+;; unless it is told not to.  Both halves are asserted here.
+
+(test-assert "a none bootloader makes init carry --no-bootloader"
+  (member "--no-bootloader"
+          (init-options '((boot (bootloader . none) (timeout . 5))))))
+
+(test-assert "a grub-efi target does not carry --no-bootloader"
+  (not (member "--no-bootloader"
+               (init-options '((boot (bootloader . grub-efi) (timeout . 5)))))))
+
+(test-assert "the substitute urls still reach init beside the flag"
+  (let ((options (init-options
+                  '((boot (bootloader . none))
+                    (source (substitute-services
+                             ((kind . mirror)
+                              (url . "https://mirror.example.org"))))))))
+    (and (member "--no-bootloader" options)
+         (any (lambda (o) (string-prefix? "--substitute-urls=" o)) options))))

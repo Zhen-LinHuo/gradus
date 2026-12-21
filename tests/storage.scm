@@ -50,7 +50,7 @@
     (member '("lvcreate" "-y" "-n" "root" "-l" "100%FREE" "vg0") efi-commands))
 
   (test-assert "the root volume is formatted by label"
-    (member '("mkfs.ext4" "-L" "gradus-root" "/dev/mapper/vg0-root")
+    (member '("mkfs.ext4" "-q" "-F" "-L" "gradus-root" "/dev/mapper/vg0-root")
             efi-commands))
 
   (test-equal "an EFI layout puts the ESP first, then swap, then root"
@@ -164,5 +164,138 @@
 (test-equal "the partition table defaults to gpt"
   '("-s" "/dev/vdb" "mklabel" "gpt")
   (take (parted-arguments "/dev/vdb" '()) 4))
+
+
+;; --- the system disk's erase consent ------------------------------------
+
+;; The refusal paths must not touch a real disk, so the commands are stubbed
+;; here: `run-command' answers what blkid would (a parameter decides whether
+;; the disk carries a signature), and `run-command/stream' records what it
+;; was asked to run and reports success.  Each variable is set through the
+;; module, which patches every importer of it.
+(define %utils (resolve-interface '(gradus utils)))
+(define %commands '())
+(define %signature-status (make-parameter 1))
+
+(variable-set! (module-variable %utils 'run-command/stream)
+               (lambda (program . args)
+                 (set! %commands (cons (cons program args) %commands))
+                 0))
+(variable-set! (module-variable %utils 'run-command)
+               (lambda (program . args)
+                 (values (%signature-status) "")))
+
+(define simple-answers
+  '((storage (mode . simple) (disk . "/dev/vda"))
+    (boot (bootloader . grub-efi))))
+
+(define lvm-consent-answers
+  '((storage (mode . lvm) (disk . "/dev/vda") (volume-group . "vg0")
+             (volumes ((name . "root"))))
+    (boot (bootloader . grub-efi))))
+
+;; Guarantee 1 of docs/contract.md: the system disk is written only under its
+;; own erase consent, on the simple path and the LVM path alike.
+(test-assert "a system disk that carries a file system is refused without its erase consent"
+  (parameterize ((%signature-status 0))
+    (catch #t
+      (lambda ()
+        (prepare-simple simple-answers)
+        #f)
+      (lambda args #t))))
+
+(test-assert "and the LVM path refuses it too"
+  (parameterize ((%signature-status 0))
+    (catch #t
+      (lambda ()
+        (prepare-target lvm-consent-answers)
+        #f)
+      (lambda args #t))))
+
+(test-assert "the erase flag consents to writing a signed system disk"
+  (parameterize ((%signature-status 0))
+    (set! %commands '())
+    (catch #t
+      (lambda ()
+        (prepare-target
+         '((storage (mode . simple) (disk . "/dev/vda") (erase . #t))
+           (boot (bootloader . grub-efi))))
+        #t)
+      (lambda args
+        ;; Whatever stops the run afterwards -- a missing mkfs tool on this
+        ;; host, say -- the consent guard is not what stopped it: parted ran.
+        (any (lambda (command) (string=? (car command) "parted")) %commands)))))
+
+(test-assert "a disk without a signature is partitioned without consent"
+  (parameterize ((%signature-status 1))
+    (set! %commands '())
+    (catch #t
+      (lambda ()
+        (prepare-simple simple-answers)
+        #t)
+      (lambda args
+        (any (lambda (command) (string=? (car command) "parted")) %commands)))))
+
+;; --- the LVM path follows the answers -----------------------------------
+
+(test-assert "the LVM path creates the swap volume before the root"
+  (let* ((commands
+          (lvm-commands
+           '((storage (mode . lvm) (disk . "/dev/vda") (volume-group . "vg0")
+                      (swap-size . 4096) (volumes ((name . "root"))))
+             (boot (bootloader . grub-efi)))))
+         (index (lambda (name)
+                  (list-index (lambda (command)
+                                (and (equal? (car command) "lvcreate")
+                                     (member name command)))
+                              commands))))
+    (and (member (list "lvcreate" "-y" "-n" "swap" "-L" "4096MiB" "vg0")
+                 commands)
+         (member (list "mkswap" "-L" "gradus-swap"
+                       "/dev/mapper/vg0-swap")
+                 commands)
+         (member (list "lvcreate" "-y" "-n" "root" "-l" "100%FREE" "vg0")
+                 commands)
+         (< (index "swap") (index "root")))))
+
+(test-assert "the LVM root is formatted with the answers' file system"
+  (member (list "mkfs.btrfs" "-f" "-L" "gradus-root" "/dev/mapper/vg0-root")
+          (lvm-commands
+           '((storage (mode . lvm) (disk . "/dev/vda") (volume-group . "vg0")
+                      (filesystem . "btrfs") (volumes ((name . "root"))))
+             (boot (bootloader . grub-efi))))))
+
+(test-assert "the LVM ESP follows esp-size and the root follows root-size"
+  (let ((commands
+         (lvm-commands
+          '((storage (mode . lvm) (disk . "/dev/vda") (volume-group . "vg0")
+                     (esp-size . 2048) (root-size . 32768)
+                     (volumes ((name . "root") (size . "100%FREE"))))
+            (boot (bootloader . grub-efi))))))
+    (and (member '("parted" "-s" "/dev/vda" "mklabel" "gpt"
+                   "mkpart" "ESP" "fat32" "1MiB" "2049MiB"
+                   "set" "1" "esp" "on"
+                   "mkpart" "pv" "ext4" "2049MiB" "100%"
+                   "set" "2" "lvm" "on")
+                 commands)
+         (member (list "lvcreate" "-y" "-n" "root" "-L" "32768MiB" "vg0")
+                 commands))))
+
+;; The contract key wins over the size in the volume entry the wizard writes;
+;; with no contract key the entry's own size is the fallback.
+(test-assert "the contract root-size wins over the volume entry's size"
+  (member (list "lvcreate" "-y" "-n" "root" "-L" "32768MiB" "vg0")
+          (lvm-commands
+           '((storage (mode . lvm) (disk . "/dev/vda") (volume-group . "vg0")
+                      (root-size . 32768)
+                      (volumes ((name . "root") (size . 20480))))
+             (boot (bootloader . grub-efi))))))
+
+(test-assert "with no contract size the root follows the volume entry"
+  (member (list "lvcreate" "-y" "-n" "root" "-L" "20480MiB" "vg0")
+          (lvm-commands
+           '((storage (mode . lvm) (disk . "/dev/vda") (volume-group . "vg0")
+                      (volumes ((name . "root") (size . 20480))))
+             (boot (bootloader . grub-efi))))))
 
 (exit (if (zero? (test-runner-fail-count runner)) 0 1))

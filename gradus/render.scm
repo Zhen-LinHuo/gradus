@@ -39,6 +39,8 @@
             answer-authorized-keys
             answer-package-names
             answer-desktop-package-names
+            answer-kernel
+            answer-kernel-symbol
             answer-environments
             ntp-policy
             desktop-environment?
@@ -63,6 +65,26 @@
 
 (define (swap-size answers)
   (or (assq-ref (assq-ref answers 'storage) 'swap-size) 0))
+
+(define (answer-kernel-symbol answers)
+  "The kernel the answers name, as the symbol the declaration writes.  The
+default is linux-libre (docs/contract.md, boot.kernel)."
+  (or (assq-ref (assq-ref answers 'boot) 'kernel) 'linux-libre))
+
+(define (answer-kernel answers)
+  "The kernel package ANSWERS name, defaulting to linux-libre.  The symbol
+has to be one the declaration's own imports resolve: the generated file binds
+(gnu packages linux) and nothing else that carries kernels, so a kernel
+outside it would fail there — after the answers had been reviewed and the
+target prepared.  The check the answers make accepts exactly what this
+lookup finds."
+  (let ((kernel (answer-kernel-symbol answers)))
+    (or (false-if-exception
+         (variable-ref
+          (module-variable (resolve-interface '(gnu packages linux)) kernel)))
+        (answers-error
+         (format #f "boot.kernel ~a is not a kernel package the declaration can import"
+                 kernel)))))
 
 (define (answer-package-names answers)
   "The package specifications the operator asked for: the named packages plus
@@ -332,19 +354,24 @@ addressed by UUID when the map knows them, by label otherwise."
         (or (assq-ref storage 'volumes) '())))
 
 (define (lvm-file-systems storage device-map efi? dependency)
-  "The file systems for `lvm' storage mode: one ext4 root inside the volume
-group, and the ESP when the firmware starts from one.  A BIOS machine has no
-ESP — it boots from the BIOS boot partition, which carries no file system — so
-declaring one would mount a partition that does not exist."
-  (let ((label (or (let ((root (lvm-root-volume storage)))
-                     (and root (assq-ref root 'label)))
-                   %root-label)))
+  "The file systems for `lvm' storage mode: one root inside the volume group,
+carrying the file system and the mount options the answers chose, and the ESP
+when the firmware starts from one.  A BIOS machine has no ESP — it boots from
+the BIOS boot partition, which carries no file system — so declaring one would
+mount a partition that does not exist."
+  (let* ((label (or (let ((root (lvm-root-volume storage)))
+                      (and root (assq-ref root 'label)))
+                    %root-label))
+         (fs (or (assq-ref storage 'filesystem) (fs-default)))
+         (options (assq-ref storage 'options)))
     (append
      (list (file-system
             (mount-point "/")
             (dependencies (if dependency (list dependency) '()))
-            (device (file-system-by-label label "ext4" device-map))
-            (type "ext4")))
+            (device (file-system-by-label label fs device-map))
+            (type fs)
+            (flags (mount-flags options))
+            (options (mount-options options))))
      (if efi?
          (list (file-system
                 (mount-point "/boot/efi")
@@ -701,7 +728,7 @@ plain record: nothing is installed by this procedure."
       (host-name (or (assq-ref answers 'host-name) "gradus"))
       (timezone (or (assq-ref answers 'timezone) "UTC"))
       (locale (or (assq-ref answers 'locale) "en_US.utf8"))
-      (kernel linux-libre)
+      (kernel (answer-kernel answers))
       (keyboard-layout (answer-keyboard answers))
       (kernel-arguments (or (assq-ref boot 'extra-kernel-arguments) '()))
       (packages (append (answer-packages answers)

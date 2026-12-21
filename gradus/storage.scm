@@ -192,6 +192,7 @@ for, is LUKS1 because GRUB has to read the root file system at boot."
          (efi? (eq? (assq-ref (assq-ref answers 'boot) 'bootloader) 'grub-efi))
          (swap (storage-option answers 'swap-size 0))
          (encryption (assq-ref storage 'encryption))
+         (erase (assq-ref storage 'erase))
          (layout (simple-layout answers))
          (partitions (map (lambda (p) (first p)) layout))
          (index-of (lambda (name)
@@ -204,6 +205,15 @@ for, is LUKS1 because GRUB has to read the root file system at boot."
       (when reason
         (error (string-append "the target disk will not be written to: " reason)
                disk)))
+    ;; The system disk is written only under its own consent, as every data
+    ;; disk in prepare-mounts is (docs/contract.md, guarantee 1): a disk that
+    ;; already carries a file system is refused unless its erase flag says
+    ;; otherwise, and one consent never covers two.
+    (when (and (not erase) (disk-signature? disk))
+      (error (string-append "the disk already carries a file system; "
+                            "set erase to #t for this disk, or adopt it "
+                            "as a data volume instead")
+             disk))
     (unless (zero? (apply run-command/stream "parted"
                           (parted-arguments
                            disk layout
@@ -276,23 +286,33 @@ The disk gets one physical-volume partition and, before it, whatever the
 firmware needs to start the machine: an ESP under UEFI, a BIOS boot partition
 under BIOS — GRUB cannot embed its core image in a GPT disk without one, and
 without it the install stops at `grub-install: embedding is not possible'.
-The root volume is formatted inside the volume group.  Nothing here touches a
-data volume: those are adopted by the declaration, never created."
+The ESP ends where the answers' esp-size says, and the physical volume
+follows it.  Inside the volume group the swap volume is created before the
+root, so the root's request for the remaining space leaves room for it, and
+both follow the sizes the answers name.  The root is formatted with the file
+system and the label the answers chose, the way the simple layout is.
+Nothing here touches a data volume: those are adopted by the declaration,
+never created."
   (let* ((storage (assq-ref answers 'storage))
          (efi? (eq? (assq-ref (assq-ref answers 'boot) 'bootloader) 'grub-efi))
          (disk (assq-ref storage 'disk))
          (vg (volume-group storage))
+         (esp-size (storage-option answers 'esp-size 1024))
          (esp (partition-name disk 1))
          (pv (partition-name disk 2))
+         (swap (storage-option answers 'swap-size 0))
+         (root-size (storage-option answers 'root-size 0))
          (volumes (or (assq-ref storage 'volumes) '()))
          (root (or (find (lambda (v) (equal? (assq-ref v 'name) "root")) volumes)
-                   (error "an LVM target needs a volume named root"))))
+                   (error "an LVM target needs a volume named root")))
+         (row (fs-lookup (or (assq-ref storage 'filesystem) (fs-default))))
+         (esp-end (+ 1 esp-size)))
     (append
      (list (if efi?
                (list "parted" "-s" disk "mklabel" "gpt"
-                     "mkpart" "ESP" "fat32" "1MiB" "1025MiB"
+                     "mkpart" "ESP" "fat32" "1MiB" (parted-size esp-end)
                      "set" "1" "esp" "on"
-                     "mkpart" "pv" "ext4" "1025MiB" "100%"
+                     "mkpart" "pv" "ext4" (parted-size esp-end) "100%"
                      "set" "2" "lvm" "on")
                (list "parted" "-s" disk "mklabel" "gpt"
                      "mkpart" "biosboot" "ext4" "1MiB" "2MiB"
@@ -308,23 +328,64 @@ data volume: those are adopted by the declaration, never created."
             (list "lvcreate" "-y" "-n" (assq-ref volume 'name)
                   "-L" (or (assq-ref volume 'size) "100%FREE") vg))
           (remove (lambda (v) (equal? (assq-ref v 'name) "root")) volumes))
-     (list (list "lvcreate" "-y" "-n" "root"
-                 "-l" "100%FREE" vg)
-           (list (string-append "mkfs." (or (assq-ref root 'type) "ext4"))
-                 "-L" (or (assq-ref root 'label) "gradus-root")
-                 (string-append "/dev/mapper/" vg "-root"))))))
+     ;; The swap volume comes before the root, whose request for the
+     ;; remaining space has to leave room for it; the label is the one the
+     ;; declaration declares the swap space by.
+     (if (> swap 0)
+         (list (list "lvcreate" "-y" "-n" "swap"
+                     "-L" (parted-size swap) vg)
+               (list "mkswap" "-L" "gradus-swap"
+                     (string-append "/dev/mapper/" vg "-swap")))
+         '())
+     (list
+      ;; The contract key wins over the size in the volume entry the wizard
+      ;; writes; the entry's own size, when it names a number of MiB, is the
+      ;; fallback, and past both the root takes the rest of the group.
+      (cond ((> root-size 0)
+             (list "lvcreate" "-y" "-n" "root"
+                   "-L" (parted-size root-size) vg))
+            ((and (integer? (assq-ref root 'size))
+                  (> (assq-ref root 'size) 0))
+             (list "lvcreate" "-y" "-n" "root"
+                   "-L" (parted-size (assq-ref root 'size)) vg))
+            (else
+             (list "lvcreate" "-y" "-n" "root"
+                   "-l" "100%FREE" vg)))
+      (fs-mkfs-command row
+                       (or (assq-ref root 'label) "gradus-root")
+                       (string-append "/dev/mapper/" vg "-root"))))))
 
 (define (prepare-lvm answers)
-  "Prepare the LVM target described by ANSWERS and return its device map."
+  "Prepare the LVM target described by ANSWERS and return its device map.
+The system disk is written only under its own consent, as every data disk in
+prepare-mounts is: a disk that already carries a file system is refused
+unless its erase flag says otherwise, and one consent never covers two.
+The root's mkfs tool is looked for before anything is written, so a missing
+tool refuses the install instead of failing half way through the layout."
   (let* ((storage (assq-ref answers 'storage))
          (disk (assq-ref storage 'disk))
          (vg (volume-group storage))
          (esp (partition-name disk 1))
-         (root (string-append "/dev/mapper/" vg "-root")))
+         (root (string-append "/dev/mapper/" vg "-root"))
+         (erase (assq-ref storage 'erase)))
     (let ((reason (disk-busy-reason disk)))
       (when reason
         (error (string-append "the target disk will not be written to: " reason)
                disk)))
+    (when (and (not erase) (disk-signature? disk))
+      (error (string-append "the disk already carries a file system; "
+                            "set erase to #t for this disk, or adopt it "
+                            "as a data volume instead")
+             disk))
+    (let* ((fs (or (assq-ref storage 'filesystem) (fs-default)))
+           (row (or (fs-lookup fs) (error "unknown file system" fs)))
+           (tool (car (fs-capability-mkfs row))))
+      (unless (zero? (status:exit-val
+                      (system* "sh" "-c"
+                               (format #f "command -v ~a" tool))))
+        (error (format #f
+                       "~a is not installed on this system; choose another filesystem or add its package to the image"
+                       tool))))
     (for-each (lambda (command)
                 (unless (zero? (apply run-command/stream command))
                   (error "storage command failed" command)))
@@ -360,7 +421,8 @@ partition may ask for."
   "Whether DISK already carries a partition table or a file system.  A disk
 that does needs the consent of its own erase flag before anything writes to
 it."
-  (zero? (first (run-command "blkid" device))))
+  (let-values (((status output) (run-command "blkid" device)))
+    (zero? status)))
 
 (define (create-subvolumes labelled)
   "Create the btrfs subvolumes declared by the partition LABELLED.  A

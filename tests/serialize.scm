@@ -405,4 +405,52 @@
          (not (string-contains text "(ntp-service-type config =>")))))
 
 
+
+;; --- bootloader none ----------------------------------------------------
+
+;; `none' is a deliberate answer: the existing bootloader is left untouched.
+;; The field cannot be omitted — `bootloader' has no default in the
+;; operating-system record, so a declaration without it does not load — and
+;; `#f' is the record's way of saying "install nothing"
+;; (docs/contract.md, bootloader).
+(define none-answers
+  (map (lambda (entry)
+         (if (eq? (car entry) 'boot)
+             (cons 'boot '((bootloader . none) (timeout . 5)))
+             entry))
+       answers))
+
+(define none-text (serialize-answers none-answers device-map))
+
+(test-assert "bootloader none serialises as (bootloader #f) with no configuration"
+  (and (string-contains none-text "(bootloader #f)")
+       (not (string-contains none-text "bootloader-configuration"))))
+
+(define none-file (string-append (or (getenv "TMPDIR") "/tmp")
+                                 "/gradus-serialized-none.scm"))
+(call-with-output-file none-file
+  (lambda (port) (display none-text port)))
+(define none-os (load none-file))
+
+;; The round trip: what was written is a declaration this installer could
+;; install, and it installs no bootloader.
+(test-assert "the no-bootloader declaration loads and installs no bootloader"
+  (and (operating-system? none-os)
+       (not (operating-system-bootloader none-os))))
+
+;; --- the kernel the answers name -----------------------------------------
+
+(test-assert "the kernel the answers name is emitted"
+  (string-contains
+   (serialize-answers
+    (acons 'boot '((bootloader . grub-efi) (timeout . 5)
+                   (kernel . linux-libre))
+           answers)
+    device-map)
+   "(kernel linux-libre)"))
+
+(test-assert "an unnamed kernel is emitted as linux-libre"
+  (string-contains (call-with-input-file file get-string-all)
+                   "(kernel linux-libre)"))
+
 (exit (if (zero? (test-runner-fail-count runner)) 0 1))

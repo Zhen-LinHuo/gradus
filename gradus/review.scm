@@ -120,9 +120,15 @@ accounts, system."
      (let ((value (or (file-ref 'bootloader)
                       (let ((b (and boot (assq-ref boot 'bootloader))))
                         (and b (symbol->string b))))))
+       ;; `none' is a deliberate answer, and a summary that showed it like
+       ;; any other bootloader would hide what the operator is agreeing to:
+       ;; the machine will not boot unaided (docs/contract.md, bootloader).
        (list (cons 'bootloader
                    (string-append (or value "?")
-                                  (if serial? " (serial)" "")))))
+                                  (if serial? " (serial)" "")
+                                  (if (equal? value "none")
+                                      " (no bootloader: the machine will not boot unaided)"
+                                      "")))))
      (let ((urls (file-ref 'substitute-urls)))
        (list (cons 'substitute-urls
                    (or urls
@@ -184,7 +190,11 @@ a hand edit, before the install is confirmed."
 
 (define (review-install state)
   "Install the declaration of STATE beneath its root.  The file is what gets
-installed, so a hand edit is part of the system, not the answers."
+installed, so a hand edit is part of the system, not the answers.  The
+pre-install script runs first, before anything is written, the way the
+unattended path orders it (docs/contract.md, scripts): the interactive path
+stores the same script, so it would otherwise silently never run."
+  (run-pre-install! (review-answers state))
   (install-declaration! (review-answers state)
                         (review-answers-file state)
                         (review-root state)

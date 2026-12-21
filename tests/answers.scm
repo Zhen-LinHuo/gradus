@@ -656,6 +656,18 @@ document is wrong, not the software."
                 (volumes ((name . "root") (type . "ext4"))))
        (boot (bootloader . grub-bios))
        (users ((name . "tester") (group . "users"))))))
+
+  ;; The kernel is emitted by name into the declaration, whose imports bind
+  ;; (gnu packages linux): a kernel that module does not resolve is refused
+  ;; while the answers are read, before a disk is written (docs/contract.md,
+  ;; boot.kernel).
+  (test-assert "an unknown boot.kernel is refused"
+    (rejected (v2 '((boot (bootloader . grub-efi)
+                          (kernel . not-a-kernel))))))
+
+  (test-assert "a known boot.kernel is accepted"
+    (validate-answers
+     (v2 '((boot (bootloader . grub-efi) (kernel . linux-libre))))))
 )
 
 (exit (if (zero? (test-runner-fail-count runner)) 0 1))
