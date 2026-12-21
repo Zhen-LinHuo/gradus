@@ -455,7 +455,7 @@ carry no `cryptomount' line and the machine could not boot."
        (format port "  (host-name ~s)~%" (operating-system-host-name os))
        (format port "  (timezone ~s)~%" (operating-system-timezone os))
        (format port "  (locale ~s)~%" (operating-system-locale os))
-       (format port "  (kernel linux-libre)~%")
+       (format port "  (kernel ~a)~%" (answer-kernel-symbol answers))
        (let ((keyboard (assq-ref answers 'keyboard)))
          (when keyboard
            (format port "  (keyboard-layout (keyboard-layout ~s))~%" keyboard)))
@@ -468,44 +468,57 @@ carry no `cryptomount' line and the machine could not boot."
              (format port "  (packages %base-packages)~%")
              (format port "  (packages (append (map specification->package '~s) %base-packages))~%"
                      extra)))
-       (format port "  (bootloader~%")
-       (format port "   (bootloader-configuration~%")
-       (format port "    (bootloader ~a)~%"
-               (if (eq? (assq-ref boot 'bootloader) 'grub-bios)
-                   "grub-bootloader" "grub-efi-bootloader"))
-       (format port "    (targets '(~a))~%"
-               (string-join
-                (map (lambda (target)
-                       ;; A mount-point target only makes sense for EFI; a BIOS
-                       ;; bootloader is installed on the storage disk.
-                       (format #f "\"~a\""
-                               (if (or (string-prefix? "/dev/" target)
-                                       (eq? (assq-ref boot 'bootloader)
-                                            'grub-efi))
-                                   ;; EFI installs into the mounted ESP, so a
-                                   ;; mount point is the correct target there.
-                                   target
-                                   (assq-ref (assq-ref answers 'storage)
-                                             'disk))))
-                     (bootloader-configuration-targets
-                      (operating-system-bootloader os)))
-                " "))
-       (format port "    (timeout ~a)~%" (or (assq-ref boot 'timeout) 5))
-       ;; A headless machine reads the menu and answers the passphrase prompt
-       ;; on the serial line, so the terminals have to survive serialisation.
-       (let* ((outputs (or (assq-ref boot 'terminal-outputs) '()))
-              (inputs (or (assq-ref boot 'terminal-inputs) '()))
-              (serial? (or (memq 'serial outputs) (memq 'serial inputs))))
-         (when (pair? outputs)
-           (format port "    (terminal-outputs '~s)~%" outputs))
-         (when (pair? inputs)
-           (format port "    (terminal-inputs '~s)~%" inputs))
-         (when serial?
-           (format port "    (serial-unit ~a)~%"
-                   (or (assq-ref boot 'serial-unit) 0))
-           (format port "    (serial-speed ~a)~%"
-                   (or (assq-ref boot 'serial-speed) 115200))))
-       (format port "    ))~%")
+       ;; `none' is a deliberate answer: the existing bootloader is left
+       ;; untouched (docs/contract.md, bootloader).  The renderer hands back
+       ;; #f for that answer, and asking #f for its targets was the loud
+       ;; wrong-type-arg failure this guard replaces.  The field itself cannot
+       ;; be omitted — `bootloader' has no default in the operating-system
+       ;; record, so a declaration without it does not even load; `#f' is the
+       ;; record's way of saying "install nothing", and `guix system init' is
+       ;; told the same thing by --no-bootloader (see install-declaration!).
+       (let ((config (operating-system-bootloader os)))
+         (if (not config)
+             (format port "  (bootloader #f)~%")
+         (begin
+         (format port "  (bootloader~%")
+         (format port "   (bootloader-configuration~%")
+         (format port "    (bootloader ~a)~%"
+                 (if (eq? (assq-ref boot 'bootloader) 'grub-bios)
+                     "grub-bootloader" "grub-efi-bootloader"))
+         (format port "    (targets '(~a))~%"
+                 (string-join
+                  (map (lambda (target)
+                         ;; A mount-point target only makes sense for EFI; a BIOS
+                         ;; bootloader is installed on the storage disk.
+                         (format #f "\"~a\""
+                                 (if (or (string-prefix? "/dev/" target)
+                                         (eq? (assq-ref boot 'bootloader)
+                                              'grub-efi))
+                                     ;; EFI installs into the mounted ESP, so a
+                                     ;; mount point is the correct target there.
+                                     target
+                                     (assq-ref (assq-ref answers 'storage)
+                                               'disk))))
+                       (bootloader-configuration-targets
+                        (operating-system-bootloader os)))
+                  " "))
+         (format port "    (timeout ~a)~%" (or (assq-ref boot 'timeout) 5))
+         ;; A headless machine reads the menu and answers the passphrase prompt
+         ;; on the serial line, so the terminals have to survive serialisation.
+         (let* ((outputs (or (assq-ref boot 'terminal-outputs) '()))
+                (inputs (or (assq-ref boot 'terminal-inputs) '()))
+                (serial? (or (memq 'serial outputs) (memq 'serial inputs))))
+           (when (pair? outputs)
+             (format port "    (terminal-outputs '~s)~%" outputs))
+           (when (pair? inputs)
+             (format port "    (terminal-inputs '~s)~%" inputs))
+           (when serial?
+             (format port "    (serial-unit ~a)~%"
+                     (or (assq-ref boot 'serial-unit) 0))
+             (format port "    (serial-speed ~a)~%"
+                     (or (assq-ref boot 'serial-speed) 115200))))
+         (format port "    ))~%")
+           )))
        (format port "  (file-systems~%")
        (format port "   (list~%")
        (for-each (lambda (fs) (emit-file-system port fs named))

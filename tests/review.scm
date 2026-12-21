@@ -103,4 +103,39 @@
         (and (string? problem)
              (positive? (string-length problem))))))
 
+
+  ;; The interactive path runs the pre-install script too: the wizard stores
+  ;; one, and a script that silently never runs is not a setting the operator
+  ;; chose (docs/contract.md, scripts).
+  (test-assert "the interactive install runs the pre-install script"
+    (let* ((root (string-append (or (getenv "TMPDIR") "/tmp")
+                                "/gradus-review-install-"
+                                (number->string (getpid))))
+           (script (string-append root "/pre.sh"))
+           (marker (string-append root "/marker"))
+           (utils (resolve-interface '(gradus utils)))
+           (real (variable-ref (module-variable utils 'run-command/stream))))
+      (variable-set! (module-variable utils 'run-command/stream)
+                     (lambda (program . args)
+                       ;; `guix system init' is the one command this host
+                       ;; cannot run; everything else really runs.
+                       (if (and (equal? program "guix") (member "init" args))
+                           0
+                           (apply real program args))))
+      (dynamic-wind
+       (lambda ()
+         (system* "mkdir" "-p" root)
+         (call-with-output-file script
+           (lambda (port) (format port "#!/bin/sh\ntouch ~a\n" marker))))
+       (lambda ()
+         (serialize-to-file %declaration %answers '())
+         (review-install
+          (review-attach (acons 'scripts `((pre-install . ,script)) %answers)
+                         %declaration '() root
+                         "/tmp/gradus-review-answers.scm"))
+         (file-exists? marker))
+       (lambda ()
+         (variable-set! (module-variable utils 'run-command/stream) real)
+         (system* "rm" "-rf" root)))))
+
 (exit (if (zero? (test-runner-fail-count runner)) 0 1))

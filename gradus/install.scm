@@ -32,6 +32,7 @@
             install-answers/alist
             prepare-answers/alist
             install-declaration!
+            init-options
             run-pre-install!
             install-target-files!
             run-post-install!
@@ -660,6 +661,22 @@ file that is already there is an operator's own and is left alone."
                 (or (assq-ref answers 'users) '()))))
     (delete-file source)))
 
+(define (init-options answers)
+  "The command-line options `guix system init' is given for ANSWERS.  Two
+things the answers decide cannot be expressed in the declaration alone:
+
+- the substitute URLs, which are a command-line setting;
+- `--no-bootloader' when the bootloader is `none': the declaration says
+  `(bootloader #f)' and init would otherwise install a bootloader anyway,
+  which is exactly what the operator asked it not to do."
+  (let ((urls (selection-substitute-urls answers)))
+    (append (if (null? urls) '()
+                (list (string-append "--substitute-urls="
+                                     (string-join urls " "))))
+            (if (eq? (assq-ref (assq-ref answers 'boot) 'bootloader) 'none)
+                (list "--no-bootloader")
+                '()))))
+
 (define (install-declaration! answers answers-file root declaration)
   "Install DECLARATION beneath ROOT with 'guix system init' and record the
 result.  The declaration is built before the target is written, so a
@@ -683,11 +700,12 @@ system."
                         (begin (pull-channels! declared scratch log-line)
                                (resolved-channels declared)))))
     (let* ((urls (selection-substitute-urls answers))
-           (options (if (null? urls) '()
-                        (list (string-append "--substitute-urls="
-                                             (string-join urls " "))))))
+           (options (init-options answers))
+           (no-bootloader? (and (memq "--no-bootloader" options) #t)))
       (when (pair? urls)
         (log-line "substitutes: ~a" (string-join urls " ")))
+      (when no-bootloader?
+        (log-line "no bootloader will be installed; the machine keeps the one it has"))
       (unless (zero? (apply run-command/stream
                             (append (list "guix" "system" "init")
                                     options
@@ -708,6 +726,11 @@ system."
       (log-line "certificate bundle kept at ~a/etc/gradus/ca-certificates.crt"
                 root)))
   (install-target-files! answers root)
+  ;; A desktop's static address lives nowhere in the declaration: the
+  ;; keyfile is what carries it, and the target has to still be mounted for
+  ;; the file to be written where NetworkManager reads it.  The call no-ops
+  ;; when the answers ask for nothing.
+  (install-network-keyfile! answers root)
   (run-post-install! answers root)
   (finish-target root)
   (log-line "==> [4/4] installed; declaration kept at ~a/etc/config.scm" root))
