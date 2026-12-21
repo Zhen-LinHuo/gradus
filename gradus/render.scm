@@ -40,6 +40,7 @@
             answer-package-names
             answer-desktop-package-names
             answer-environments
+            ntp-policy
             desktop-environment?
             environment-needs-x?
             answers-need-x?
@@ -565,9 +566,11 @@ several are not, and the page says so."
         (service dhcpcd-service-type))))
 
 (define (answer-ntp answers)
-  "The time service of the target, or none.  `off' and `once' install no
-service at all: the answers asked for no daemon, and installing one anyway
-would be a setting the declaration silently adds."
+  "The time service of a headless target, or none.  `off' and `once' install
+no service at all: the answers asked for no daemon, and installing one anyway
+would be a setting the declaration silently adds.  A desktop carries the same
+decision differently: its base list runs an ntp daemon already, so the policy
+removes it there (see `ntp-policy')."
   (let ((ntp (assq-ref answers 'ntp)))
     (cond ((and (pair? ntp) (eq? (assq-ref ntp 'policy) 'off)) '())
           ((and (pair? ntp) (eq? (assq-ref ntp 'policy) 'once)) '())
@@ -579,6 +582,30 @@ would be a setting the declaration silently adds."
                                            (ntp-server (address name)))
                                          (assq-ref ntp 'servers)))))))
           (else (list (service ntp-service-type))))))
+
+(define (ntp-policy answers)
+  "The ntp policy the answers state: `off', `once' or `daemon'.  A missing
+policy, and the schema-1 shorthand `(ntp . #t)', mean the contract's default:
+a daemon runs."
+  (or (and=> (assq-ref answers 'ntp)
+             (lambda (ntp) (and (pair? ntp) (assq-ref ntp 'policy))))
+      'daemon))
+
+(define (ntp-service-for answers)
+  "The ntp-service-type modification that carries the answers' servers: a
+desktop runs the ntp service %desktop-services provides, so named servers
+become an override on it rather than a second service (#105).  With none
+named, the configuration returns unchanged."
+  (lambda (config)
+    (let ((servers (or (and=> (assq-ref answers 'ntp)
+                              (lambda (ntp)
+                                (and (pair? ntp) (assq-ref ntp 'servers))))
+                       '())))
+      (if (pair? servers)
+          (ntp-configuration
+           (inherit config)
+           (servers (map (lambda (name) (ntp-server (address name))) servers)))
+          config))))
 
 (define (mount-options-with-subvol options name)
   "OPTIONS with its subvol entry replaced by NAME, so that a subvolume of a
@@ -653,7 +680,21 @@ plain record: nothing is installed by this procedure."
                              (list (root-mapped-device answers device-map))
                              '())
                          (render-assemble answers)))
-         (root-dependency (and (pair? mapped) (car mapped))))
+         (root-dependency (and (pair? mapped) (car mapped)))
+         ;; The base list a desktop's services start from: %desktop-services,
+         ;; minus its ntp daemon when the answers say `off' or `once'.  Those
+         ;; policies mean no time service at all, and %desktop-services
+         ;; provides one unconditionally; the ntp-configuration record has no
+         ;; enable field, so an override cannot express "none" and the
+         ;; service must leave the list instead — filtering the base is what
+         ;; keeps the answer from being silently dropped.
+         (desktop-base (if (and (desktop-environment? answers)
+                                (memq (ntp-policy answers) '(off once)))
+                           (filter (lambda (service)
+                                     (not (eq? (service-kind service)
+                                               ntp-service-type)))
+                                   %desktop-services)
+                           %desktop-services)))
     (unless (memq mode '(simple lvm))
       (answers-error (format #f "storage mode not implemented: ~a" mode)))
     (operating-system
@@ -730,26 +771,23 @@ plain record: nothing is installed by this procedure."
                ;; the clause body returns the configuration unchanged —
                ;; while the headless one carries no ntp clause at all: the
                ;; plain service above is the headless target's only ntp.
+               ;; A policy of `off' or `once' has already removed the ntp
+               ;; service from the desktop base, so its override clause goes
+               ;; with it: a clause naming a service the list does not
+               ;; provide would raise.
                (if (desktop-environment? answers)
-                   (modify-services %desktop-services
-                     (guix-service-type config =>
-                                        ((guix-service-for answers) config))
-                     (ntp-service-type config =>
-                                       (let ((servers
-                                              (or (and=> (assq-ref answers 'ntp)
-                                                         (lambda (ntp)
-                                                           (and (pair? ntp)
-                                                                (assq-ref ntp
-                                                                          'servers))))
-                                                  '())))
-                                         (if (pair? servers)
-                                             (ntp-configuration
-                                              (inherit config)
-                                              (servers (map (lambda (name)
-                                                              (ntp-server
-                                                               (address name)))
-                                                            servers)))
-                                             config))))
+                   (if (memq (ntp-policy answers) '(off once))
+                       (modify-services desktop-base
+                         (guix-service-type config =>
+                                            ((guix-service-for answers)
+                                             config)))
+                       (modify-services desktop-base
+                         (guix-service-type config =>
+                                            ((guix-service-for answers)
+                                             config))
+                         (ntp-service-type config =>
+                                           ((ntp-service-for answers)
+                                            config))))
                    (modify-services %base-services
                      (guix-service-type config =>
                                         ((guix-service-for answers) config))))))

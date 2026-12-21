@@ -409,4 +409,56 @@
            (equal? '("time.example.net")
                    (ntp-server-addresses (car ntps))))))
 
+  ;; A policy of `off' or `once' means no daemon, on a desktop too: the
+  ;; service %desktop-services provides unconditionally leaves the list,
+  ;; because an override cannot express "none".
+  (test-assert "a desktop with the ntp policy off provides no ntp service"
+    (let* ((desktop (append answers
+                            '((desktop (environments . (gnome)))
+                              (ntp (policy . off)))))
+           (services (operating-system-services (render-answers desktop)))
+           (ntps (filter (lambda (s)
+                           (eq? ntp-service-type (service-kind s)))
+                         services)))
+      (null? ntps)))
+
+  (test-assert "a desktop with the ntp policy once provides no ntp service"
+    (let* ((desktop (append answers
+                            '((desktop (environments . (gnome)))
+                              (ntp (policy . once)))))
+           (services (operating-system-services (render-answers desktop)))
+           (ntps (filter (lambda (s)
+                           (eq? ntp-service-type (service-kind s)))
+                         services)))
+      (null? ntps)))
+
+  ;; The daemon policy keeps the base service: only off and once filter it.
+  (test-assert "a desktop with the ntp policy daemon keeps the stock service"
+    (let* ((desktop (append answers
+                            '((desktop (environments . (gnome)))
+                              (ntp (policy . daemon)))))
+           (services (operating-system-services (render-answers desktop)))
+           (ntps (filter (lambda (s)
+                           (eq? ntp-service-type (service-kind s)))
+                         services)))
+      (= 1 (length ntps))))
+
+  ;; The headless paths are unchanged: no daemon was ever installed for
+  ;; these policies, and none is now.
+  (test-assert "a headless target with the ntp policy off installs no service"
+    (let* ((headless (append answers '((ntp (policy . off)))))
+           (services (operating-system-services (render-answers headless)))
+           (ntps (filter (lambda (s)
+                           (eq? ntp-service-type (service-kind s)))
+                         services)))
+      (null? ntps)))
+
+  (test-assert "a headless target with the ntp policy once installs no service"
+    (let* ((headless (append answers '((ntp (policy . once)))))
+           (services (operating-system-services (render-answers headless)))
+           (ntps (filter (lambda (s)
+                           (eq? ntp-service-type (service-kind s)))
+                         services)))
+      (null? ntps)))
+
 (exit (if (zero? (test-runner-fail-count runner)) 0 1))

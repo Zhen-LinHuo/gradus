@@ -349,6 +349,52 @@
          (equal? '("time.example.net")
                  (ntp-server-addresses (car ntps))))))
 
+;; A policy of `off' or `once' leaves the desktop base list without its ntp
+;; daemon: the written declaration filters the service out itself, and the
+;; override clause goes with it, for there is no service left to modify.
+(test-assert "the desktop base list is filtered when the ntp policy is off"
+  (let ((text (generated '((desktop (environments . (gnome)))
+                           (ntp (policy . off))))))
+    (and (string-contains text "(filter (lambda (service)")
+         (not (string-contains text "(service ntp-service-type"))
+         (not (string-contains text "(ntp-service-type config =>")))))
+
+(test-assert "the reloaded desktop declaration with the policy off runs no ntp service"
+  (let* ((os (generated-os '((desktop (environments . (gnome)))
+                             (ntp (policy . off)))
+                           device-map))
+         (ntps (filter (lambda (service)
+                         (eq? ntp-service-type (service-kind service)))
+                       (operating-system-services os))))
+    (null? ntps)))
+
+(test-assert "the reloaded desktop declaration with the policy once runs no ntp service"
+  (let* ((os (generated-os '((desktop (environments . (gnome)))
+                             (ntp (policy . once)))
+                           device-map))
+         (ntps (filter (lambda (service)
+                         (eq? ntp-service-type (service-kind service)))
+                       (operating-system-services os))))
+    (null? ntps)))
+
+;; The daemon policy keeps the base list untouched: no filter, and with no
+;; servers named, no override clause either.
+(test-assert "the desktop base list is unfiltered when the ntp policy is daemon"
+  (let ((text (generated '((desktop (environments . (gnome)))
+                           (ntp (policy . daemon))))))
+    (and (not (string-contains text "(filter (lambda (service)"))
+         (string-contains text "(modify-services %desktop-services")
+         (not (string-contains text "(ntp-service-type config =>")))))
+
+;; Servers named under a policy of off go where the daemon goes: nowhere.
+;; A server behind the operator's back would be a setting nobody chose.
+(test-assert "servers named under a policy of off reach no declaration"
+  (let ((text (generated '((desktop (environments . (gnome)))
+                           (ntp (policy . off)
+                                (servers . ("time.example.net")))))))
+    (and (not (string-contains text "(ntp-service-type config =>"))
+         (not (string-contains text "time.example.net")))))
+
 ;; %base-services provides no ntp, so the plain service stays and carries
 ;; the servers (#105).
 (test-assert "a headless declaration keeps its plain ntp service (#105)"
