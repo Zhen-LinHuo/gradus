@@ -205,5 +205,74 @@
 (test-assert "no network section at all writes no keyfile"
   (no-keyfile (string-append scratch "/none") '((profile . "headless"))))
 
+;; --- the channels file the caller reads (#110) ---------------------------
+
+;; The channels live where `guix system reconfigure' reads them from: the
+;; caller's ~/.config/guix, root's and every user's.
+(define keep-channels-file!
+  (@@ (gradus install) keep-channels-file!))
+
+(test-assert "the channels file reaches root's and each user's config (#110)"
+  (let* ((root (string-append scratch "/channels"))
+         (source (write-file (string-append scratch "/chan.scm")
+                             "(cons (channel (name 'gradus)) '())"))
+         (kept (string-append root "/etc/gradus/channels.scm"))
+         (root-copy (string-append root "/root/.config/guix/channels.scm"))
+         (user-copy (string-append root "/home/alice/.config/guix/channels.scm")))
+    (keep-channels-file! source root '((users ((name . "alice")))))
+    (and (file-exists? kept)
+         (file-exists? root-copy)
+         (file-exists? user-copy)
+         (string=? (slurp kept) (slurp root-copy))
+         (string=? (slurp kept) (slurp user-copy))
+         ;; The scratch copy the install used is gone once it is kept.
+         (not (file-exists? source)))))
+
+(test-assert "an operator's own channels file is left alone (#110)"
+  (let* ((root (string-append scratch "/channels-owned"))
+         (target (string-append root "/home/alice/.config/guix/channels.scm"))
+         (source (write-file (string-append scratch "/chan2.scm")
+                             "(cons (channel (name 'other)) '())")))
+    (write-file target "(cons (channel (name 'mine)) '())")
+    (keep-channels-file! source root '((users ((name . "alice")))))
+    (string=? (slurp target) "(cons (channel (name 'mine)) '())")))
+
+;; --- the guix-daemon restart (#112) --------------------------------------
+
+;; The detector is parameterised so a test can answer for both sides
+;; without a running shepherd.
+(define %herd-program (@@ (gradus install) %herd-program))
+(define %shepherd-socket-dir (@@ (gradus install) %shepherd-socket-dir))
+(define shepherd-available? (@@ (gradus install) shepherd-available?))
+
+(test-assert "no herd and no socket skips the restart instead of aborting (#112)"
+  (parameterize ((%herd-program "gradus-herd-that-does-not-exist")
+                 (%shepherd-socket-dir (string-append scratch "/no-shepherd")))
+    ;; Before #112 this called `herd' unconditionally and aborted the
+    ;; install; reaching this line means it returned instead.
+    (restart-guix-daemon '())
+    #t))
+
+(test-assert "a herd and a socket mean the restart is worth attempting (#112)"
+  (let ((herd (string-append scratch "/fake-herd"))
+        (dir (string-append scratch "/run/shepherd")))
+    (write-file herd "#!/bin/sh\nexit 0\n")
+    (system* "chmod" "700" herd)
+    (system* "mkdir" "-p" dir)
+    (parameterize ((%herd-program herd) (%shepherd-socket-dir dir))
+      (shepherd-available?))))
+
+(test-assert "GRADUS_NO_DAEMON_RESTART short-circuits before detection (#112)"
+  (let* ((marker (string-append scratch "/herd.ran"))
+         (herd (string-append scratch "/marker-herd"))
+         (dir (string-append scratch "/run/shepherd")))
+    (write-file herd (string-append "#!/bin/sh\ntouch " marker "\nexit 0\n"))
+    (system* "chmod" "700" herd)
+    (setenv "GRADUS_NO_DAEMON_RESTART" "1")
+    (parameterize ((%herd-program herd) (%shepherd-socket-dir dir))
+      (restart-guix-daemon '()))
+    (let ((skipped (not (file-exists? marker))))
+      (unsetenv "GRADUS_NO_DAEMON_RESTART")
+      skipped)))
 
 (exit (if (zero? (test-runner-fail-count runner)) 0 1))

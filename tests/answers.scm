@@ -111,7 +111,8 @@
       (lambda ()
         (validate-answers
          (with-key 'boot '((bootloader . grub-efi)
-                           (terminal-outputs console klingon))))
+                           (terminal-outputs console klingon))
+                   minimal))
         #f)
       (lambda args #t))))
 
@@ -398,6 +399,40 @@ PARTITIONS.  DEVICE may be #f to build an entry that names no disk."
 
   (test-assert "an unknown root-ssh policy is refused"
     (rejected (v2 '((root-ssh . always)))))
+
+  (define (users-form users)
+    "A schema-2 answer form whose users list carries the single entry USERS."
+    `((schema-version . 2)
+      (profile . "headless")
+      (storage (mode . simple) (disk . "/dev/vda"))
+      (users ,users)))
+
+  (test-assert "a user's ssh key validates"
+    (validate-answers
+     (users-form '((name . "tester") (group . "users")
+                   (ssh-keys "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIGRQ5qo7QqONl9NTwcIQD6Pm0xZMTtmgdPdtWVVarZBT alice@workstation")))))
+
+  ;; A key Guix cannot parse fails the install inside the authorized-keys
+  ;; derivation, which names neither the user nor the key; the check at the
+  ;; boundary does (#106).
+  (test-assert "a malformed user key is refused (#106)"
+    (rejected
+     (users-form '((name . "tester") (group . "users") (ssh-keys "not a key")))))
+
+  (test-assert "the refusal names the user the bad key belongs to (#106)"
+    (let ((message
+           (call/cc
+            (lambda (k)
+              (with-exception-handler
+               (lambda (obj)
+                 (k (if (message-condition? obj) (condition-message obj) #f)))
+               (lambda ()
+                 (validate-answers
+                  (users-form '((name . "tester") (group . "users")
+                                (ssh-keys "not a key"))))
+                 #f))))))
+      (and (string? message)
+           (string-contains message "tester"))))
 
   (test-assert "an unknown partition table type is refused"
     (rejected (storage-form '((mode . simple) (disk . "/dev/vda")

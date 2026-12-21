@@ -526,6 +526,29 @@ only access path the operator asked for."
       (answers-error
        "root-ssh key-only needs at least one key in root-ssh-keys"))))
 
+(define (check-user-keys answers)
+  "Every key a user entry carries must have the shape OpenSSH's
+authorized-keys builder accepts.  A key Guix cannot parse fails the install
+inside a derivation that names neither the user nor the key; this check runs
+at the boundary and names both (#106)."
+  (for-each
+   (lambda (user)
+     (let ((name (assq-ref user 'name))
+           (keys (assq-ref user 'ssh-keys)))
+       (when keys
+         (unless (list? keys)
+           (answers-error
+            (format #f "the ssh-keys of user ~a must be a list of public keys"
+                    name)))
+         (for-each
+          (lambda (key)
+            (unless (ssh-public-key? key)
+              (answers-error
+               (format #f "not an OpenSSH public key in the row for user ~a: ~a"
+                       name key))))
+          keys))))
+   (or (assq-ref answers 'users) '())))
+
 (define %mount-presets '("/home" "/data" "/gnu"))
 
 (define (absolute-path? value)
@@ -752,6 +775,7 @@ answers error listing the first problem found."
   (check-ntp answers)
   (check-network answers)
   (check-root-access answers)
+  (check-user-keys answers)
   (check-storage-mounts answers)
   (check-mounts answers)
   (check-files answers)

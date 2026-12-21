@@ -410,7 +410,20 @@ then the row's 802.1X settings)."
                                ("text" "user" "ssh-ed25519 BBBB user@k"))))))
   (test-equal "only the root-marked key reaches root-ssh-keys"
     '("ssh-ed25519 AAAA root@k")
-    (assq-ref (wizard-answers w1) 'root-ssh-keys)))
+    (assq-ref (wizard-answers w1) 'root-ssh-keys))
+
+  ;; A key the row gave the user belongs on the user's entry, not in
+  ;; root's list, and not nowhere (#106).
+  (test-equal "a user-marked key reaches the user's entry (#106)"
+    '("ssh-ed25519 BBBB user@k")
+    (assq-ref (car (assq-ref (wizard-answers w1) 'users)) 'ssh-keys)))
+
+(let* ((w1 (page-apply 'users w
+                       (list "u" "p" "p" "r" "r" "disabled" "")))
+       (user (car (assq-ref (wizard-answers w1) 'users))))
+  ;; An empty list is no answer; the renderer skips an absent ssh-keys.
+  (test-assert "no user key means no ssh-keys field (#106)"
+    (not (assq 'ssh-keys user))))
 
 ;;; Storage is two levels — disks, then their partitions — because
 ;;; contract.md's storage.mounts is two levels: a disk owning partitions.

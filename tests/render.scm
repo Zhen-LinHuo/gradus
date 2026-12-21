@@ -72,11 +72,64 @@
            (users (operating-system-users (render-answers answers))))
       (any (lambda (u) (equal? (user-account-password u) "$6$salt$hash")) users)))
 
-  (test-equal "the file systems are addressed by label"
+  ;; The devices a desktop talks to answer to these groups, and a user
+  ;; without them cannot use audio, a camera or a plugged-in input device (#109).
+  (test-assert "a desktop user joins the device groups (#109)"
+    (let* ((desktop (with-key 'desktop '((environments . (gnome)))))
+           (account (find (lambda (u) (equal? "tester" (user-account-name u)))
+                          (operating-system-users (render-answers desktop))))
+           (groups (user-account-supplementary-groups account)))
+      (and (member "wheel" groups)
+           (member "input" groups)
+           (member "audio" groups)
+           (member "video" groups)
+           (= (length groups) (length (delete-duplicates groups))))))
+
+  (test-equal "a headless user keeps the groups the answers name (#109)"
+    '("wheel" "docker")
+    (user-account-supplementary-groups
+     (find (lambda (u) (equal? "tester" (user-account-name u)))
+           (operating-system-users
+            (render-answers
+             (with-key 'users
+                       '(((name . "tester") (group . "users")
+                          (groups "wheel" "docker")))))))))
+
+  ;; %base-file-systems is appended beside the answers' own file systems
+  ;; (#108), so the label check reads only what the answers declared.
+  (test-equal "the file systems the answers declare are addressed by label"
     '("gradus-root" "GRADUS-ESP")
     (map (lambda (fs)
            (file-system-device->string (file-system-device fs)))
-         (operating-system-file-systems os)))
+         (filter (lambda (fs)
+                   (member (file-system-mount-point fs) '("/" "/boot/efi")))
+                 (operating-system-file-systems os))))
+
+  ;; A declaration without them loses the pseudo file systems every Linux
+  ;; system needs (#108).
+  (test-assert "the base file systems are declared (#108)"
+    (let ((points (map file-system-mount-point
+                       (operating-system-file-systems os))))
+      (and (member "/dev/pts" points)
+           (member "/dev/shm" points)
+           (member "/sys/kernel/debug" points))))
+
+  ;; A data volume may legitimately declare /gnu/store itself; the bind mount
+  ;; from %base-file-systems then stays out (#108).
+  (test-assert "a base file system the answers declare is not added twice (#108)"
+    (let* ((with-store
+            (with-key 'storage
+                      '((mode . simple) (disk . "/dev/vda")
+                        (data-volumes ((mount-point . "/gnu/store")
+                                       (device . "uuid:1454237d-7923-4816-827a-3064eba2b19d")
+                                       (type . "ext4"))))))
+           (gnu (filter (lambda (fs)
+                          (string=? "/gnu/store"
+                                    (file-system-mount-point fs)))
+                        (operating-system-file-systems
+                         (render-answers with-store)))))
+      (and (= 1 (length gnu))
+           (uuid? (file-system-device (car gnu))))))
 
   (test-begin "assembled storage")
 
@@ -233,15 +286,22 @@
       (and (equal? "/" (file-system-mount-point root))
            (= 1 (length (file-system-dependencies root))))))
 
+  ;; The base file systems (#108) sit beside the answers' own, so the
+  ;; comparison is against what the answers declared.
+  (define (declared-mount-points os)
+    (lset-difference
+     equal?
+     (map file-system-mount-point (operating-system-file-systems os))
+     (map file-system-mount-point %base-file-systems)))
+
   (test-equal "an EFI lvm target keeps an ESP beside the root"
     '("/" "/boot/efi")
-    (map file-system-mount-point
-         (operating-system-file-systems
-          (render-answers
-           (with-key 'storage '((mode . lvm) (disk . "/dev/vda")
-                                (volume-group . "vg0")
-                                (volumes ((name . "root")
-                                          (size . "100%FREE")))))))))
+    (declared-mount-points
+     (render-answers
+      (with-key 'storage '((mode . lvm) (disk . "/dev/vda")
+                           (volume-group . "vg0")
+                           (volumes ((name . "root")
+                                     (size . "100%FREE"))))))))
 
   (test-equal "a BIOS lvm target declares no ESP"
     '("/")
@@ -252,8 +312,7 @@
                                            (size . "100%FREE"))))))
            (bios (acons 'boot '((bootloader . grub-bios))
                         (assq-remove! (copy-tree with-storage) 'boot))))
-      (map file-system-mount-point
-           (operating-system-file-systems (render-answers bios)))))
+      (declared-mount-points (render-answers bios))))
 
   (test-assert "storage modes other than simple and lvm are refused"
     (catch #t
@@ -304,5 +363,50 @@
       (and (memq dhcpcd-service-type kinds)
            (not (memq gnome-desktop-service-type kinds))
            (not (member "font-google-noto" names)))))
+
+  ;; %desktop-services already runs ntp; providing it again is providing the
+  ;; service twice (#105).  The answers' servers become an override on the
+  ;; service the desktop brings.
+;; A configuration's servers are `ntp-server' records, so what a test reads
+;; back is their addresses (#105).
+(define (ntp-server-addresses service)
+  (map ntp-server-address
+       (ntp-configuration-servers (service-value service))))
+
+  (test-assert "a desktop does not provide ntp twice (#105)"
+    (let* ((desktop (append answers
+                            '((desktop (environments . (gnome)))
+                              (ntp (policy . daemon)
+                                   (servers . ("time.example.net"))))))
+           (services (operating-system-services (render-answers desktop)))
+           (ntps (filter (lambda (s)
+                           (eq? ntp-service-type (service-kind s)))
+                         services)))
+      (and (= 1 (length ntps))
+           (equal? '("time.example.net")
+                   (ntp-server-addresses (car ntps))))))
+
+  (test-assert "a desktop without servers keeps the stock ntp (#105)"
+    (let* ((desktop (append answers
+                            '((desktop (environments . (gnome))))))
+           (services (operating-system-services (render-answers desktop)))
+           (ntps (filter (lambda (s)
+                           (eq? ntp-service-type (service-kind s)))
+                         services)))
+      (= 1 (length ntps))))
+
+  ;; %base-services provides no ntp, so the plain service is the only one and
+  ;; it carries the answers' servers (#105).
+  (test-assert "a headless target keeps its plain ntp service with servers (#105)"
+    (let* ((answers (append answers
+                            '((ntp (policy . daemon)
+                                   (servers . ("time.example.net"))))))
+           (services (operating-system-services (render-answers answers)))
+           (ntps (filter (lambda (s)
+                           (eq? ntp-service-type (service-kind s)))
+                         services)))
+      (and (= 1 (length ntps))
+           (equal? '("time.example.net")
+                   (ntp-server-addresses (car ntps))))))
 
 (exit (if (zero? (test-runner-fail-count runner)) 0 1))

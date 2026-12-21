@@ -207,6 +207,11 @@ gradus --answers answers.scm --target /dev/sdb --erase --yes \
 gradus --answers answers.scm --dry-run
 ```
 
+Set `GRADUS_NO_DAEMON_RESTART=1` to skip the guix-daemon restart the install
+performs after authorising the declared keys: use it on a system where the
+daemon is not the installer's to stop, knowing the daemon keeps its current
+substitute URLs until an operator restarts it themselves.
+
 See [`docs/contract.md`](docs/contract.md) for the authoritative definition of
 each mode, the answer-file format, the artefacts left on the target, and the
 guarantees the installer makes.
