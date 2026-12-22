@@ -406,7 +406,8 @@ it with \"Wrong type to apply\" — the failure the LVM cell found."
   "Return the text of a self-contained operating-system declaration.  Refuse to
 write an encrypted declaration whose container UUID is unknown: the result would
 carry no `cryptomount' line and the machine could not boot."
-  (let* ((os (render-answers/devices answers device-map))
+  (let* ((answers (expand-package-manifest answers))
+         (os (render-answers/devices answers device-map))
          (boot (assq-ref answers 'boot))
          (users (assq-ref answers 'users))
          (mapped (operating-system-mapped-devices os))
@@ -468,7 +469,7 @@ carry no `cryptomount' line and the machine could not boot."
                             (answer-desktop-package-names answers))))
          (if (null? extra)
              (format port "  (packages %base-packages)~%")
-             (format port "  (packages (append (map specification->package '~s) %base-packages))~%"
+             (format port "  (packages (append (specifications->packages '~s) %base-packages))~%"
                      extra)))
        ;; `none' is a deliberate answer: the existing bootloader is left
        ;; untouched (docs/contract.md, bootloader).  The renderer hands back

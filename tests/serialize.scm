@@ -16,6 +16,12 @@
              (gnu system)
              (gnu system mapped-devices)
              (gnu system uuid)
+             ((guix utils) #:select (call-with-temporary-directory))
+             ((guix build utils) #:select (with-directory-excursion))
+             ((guix packages) #:select (package-name package-version))
+             ((gnu packages base) #:select (hello))
+             ((gradus answers) #:select (read-answers validate-answers))
+             ((gradus render) #:select (answer-package-names render-answers))
              (gradus serialize))
 
 (define runner (test-runner-simple))
@@ -199,6 +205,52 @@
                                 answers)
                          device-map)
       (assq-ref (declaration-summary path) 'environments)))
+
+;; The answer file is in a subdirectory, but its manifest is not.  Remove
+;; the manifest after validation, before either renderer gets the answers.
+(call-with-temporary-directory
+ (lambda (directory)
+   (define manifest "selection.scm")
+   (define path (string-append directory "/config.scm"))
+   (define versioned (string-append "hello@" (package-version hello) ":out"))
+   (define expected (list "docker" "git" versioned "glibc:debug"))
+   (define (requested-outputs os)
+     (map (lambda (entry)
+            (list (package-name (first entry)) (second entry)))
+          (take (drop (operating-system-packages os) 2) 2)))
+   (define selected
+     (with-directory-excursion directory
+       (mkdir "input")
+       (call-with-output-file manifest
+         (lambda (port)
+           (write `(specifications->manifest (list ,versioned "glibc:debug")) port)))
+       (call-with-output-file "input/answers.scm"
+         (lambda (port)
+           (write (acons 'software `((extra-packages "git") (manifest . ,manifest))
+                         answers)
+                  port)))
+       (let* ((raw (read-answers "input/answers.scm"))
+              (checked (validate-answers raw)))
+         (test-equal "relative manifests use the installer's working directory"
+           (cdr expected) (answer-package-names raw))
+         (delete-file manifest)
+         checked)))
+   (let* ((software (assq-ref selected 'software))
+          (grouped (acons 'software (acons 'package-groups '(docker) software)
+                          (alist-delete 'software selected))))
+     (test-equal "groups, extras and manifest retain their order"
+       expected (answer-package-names grouped))
+     (test-equal "the renderer selects the requested package outputs"
+       '(("hello" "out") ("glibc" "debug"))
+       (requested-outputs (render-answers grouped)))
+     (serialize-to-file path grouped device-map)
+     (test-equal "the declaration embeds the original specifications"
+       expected (assq-ref (declaration-summary path) 'packages))
+     (test-assert "the declaration does not refer to the manifest"
+       (not (string-contains (slurp path) manifest)))
+     (test-equal "the standalone declaration loads with the requested outputs"
+       '(("hello" "out") ("glibc" "debug"))
+       (requested-outputs (load path))))))
 
 ;; --- schema version 2 ------------------------------------------------
 

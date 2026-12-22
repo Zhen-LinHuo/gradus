@@ -88,16 +88,20 @@ lookup finds."
                  kernel)))))
 
 (define (answer-package-names answers)
-  "The package specifications the operator asked for: the named packages plus
-the packages of every selected package group."
-  (let ((software (assq-ref answers 'software)))
-    (append (concatenate (map package-group-packages
-                              (or (assq-ref software 'package-groups) '())))
+  "Return group, extra and manifest specifications in selection order."
+  (let ((software (assq-ref (expand-package-manifest answers) 'software)))
+    (append (append-map package-group-packages
+                        (or (assq-ref software 'package-groups) '()))
             (or (assq-ref software 'extra-packages) '()))))
 
 (define (answer-packages answers)
-  "The packages the operator asked for, as package records."
-  (map specification->package (answer-package-names answers)))
+  "Keep plain package records unless a specification selects an output."
+  (map (lambda (spec)
+         (call-with-values
+             (lambda () (specification->package+output spec #f))
+           (lambda (package output)
+             (if output (list package output) package))))
+       (answer-package-names answers)))
 
 ;; The desktop environments the official Guix installer offers: four arrive
 ;; as system services, the rest as package sets.  The identifiers are the

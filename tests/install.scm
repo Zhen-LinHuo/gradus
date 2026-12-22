@@ -4,6 +4,8 @@
 ;;; This file is part of Gradus.
 
 (use-modules (srfi srfi-64)
+             (srfi srfi-35)
+             (gradus answers)
              (gradus install))
 
 (define runner (test-runner-simple))
@@ -96,6 +98,51 @@
 
 (test-assert "no scripts means nothing is run"
   (begin (run-pre-install! '()) #t))
+
+(test-assert "a bad manifest is refused before the pre-install script runs"
+  (let* ((manifest (string-append scratch "/missing-manifest.scm"))
+         (marker (string-append scratch "/pre-before-manifest.ran"))
+         (script (write-file (string-append scratch "/pre-before-manifest.sh")
+                             (string-append "touch " marker)))
+         (answers (assq-set! (read-answers "tests/fixtures/answers.scm")
+                             'schema-version 2))
+         (with-software
+          (acons 'software `((manifest . ,manifest)) answers))
+         (with-script
+          (acons 'scripts `((pre-install . ,script)) with-software)))
+    (let ((hook-ran?
+           (begin
+             ;; Positive control: prove this exact script would create the
+             ;; marker before using its absence as the ordering assertion.
+             (run-pre-install! with-script)
+             (file-exists? marker))))
+      (when (file-exists? marker)
+        (delete-file marker))
+      (and
+       hook-ran?
+       (with-exception-handler
+        (lambda (problem)
+          (and (answers-error? problem)
+               (string-contains (condition-message problem) "software.manifest")))
+        (lambda ()
+          (install-answers/alist with-script "tests/fixtures/answers.scm" scratch)
+          #f)
+        #:unwind? #t)
+       (not (file-exists? marker))))))
+
+(test-assert "installation rejects duplicate manifests before opening either file"
+  (let* ((file (string-append scratch "/missing-manifest.scm"))
+         (answers (acons 'software `((manifest . ,file) (manifest . ,file))
+                         (read-answers "tests/fixtures/answers.scm"))))
+    (with-exception-handler
+     (lambda (problem)
+       (and (answers-error? problem)
+            (string-contains (condition-message problem)
+                             "software.manifest may only be specified once")))
+     (lambda ()
+       (install-answers/alist answers "tests/fixtures/answers.scm" scratch)
+       #f)
+     #:unwind? #t)))
 
 (test-assert "a missing post-install script is refused before the chroot"
   (catch #t

@@ -6,6 +6,7 @@
 (use-modules (srfi srfi-64)
              (srfi srfi-13)
              (srfi srfi-35)
+             ((guix utils) #:select (call-with-temporary-directory))
              (gradus answers))
 
 (define (with-key key value alist)
@@ -225,6 +226,56 @@
   (test-assert "a bundled group validates"
     (validate-answers
      (with-key 'software '((package-groups . (gateway_server console))) base-minimal))))
+
+(test-with-runner runner
+  (define (manifest-refused? path)
+    (with-exception-handler
+     (lambda (problem)
+       (and (answers-error? problem)
+            (string-contains (condition-message problem) "software.manifest")))
+     (lambda ()
+       (validate-answers
+        (with-key 'software `((manifest . ,path)) base-minimal))
+       #f)
+     #:unwind? #t))
+
+  (call-with-temporary-directory
+   (lambda (directory)
+     (define file (string-append directory "/selection.scm"))
+     (define marker (string-append directory "/evaluated"))
+     (define (refused? text)
+       (call-with-output-file file (lambda (port) (display text port)))
+       (manifest-refused? file))
+
+     (test-assert "a missing manifest is refused" (manifest-refused? file))
+     (test-assert "a directory is not a manifest" (manifest-refused? directory))
+     (test-assert "an empty manifest path is refused" (manifest-refused? ""))
+     (test-assert "the manifest path must be a string" (manifest-refused? 42))
+     (test-assert "an empty file is refused" (refused? ""))
+     (test-assert "a malformed manifest is refused"
+       (refused? "(specifications->manifest (list \"hello\")"))
+     (test-assert "a second manifest form is refused"
+       (refused? "(specifications->manifest (list \"hello\"))\n(list)"))
+     (test-assert "the argument must be a literal list form"
+       (refused? "(specifications->manifest packages)"))
+     (test-assert "a non-string item is refused"
+       (refused? "(specifications->manifest (list \"hello\" 1))"))
+     (test-assert "a computed item is refused"
+       (refused? "(specifications->manifest (list (if #t \"hello\" \"git\")))"))
+     (for-each
+      (lambda (spec)
+        (test-assert (format #f "invalid specification ~s is refused" spec)
+          (refused? (format #f "(specifications->manifest (list ~s))" spec))))
+      '("" "  " "hello@" "hello@:out" "hello:" "hello@99999" "hello:missing"))
+     (let ((effect (format #f "(call-with-output-file ~s close-port)" marker)))
+       (test-assert "a Scheme program is refused"
+         (refused? (format #f "(begin ~a (specifications->manifest (list)))"
+                           effect)))
+       (test-assert "even an enabled reader cannot run manifest code"
+         (with-fluids ((read-eval? #t))
+           (refused? (string-append "(specifications->manifest (list)) #."
+                                    effect))))
+       (test-assert "no manifest form ran" (not (file-exists? marker)))))))
 
 (test-with-runner runner
   (test-assert "an unknown software key is rejected"

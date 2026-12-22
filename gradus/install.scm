@@ -593,14 +593,15 @@ ignored.  Nothing is written when the answers do not ask for one."
 declaration it renders.  ANSWERS-FILE is where the answers are recorded for
 provenance.  Return two values: the declaration path and the device map the
 prepare step read back, which a later re-render needs."
+  (prepare-validated-target (validate-answers answers) root))
+
+(define (prepare-validated-target answers root)
+  "Prepare ROOT from the validated selection without reopening its manifest."
   (log-line "==> [1/4] preparing the target beneath ~a" root)
   (when (eq? (assq-ref (assq-ref answers 'boot) 'bootloader) 'none)
     (log-line "warning: no bootloader will be installed; the machine will not boot unaided"))
-  (let* ((answers (validate-answers answers))
-         ;; Ignored: the point is the side effect, which also refuses a
-         ;; source that is not a certificate before any disk is written.
-         (_ (trust-certificates! answers))
-         (device-map (prepare-target answers))
+  (trust-certificates! answers)
+  (let* ((device-map (prepare-target answers))
          (os (render-answers/devices answers device-map))
          (declaration "/tmp/gradus-declaration.scm"))
     (apply-proxy-environment answers)
@@ -738,11 +739,13 @@ system."
 (define (install-answers/alist answers answers-file root)
   "Prepare the target from the ANSWERS alist, render, mount and install.
 ANSWERS-FILE is where the answers are (or will be) recorded for provenance."
-  (run-pre-install! answers)
-  (call-with-values
-      (lambda () (prepare-answers/alist answers answers-file root))
-    (lambda (declaration device-map)
-      (install-declaration! answers answers-file root declaration))))
+  ;; Check the original keys before folding the manifest into extra packages.
+  (let ((answers (validate-answers answers)))
+    (run-pre-install! answers)
+    (call-with-values
+        (lambda () (prepare-validated-target answers root))
+      (lambda (declaration device-map)
+        (install-declaration! answers answers-file root declaration)))))
 
 (define (install-answers answers-file root)
   "Read ANSWERS-FILE and install the system it describes beneath ROOT."

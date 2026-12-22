@@ -9,6 +9,8 @@
   #:use-module (ice-9 match)
   #:use-module (gradus fs)
   #:use-module (gradus package-groups)
+  #:use-module ((gnu packages) #:select (specification->package+output))
+  #:use-module ((guix diagnostics) #:select (guix-warning-port))
   #:use-module (ice-9 regex)
   #:use-module (ice-9 string-fun)
   #:use-module (srfi srfi-1)
@@ -16,6 +18,7 @@
   #:use-module (srfi srfi-35)
   #:export (read-answers non-empty-string? boot-menu-timeout
             validate-answers
+            expand-package-manifest
             answers-error
             answers-error?
             non-empty-string?
@@ -299,14 +302,55 @@ result would be a plaintext disk or an unbootable declaration is too late."
        (loop (cons k seen) rest))
       (_ (answers-error "the answer form is not an association list")))))
 
+(define (manifest-specifications file)
+  "Read FILE as data and check each specification against Guix.  Keep the
+original strings, not the names of the packages they currently resolve to."
+  (define (refuse reason)
+    (answers-error (format #f "software.manifest: ~a" reason)))
+  (unless (non-empty-string? file)
+    (refuse "Expected a non-empty file name."))
+  (let ((specs (read-package-manifest file refuse)))
+    ;; Guix reports an unknown package, version or output with `leave',
+    ;; which exits.  Turn that into the same answer error as a bad form.
+    (for-each
+     (lambda (spec)
+       (unless (catch 'quit
+                 (lambda ()
+                   (parameterize ((guix-warning-port (open-output-string)))
+                     (specification->package+output spec)))
+                 (lambda args #f))
+         (refuse (format #f "~a: Cannot resolve package specification ~s."
+                         file spec))))
+     specs)
+    specs))
+
+(define (expand-package-manifest answers)
+  "Return ANSWERS with the manifest folded into extra-packages.  The installer
+must not reopen a possibly changed file after preparing the target.  The
+wizard uses #f for an unselected manifest."
+  (let* ((software (assq-ref answers 'software))
+         (file (assq-ref software 'manifest)))
+    (if file
+        (let ((extra (or (assq-ref software 'extra-packages) '())))
+          (unless (and (list? extra) (every string? extra))
+            (answers-error "software.extra-packages must be a list of strings"))
+          (acons 'software
+                 (acons 'extra-packages
+                        (append extra (manifest-specifications file))
+                        (alist-delete 'manifest (alist-delete 'extra-packages software)))
+                 (alist-delete 'software answers)))
+        answers)))
+
 (define (check-software answers)
   "Refuse software selections the installer cannot carry out: unknown keys,
 and package group names the bundled manifests do not define.  A typo in an
 unattended file would otherwise silently install nothing extra."
   (let ((software (answer-ref answers 'software)))
     (when software
-      (unless (and (list? software) (or (null? software) (pair? (car software))))
+      (unless (answer-alist? software)
         (answers-error "software must be an association list"))
+      (when (> (count (lambda (entry) (eq? (car entry) 'manifest)) software) 1)
+        (answers-error "software.manifest may only be specified once."))
       (for-each
        (lambda (entry)
          (unless (member (car entry) '(package-groups extra-packages manifest))
@@ -798,8 +842,8 @@ partition carries its core image — so only the UEFI side is refused."
        "an LVM target is prepared with a GPT table; set table-type to gpt"))))
 
 (define (validate-answers answers)
-  "Validate an answer form.  Return the form unchanged, or raise an
-answers error listing the first problem found."
+  "Validate ANSWERS and expand any manifest before disk preparation.
+Raise an answers error listing the first problem found."
   (check-duplicates answers)
   (check-known-keys answers)
   (check-required-keys answers)
@@ -819,4 +863,4 @@ answers error listing the first problem found."
   (check-mounts answers)
   (check-files answers)
   (check-scripts answers)
-  answers)
+  (expand-package-manifest answers))
