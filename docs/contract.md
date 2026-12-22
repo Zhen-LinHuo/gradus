@@ -151,12 +151,12 @@ silently partly applied.
   (kernel . linux-libre)
   (extra-kernel-arguments . ("console=ttyS0,115200"))
   (timeout . 5)                     ; -1 waits indefinitely
-  (stop-at-menu . #f)
-  (default-entry . 0)
-  (update-nvram . #t)
+  (default-entry . 0)                ; non-negative menu index
+  (update-nvram . #t)                ; EFI: #f uses the removable path; BIOS ignores it
+  (terminal-outputs . (console serial))
+  (terminal-inputs . (serial))
   (serial-unit . 0)                 ; ttyS0; both are needed before GRUB talks
-  (serial-speed . 115200)
-  (keep-generations . 5))
+  (serial-speed . 115200))
 
  (network
   (management . static)             ; dhcp | static
@@ -218,9 +218,16 @@ Rules:
 - `erase` defaults to `#f`. A data volume is never formatted implicitly; each
   volume carries its own `erase?` flag, and each disk in `storage.mounts`
   carries its own `erase` — one consent never covers two disks.
-- `bootloader` may be `none`. In that case no bootloader is installed and the
-  existing one is left untouched; the renderer omits the field and the review
-  stage states plainly that the machine will not boot unaided.
+- `boot.timeout` defaults to 5 seconds. Zero boots immediately; -1 waits
+  indefinitely. In older answers `boot.stop-at-menu` set to `#t` overrides
+  the timeout with -1. A missing or false flag leaves the timeout unchanged.
+- Gradus accepts `boot.keep-generations` in older answers and warns that the
+  count has no effect. It neither limits the menu nor enables automatic
+  upgrades or deletion of system generations.
+- With `bootloader` set to `none`, the declaration includes `(bootloader #f)`
+  because the field has no default. Gradus passes `--no-bootloader` to
+  `guix system init`, leaving the existing bootloader untouched. The review
+  warns that the machine will not boot unaided.
 - A substitute service's `kind` decides whether a key is required. `mirror`
   serves official store paths signed by their original builders and needs no new
   key; `builder` signs its own artefacts and must carry one.

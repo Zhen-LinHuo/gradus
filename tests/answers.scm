@@ -661,6 +661,32 @@ document is wrong, not the software."
   ;; (gnu packages linux): a kernel that module does not resolve is refused
   ;; while the answers are read, before a disk is written (docs/contract.md,
   ;; boot.kernel).
+  (define (boot-option key value)
+    (v2 `((boot (bootloader . grub-efi) (,key . ,value)))))
+
+  (test-assert "a non-boolean menu flag is refused"
+    (rejected (boot-option 'stop-at-menu 'yes)))
+  (test-equal "released boot defaults warn without preventing installation"
+    "warning: boot.keep-generations has no effect; no generations will be removed.\n"
+    (let ((port (open-output-string)))
+      (parameterize ((current-error-port port))
+        (validate-answers
+         (v2 '((boot (bootloader . grub-efi) (timeout . 5)
+                     (stop-at-menu . #f) (keep-generations . 5))))))
+      (get-output-string port)))
+  (test-assert "a timeout of -1 waits indefinitely"
+    (validate-answers (boot-option 'timeout -1)))
+  (test-assert "a timeout below -1 is refused"
+    (rejected (boot-option 'timeout -2)))
+  (test-assert "a negative default entry is refused"
+    (rejected (boot-option 'default-entry -1)))
+  (test-assert "a fractional default entry is refused"
+    (rejected (boot-option 'default-entry 1/2)))
+  (test-assert "a false default entry is not an omitted entry"
+    (rejected (boot-option 'default-entry #f)))
+  (test-assert "update-nvram requires a boolean"
+    (rejected (boot-option 'update-nvram 'no)))
+
   (test-assert "an unknown boot.kernel is refused"
     (rejected (v2 '((boot (bootloader . grub-efi)
                           (kernel . not-a-kernel))))))

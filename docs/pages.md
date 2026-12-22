@@ -238,7 +238,7 @@ work is over.
 | ↳ | Source | channels file, substitute services (name, URL, kind, key), proxy and `no_proxy`, TLS certificates to trust | official channels, official substitutes, no proxy, system certificates only |
 | ↳ | Desktop | desktop environments (multi-select) | none — headless |
 | ↳ | Storage | system disk, partition table type, scheme, sizes, root file system and mount options, encryption, swap; additional disks with their own consent and partitions; data volumes | no disk selected; erase off; GPT; `/` on ext4 |
-| ↳ | Boot | bootloader (including `none`), target, kernel, extra kernel arguments, menu policy, serial console, NVRAM policy, generations kept | GRUB EFI on the ESP, timeout 5, no serial console, NVRAM updated |
+| ↳ | Boot | bootloader (including `none`), target, kernel, extra kernel arguments, menu policy, serial console, NVRAM policy | GRUB EFI on the ESP, timeout 5, no serial console, NVRAM updated |
 | ↳ | Software | profile (derived), package groups, extra packages, manifest file | headless base |
 | ↳ | Network | host name, the connections table (interface, DHCP or static addressing, wireless, 802.1X, role), proxy and `no_proxy` | every interface with carrier probed by DHCP; the detected lease becomes the default |
 | ↳ | Users | root policy including SSH login, user accounts, groups, SSH keys | one administrative user, root login disabled |
@@ -500,8 +500,7 @@ because the declaration outlives the enumeration order.
 ### 5. Boot
 
 Bootloader family, target and policy, the kernel package, extra kernel
-arguments, menu behaviour, the serial console, and how many previous
-generations to keep.
+arguments, menu behaviour and the serial console.
 
 Non-negotiable behaviours:
 
@@ -511,8 +510,8 @@ Non-negotiable behaviours:
 - **Extra kernel arguments are listed, not concatenated silently.** A headless
   machine needs `console=ttyS0`; a workaround may need one more parameter. The
   full resulting line is shown on the review page.
-- **Menu behaviour is explicit**: wait time, stop-at-menu (the equivalent of an
-  indefinite wait), and default entry.
+- **Menu behaviour is explicit**: boot immediately, count down (5 seconds by
+  default), or wait indefinitely for a selection.
 - **The kernel package is chosen here.** `linux-libre` is the default; another
   kernel from a selected channel changes the trust boundary, and the page says
   so rather than presenting it as a driver choice.

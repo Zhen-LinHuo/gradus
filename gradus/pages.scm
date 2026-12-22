@@ -34,6 +34,7 @@
             ;; option lists
             %keyboards %timezones %locales %ntp-policies %interface-languages
             %bootloaders %kernels %address-modes %root-ssh-policies
+            boot-timeout-field boot-timeout-value
             ;; the field model
             make-field field-label field-kind field-value field-options
             make-table field-columns field-actions field-detail
@@ -550,10 +551,9 @@ differently, never collect differently."
                        %bootloaders)
            (make-field "Kernel package" 'menu "linux-libre" %kernels)
            (make-field "Kernel arguments (one per line)" 'text "" '())
-           (make-field "Menu timeout (s)" 'menu 5 '(0 3 5 10 30))
+           (boot-timeout-field)
            (make-field "Serial console" 'menu "no" '("no" "yes (ttyS0)"))
-           (make-field "Update firmware NVRAM" 'menu "yes" '("yes" "no"))
-           (make-field "Keep N generations" 'menu 5 '(1 5 10 20))))
+           (make-field "Update firmware NVRAM" 'menu "yes" '("yes" "no"))))
     ((network)
      ;; docs/pages.md page 7.  The probe answers first: the interfaces, their
      ;; kind, whether a carrier is up, and what addressing they already have.
@@ -964,11 +964,17 @@ the web path must not hand Guile a string where a number belongs."
         ((number? value) (inexact->exact value))
         (else fallback)))
 
+(define %wait-indefinitely "Wait indefinitely")
+
+(define (boot-timeout-field)
+  (make-field "Menu timeout (s)" 'menu 5 (list 0 3 5 10 30 %wait-indefinitely)))
+
+(define (boot-timeout-value value)
+  (if (equal? value %wait-indefinitely) -1 (value->integer value 5)))
+
 (define (page-apply-boot wizard values)
   ;; values: bootloader, kernel package, kernel arguments, menu timeout,
-  ;; serial console, NVRAM update, generations kept.  Everything belongs to
-  ;; the `boot' answer — %known-keys admits no top-level kernel or
-  ;; generations key, and the contract's example keeps them together.
+  ;; serial console, NVRAM update.  All six belong to the `boot' answer.
   (let* ((serial? (equal? (%at values 4 "no") "yes (ttyS0)"))
          (boot (append
                 (list (cons 'bootloader
@@ -978,10 +984,8 @@ the web path must not hand Guile a string where a number belongs."
                       (cons 'extra-kernel-arguments (%lines (%at values 2 "")))
                       ;; Numbers stay numbers: the wire carries text, so the
                       ;; page is where the type is put back.
-                      (cons 'timeout (value->integer (%at values 3 5) 5))
-                      (cons 'update-nvram (not (equal? (%at values 5 "yes") "no")))
-                      (cons 'keep-generations
-                            (value->integer (%at values 6 5) 5)))
+                      (cons 'timeout (boot-timeout-value (%at values 3 5)))
+                      (cons 'update-nvram (not (equal? (%at values 5 "yes") "no"))))
                 (if serial?
                     (list (cons 'terminal-outputs '(console serial))
                           (cons 'terminal-inputs '(serial)))

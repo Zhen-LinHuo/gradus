@@ -139,12 +139,12 @@
   (kernel . linux-libre)
   (extra-kernel-arguments . ("console=ttyS0,115200"))
   (timeout . 5)                     ; -1 无限期等待
-  (stop-at-menu . #f)
-  (default-entry . 0)
-  (update-nvram . #t)
+  (default-entry . 0)                ; 非负菜单索引
+  (update-nvram . #t)                ; EFI 下 #f 使用可移动介质路径；BIOS 忽略此项
+  (terminal-outputs . (console serial))
+  (terminal-inputs . (serial))
   (serial-unit . 0)                 ; ttyS0；GRUB 开口前两者都需要
-  (serial-speed . 115200)
-  (keep-generations . 5))
+  (serial-speed . 115200))
 
  (network
   (management . static)             ; dhcp | static
@@ -199,8 +199,13 @@ BIOS 启动分区，msdos 上把 GRUB 嵌入 MBR 之后的间隙。
   省略的键取文档化的默认值。
 - `erase` 默认为 `#f`。数据卷绝不被隐式格式化；每个卷携带自己的 `erase?` 标志，
   `storage.mounts` 中的每块盘携带自己的 `erase` —— 一份同意绝不覆盖两块盘。
-- `bootloader` 可以是 `none`。此时不安装任何引导器，既有的引导器保持不动；
-  渲染器省略该字段，审阅阶段直陈这台机器不会自行启动。
+- `boot.timeout` 默认为 5 秒，0 表示立即启动，-1 表示无限期等待。
+  旧答案中的 `boot.stop-at-menu` 为 `#t` 时优先使用 -1；为 `#f` 或省略时按 `timeout` 执行。
+- Gradus 读取旧答案中的 `boot.keep-generations` 时提示该数量不生效。
+  它不限制引导菜单中的历史代，也不启用自动升级或删除系统代。
+- 当 `bootloader` 为 `none` 时，声明中仍须写入 `(bootloader #f)`，因为该字段没有默认值。
+  Gradus 向 `guix system init` 传入 `--no-bootloader`，保留现有引导器不变。
+  审阅阶段会提醒操作者，这台机器无法自行启动。
 - 替代服务的 `kind` 决定是否需要密钥。`mirror` 提供由原构建者签名的官方 store
   路径，不需要新密钥；`builder` 为自己的产物签名，必须携带一个。
 - 安装器不写的值就不读回：答案文件是操作者的，安装器绝不改写它以求一致。
