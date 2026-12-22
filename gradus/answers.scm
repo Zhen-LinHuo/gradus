@@ -14,7 +14,7 @@
   #:use-module (srfi srfi-1)
   #:use-module (srfi srfi-13)
   #:use-module (srfi srfi-35)
-  #:export (read-answers non-empty-string?
+  #:export (read-answers non-empty-string? boot-menu-timeout
             validate-answers
             answers-error
             answers-error?
@@ -102,12 +102,34 @@ whose first form is not a pair is an answers error."
     gfxterm vga_text mda_text morse spkmodem
     at_keyboard usb_keyboard))
 
+(define (boot-menu-timeout boot)
+  "Return the GRUB timeout, including the legacy indefinite wait override."
+  (if (and boot (assq-ref boot 'stop-at-menu))
+      -1
+      (or (and boot (assq-ref boot 'timeout)) 5)))
+
 (define (check-boot answers)
   "Refuse terminal and serial settings GRUB could not honour.  A typo here
 would leave a headless machine with no console at boot, which is not something
 the operator can repair without physical access."
   (let ((boot (answer-ref answers 'boot)))
     (when boot
+      (unless (boolean? (assq-ref boot 'stop-at-menu))
+        (answers-error "boot.stop-at-menu must be a boolean"))
+      (when (assq 'keep-generations boot)
+        (format (current-error-port)
+                "warning: boot.keep-generations has no effect; no generations will be removed.~%"))
+      (let ((entry (assq 'default-entry boot)))
+        (when (and entry (not (and (exact-integer? (cdr entry))
+                                   (>= (cdr entry) 0))))
+          (answers-error "boot.default-entry must be a non-negative integer")))
+      (let ((update (assq 'update-nvram boot)))
+        (when (and update (not (boolean? (cdr update))))
+          (answers-error "boot.update-nvram must be a boolean")))
+      (let ((timeout (assq 'timeout boot)))
+        (when (and timeout (not (and (exact-integer? (cdr timeout))
+                                     (>= (cdr timeout) -1))))
+          (answers-error "boot.timeout must be -1 or a non-negative integer")))
       (for-each
        (lambda (key)
          (let ((terminals (answer-ref boot key)))
@@ -126,7 +148,7 @@ the operator can repair without physical access."
            (when value
              (unless (and (integer? value) (>= value 0))
                (answers-error (format #f "~a must be a non-negative integer" key))))))
-       '(serial-unit serial-speed timeout))
+       '(serial-unit serial-speed))
       ;; The kernel is emitted by name into the declaration, whose imports
       ;; bind (gnu packages linux) and nothing else that carries kernels
       ;; (docs/contract.md, boot.kernel): a symbol that module does not

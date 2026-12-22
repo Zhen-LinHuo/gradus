@@ -43,7 +43,7 @@
                   (root-size . 0) (table-type . gpt) (swap-size . 0)
                   (erase . #t))
          (boot (bootloader . grub-efi) (kernel . linux-libre)
-               (timeout . 5) (keep-generations . 5))
+               (timeout . 5) (stop-at-menu . #t))
          (network (management . static) (interface . "eno1")
                   (address . "192.0.2.10/24"))
          (users ((name . "alice")))
@@ -62,6 +62,10 @@
       "/dev/vda" (value-of (rows-of "Storage") "Disk"))
     (test-equal "and says the target will be erased"
       "yes" (value-of (rows-of "Storage") "Erase target"))
+    (test-equal "the summary shows the effective wait" "Wait indefinitely"
+      (value-of (rows-of "Boot") "Menu timeout"))
+    (test-assert "the boot summary offers no generation retention"
+      (not (assoc "Keep generations" (rows-of "Boot"))))
     (test-equal "the network block shows static addressing"
       "192.0.2.10/24" (value-of (rows-of "Network") "Addressing"))
     (test-equal "the users block names the administrator"

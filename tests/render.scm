@@ -12,6 +12,7 @@
              (gnu system uuid)
              (gnu system shadow)
              (gnu bootloader)
+             (gnu bootloader grub)
              (gnu services)
              (gnu services base)
              (gnu services desktop)
@@ -49,6 +50,30 @@
   (test-equal "the account named in the answers is rendered, plus root"
     2
     (length (operating-system-users os)))
+
+  (define (boot-config boot)
+    (operating-system-bootloader (render-answers (with-key 'boot boot))))
+
+  (test-equal "a false stop flag preserves immediate boot" 0
+    (bootloader-configuration-timeout
+     (boot-config '((bootloader . grub-efi) (timeout . 0) (stop-at-menu . #f)))))
+  (test-equal "the first menu entry is the default" 0
+    (bootloader-configuration-default-entry (operating-system-bootloader os)))
+  (test-equal "the requested default entry reaches GRUB" 3
+    (bootloader-configuration-default-entry
+     (boot-config '((bootloader . grub-efi) (default-entry . 3)))))
+  (test-eq "EFI updates NVRAM by default" grub-efi-bootloader
+    (bootloader-configuration-bootloader (operating-system-bootloader os)))
+  (test-eq "EFI with NVRAM updates enabled uses ordinary GRUB" grub-efi-bootloader
+    (bootloader-configuration-bootloader
+     (boot-config '((bootloader . grub-efi) (update-nvram . #t)))))
+  (test-eq "EFI without NVRAM updates uses the removable loader"
+    grub-efi-removable-bootloader
+    (bootloader-configuration-bootloader
+     (boot-config '((bootloader . grub-efi) (update-nvram . #f)))))
+  (test-eq "BIOS ignores the NVRAM choice" grub-bootloader
+    (bootloader-configuration-bootloader
+     (boot-config '((bootloader . grub-bios) (update-nvram . #f)))))
 
   (test-equal "a BIOS bootloader refuses a mount point and uses the disk"
     '("/dev/vdb")

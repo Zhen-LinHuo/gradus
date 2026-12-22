@@ -653,14 +653,14 @@ them, so that a list typed on one line becomes a list of servers."
          (fields (list (make-field "Bootloader" 'menu
                                    (if (= default-index 1) "grub-efi" "grub-bios")
                                    (list "grub-bios" "grub-efi"))
-                       (make-field "Menu timeout (s)" 'menu 5 (list 0 3 5 10 30))
+                       (boot-timeout-field)
                        (make-field "Kernel arguments" 'menu "quiet"
                                    (list "quiet" "none" "console=ttyS0 quiet"))
                        (make-field "Serial console" 'menu "no" (list "no" "yes (ttyS0)"))
                        (make-field "Continue" 'action #f '())))
          (r (form win "Boot loader" fields))
          (bootloader (string->symbol (field-value (list-ref r 0))))
-         (timeout (field-value (list-ref r 1)))
+         (timeout (boot-timeout-value (field-value (list-ref r 1))))
          (args (field-value (list-ref r 2)))
          (serial (equal? "yes (ttyS0)" (field-value (list-ref r 3))))
          (arguments (cond ((equal? args "quiet") (list "quiet"))

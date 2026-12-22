@@ -160,6 +160,12 @@
             (page-apply 'users w (list "alice" "a" "b" "r" "r" "disabled" "")))
 
 ;;; The boot page writes the whole bootloader answer, not only its name.
+(test-assert "the timeout menu offers an indefinite wait"
+  (member "Wait indefinitely" (field-options (list-ref (page-fields 'boot w) 3))))
+(test-equal "the web choice becomes an integer timeout" -1
+  (let ((result (page-apply 'boot w '("grub-efi" "linux-libre" ""
+                                      "Wait indefinitely" "no" "yes"))))
+    (assq-ref (assq-ref (wizard-answers result) 'boot) 'timeout)))
 
 (let* ((w1 (page-apply 'boot w (map field-value (page-fields 'boot w))))
        (boot (assq-ref (wizard-answers w1) 'boot)))
@@ -169,8 +175,10 @@
   (test-equal "boot holds a timeout" 5 (assq-ref boot 'timeout))
   (test-equal "the kernel package lives inside the boot answer" 'linux-libre
     (assq-ref boot 'kernel))
-  (test-equal "generations live inside the boot answer" 5
-    (assq-ref boot 'keep-generations))
+  (test-assert "the boot page does not offer generation retention"
+    (not (member "Keep N generations" (map field-label (page-fields 'boot w)))))
+  (test-assert "the boot answer omits generation retention"
+    (not (assq 'keep-generations boot)))
   (test-assert "nothing boot-related leaks to a top-level key"
     (not (assq 'kernel (wizard-answers w1)))))
 

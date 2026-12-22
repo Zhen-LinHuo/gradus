@@ -8,6 +8,7 @@
              (srfi srfi-1)
              (gnu system file-systems)
              (gnu bootloader)
+             (gnu bootloader grub)
              (gnu system keyboard)
              (gnu services)
              (gnu services networking)
@@ -405,6 +406,25 @@
          (not (string-contains text "(ntp-service-type config =>")))))
 
 
+
+(define (load-efi-config update?)
+  (let ((boot `((bootloader . grub-efi) (default-entry . 3)
+                (timeout . 5) (stop-at-menu . #t) (update-nvram . ,update?))))
+    (serialize-to-file file (acons 'boot boot (alist-delete 'boot answers))
+                       device-map)
+    (operating-system-bootloader (load file))))
+
+(let ((config (load-efi-config #f)))
+  (test-equal "the stop flag overrides the countdown after reload" -1
+    (bootloader-configuration-timeout config))
+  (test-equal "the default entry survives serialisation" 3
+    (bootloader-configuration-default-entry config))
+  (test-eq "the declaration uses removable EFI without NVRAM updates"
+    grub-efi-removable-bootloader
+    (bootloader-configuration-bootloader config)))
+(test-eq "the declaration uses ordinary EFI with NVRAM updates"
+  grub-efi-bootloader
+  (bootloader-configuration-bootloader (load-efi-config #t)))
 
 ;; --- bootloader none ----------------------------------------------------
 

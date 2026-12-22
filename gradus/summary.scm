@@ -108,9 +108,9 @@
      (list (cons "Bootloader" (shown kind "not set"))
            (cons "Kernel" (shown (and boot (assq-ref boot 'kernel)) "linux-libre"))
            (cons "Menu timeout"
-                 (format #f "~a s" (or (and boot (assq-ref boot 'timeout)) 5)))
-           (cons "Keep generations"
-                 (format #f "~a" (or (and boot (assq-ref boot 'keep-generations)) 5))))
+                 (let ((seconds (boot-menu-timeout boot)))
+                   (if (= seconds -1) "Wait indefinitely"
+                       (format #f "~a s" seconds)))))
      ;; A system with no bootloader does not start on its own.  The operator
      ;; confirms the settings screen, so the warning belongs there and not only
      ;; in a transcript (docs/testing.md, T8).

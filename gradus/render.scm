@@ -9,6 +9,7 @@
   #:use-module (gradus selection)
   #:use-module (gnu)
   #:use-module (gnu bootloader)
+  #:use-module (gnu bootloader grub)
   #:use-module (gnu packages linux)
   #:use-module (gnu system)
   #:use-module (gnu system shadow)
@@ -197,6 +198,7 @@ answer the passphrase prompt of an encrypted root."
      (bootloader bootloader)
      (targets targets)
      (timeout timeout)
+     (default-entry (or (assq-ref boot 'default-entry) 0))
      (terminal-outputs (or (assq-ref boot 'terminal-outputs) '()))
      (terminal-inputs (or (assq-ref boot 'terminal-inputs) '()))
      ;; GRUB needs a `serial' command before that terminal can be selected,
@@ -206,19 +208,20 @@ answer the passphrase prompt of an encrypted root."
 
 (define (boot-record boot disk)
   "Translate the boot section of an answer file into a
-bootloader-configuration.  `none' is a deliberate value, but the renderer does
-not implement it yet: an operating-system record without a bootloader is a
-larger change than this slice."
+bootloader-configuration, or return #f for `none'."
   (let ((kind (assq-ref boot 'bootloader))
-        (timeout (or (assq-ref boot 'timeout) 5)))
+        (timeout (boot-menu-timeout boot)))
     (cond ((eq? kind 'none)
            ;; No bootloader at all: Guix writes the system and installs
            ;; nothing to start it, which is what an operator who keeps an
            ;; existing bootloader asked for (docs/testing.md, T8).
            #f)
           ((eq? kind 'grub-efi)
-           (make-bootloader-config grub-efi-bootloader
-                                   (list "/boot/efi") timeout boot))
+           (make-bootloader-config
+            (if (equal? (assq 'update-nvram boot) '(update-nvram . #f))
+                grub-efi-removable-bootloader
+                grub-efi-bootloader)
+            (list "/boot/efi") timeout boot))
           ((eq? kind 'grub-bios)
            ;; BIOS GRUB is installed into a *device*, never into a directory:
            ;; a target that is not a device path (a mount point, say) would be
