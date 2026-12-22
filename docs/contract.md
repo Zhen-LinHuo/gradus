@@ -207,6 +207,17 @@ Rules:
   its own with `guix package -m <file>`; an unknown name is an error, and the
   group's packages are added to the named packages in
   `software.extra-packages`.
+- `software.manifest` is an optional path to a declarative package list in
+  Guix manifest form: `(specifications->manifest (list "hello" "git"))`.
+  Specify the key at most once. Before running a pre-install script or
+  preparing the target, Gradus reads the list as data and resolves each
+  specification. It never evaluates the form. It adds the package
+  specifications after the package groups and `software.extra-packages`, in
+  list order. Relative paths are resolved from the installer's working
+  directory, not the answer file's directory. The generated declaration
+  contains the specifications, including any version and output suffixes,
+  and does not depend on this file after installation.
+  Arbitrary Scheme manifests are not accepted.
 - `desktop.environments` names the environments the official Guix installer
   offers: `gnome`, `xfce`, `mate` and `plasma` arrive as system services,
   `icewm`, `openbox`, `awesome`, `i3`, `ratpoison`, `exwm` and `sway` as

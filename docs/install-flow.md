@@ -32,6 +32,12 @@ Two structural notes:
 
 ### Finishing the target
 
+Before target preparation, the installer validates and resolves the optional
+`software.manifest` as data. Only after that succeeds does it run the
+pre-install script, so a bad package list cannot leave the live environment
+partly changed. The resolved package specifications are carried into the
+declaration; the installer does not need to reopen the manifest later.
+
 Stage 10 does not end when the last file is written. The target is unmounted
 and then settled with the tool its file system type names — ext2/3/4 run
 `e2fsck -fy`, btrfs and xfs are done by the clean unmount alone — and only

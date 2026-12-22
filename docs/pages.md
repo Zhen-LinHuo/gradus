@@ -542,7 +542,12 @@ cannot be given a serial console at install time.
 ### 6. Software
 
 A package-group selection plus free-form package names plus an optional
-manifest. It is deliberately **not** a catalogue browser: Guix has tens of
+declarative package-list manifest in the form
+`(specifications->manifest (list "hello" "git"))`. The file is read as data,
+not evaluated; arbitrary Scheme manifests are not accepted. Relative paths are
+relative to the installer's working directory. The installed declaration
+contains the selected package specifications and no longer needs the file.
+It is deliberately **not** a catalogue browser: Guix has tens of
 thousands of packages, and a picker that pretends to rank them is worse than
 a text field with completion. Installing a specific package is a job for
 after the installation, in the declaration, where the whole toolchain for

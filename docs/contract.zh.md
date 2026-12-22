@@ -191,6 +191,13 @@ BIOS 启动分区，msdos 上把 GRUB 嵌入 MBR 之后的间隙。
 - `software.package-groups` 命名安装器自带的包组。每个包组都是一个 Guix manifest
   文件，机器也可以单独用 `guix package -m <file>` 消费它；未知名称是错误，
   该组的包会加入 `software.extra-packages` 中列出的具名包。
+- `software.manifest` 是可选的声明式包清单文件路径，格式为 Guix manifest
+  形式，例如 `(specifications->manifest (list "hello" "git"))`。该键最多出现一次。
+  Gradus 在运行安装前脚本或准备目标磁盘之前读取清单，逐项解析包规格，不执行
+  清单中的代码。Gradus 按清单顺序将包规格追加到包组和
+  `software.extra-packages` 之后。相对路径以安装器的当前工作目录为基准，
+  而非答案文件所在目录。生成的声明直接包含包规格，保留版本和输出后缀，
+  安装后不依赖该文件。任意 Scheme manifest 不受支持。
 - `desktop.environments` 命名官方 Guix 安装器提供的环境：`gnome`、`xfce`、`mate`
   与 `plasma` 作为系统服务到来，`icewm`、`openbox`、`awesome`、`i3`、`ratpoison`、
   `exwm` 与 `sway` 作为包集合到来。未知名称是错误，`desktop` 内部的未知键同样是错误。
