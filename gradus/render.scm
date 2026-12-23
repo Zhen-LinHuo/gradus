@@ -34,6 +34,8 @@
             %esp-label
             render-answers
             render-answers/devices
+            console-font-for
+            with-console-font
             mount-flags mount-options
             root-ssh-permit
             certificate-environment
@@ -617,6 +619,58 @@ removes it there (see `ntp-policy')."
                                          (assq-ref ntp 'servers)))))))
           (else (list (service ntp-service-type))))))
 
+;; The console font that makes a locale's own letters legible on the virtual
+;; terminals, or #f when the default Latin font is already enough.
+;;
+;; %base-services gives every tty %default-console-font, which carries Latin
+;; only: a machine installed for Russian, Greek, Ukrainian and their
+;; neighbours shows tofu on tty1 the moment it boots.  The official installer
+;; answers this the same way (gnu/installer/services.scm), by naming a font
+;; with the Greek and Cyrillic ranges for the locales that need one.
+(define %native-console-font
+  '((el . "LatGrkCyr-8x16")             ; Greek
+    (be . "LatGrkCyr-8x16")             ; Cyrillic below
+    (bg . "LatGrkCyr-8x16")
+    (kk . "LatGrkCyr-8x16")
+    (ky . "LatGrkCyr-8x16")
+    (mk . "LatGrkCyr-8x16")
+    (mn . "LatGrkCyr-8x16")
+    (ru . "LatGrkCyr-8x16")
+    (sr . "LatGrkCyr-8x16")
+    (tg . "LatGrkCyr-8x16")
+    (uk . "LatGrkCyr-8x16")))
+
+(define (console-font-for answers)
+  "The font name the answers' locale needs on the virtual terminals, or #f.
+The locale is `language_TERRITORY.codeset'; only the language decides, because
+script follows the language and not the territory."
+  (let* ((locale (or (assq-ref answers 'locale) "en_US.utf8"))
+         ;; "ru_RU.utf8" -> "ru".  A locale with no territory ("C") has no
+         ;; language to match and falls through to the default font.
+         (language (car (string-split locale (char-set #\_ #\.)))))
+    (and language (not (string-null? language))
+         (assoc-ref %native-console-font (string->symbol language)))))
+
+(define (with-console-font answers services)
+  "SERVICES with the console font the answers' locale needs, or SERVICES
+unchanged when the default Latin font is enough for it.
+
+The list is filtered rather than extended: console-font-service-type extends
+by appending, so a second service carrying the same ttys would provision
+`console-font-tty1' twice and Shepherd would refuse to start.  Replacing the
+value of the service %base-services already supplies keeps one provision per
+tty."
+  (let ((font (console-font-for answers)))
+    (if (not font)
+        services
+        (map (lambda (entry)
+               (if (eq? (service-kind entry) console-font-service-type)
+                   (service console-font-service-type
+                            (map (lambda (pair) (cons (car pair) font))
+                                 (service-value entry)))
+                   entry))
+             services))))
+
 (define (ntp-policy answers)
   "The ntp policy the answers state: `off', `once' or `daemon'.  A missing
 policy, and the schema-1 shorthand `(ntp . #t)', mean the contract's default:
@@ -809,22 +863,24 @@ plain record: nothing is installed by this procedure."
                ;; service from the desktop base, so its override clause goes
                ;; with it: a clause naming a service the list does not
                ;; provide would raise.
-               (if (desktop-environment? answers)
-                   (if (memq (ntp-policy answers) '(off once))
-                       (modify-services desktop-base
-                         (guix-service-type config =>
-                                            ((guix-service-for answers)
-                                             config)))
-                       (modify-services desktop-base
-                         (guix-service-type config =>
-                                            ((guix-service-for answers)
-                                             config))
-                         (ntp-service-type config =>
-                                           ((ntp-service-for answers)
-                                            config))))
-                   (modify-services %base-services
-                     (guix-service-type config =>
-                                        ((guix-service-for answers) config))))))
+               (with-console-font
+                answers
+                (if (desktop-environment? answers)
+                    (if (memq (ntp-policy answers) '(off once))
+                        (modify-services desktop-base
+                          (guix-service-type config =>
+                                             ((guix-service-for answers)
+                                              config)))
+                        (modify-services desktop-base
+                          (guix-service-type config =>
+                                             ((guix-service-for answers)
+                                              config))
+                          (ntp-service-type config =>
+                                            ((ntp-service-for answers)
+                                             config))))
+                    (modify-services %base-services
+                      (guix-service-type config =>
+                                         ((guix-service-for answers) config)))))))
       ;; No `groups' field: the default (%base-groups) already carries root,
       ;; wheel and users, and replacing it would strip system accounts of
       ;; theirs.
