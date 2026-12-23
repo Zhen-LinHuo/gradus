@@ -269,6 +269,10 @@ Rules:
 - A substitute service's `kind` decides whether a key is required. `mirror`
   serves official store paths signed by their original builders and needs no new
   key; `builder` signs its own artefacts and must carry one.
+- `network.interface` is a kernel interface name: at most 15 characters, no
+  whitespace and no `/` or `:`. It is written verbatim into a NetworkManager
+  keyfile and onto the `wpa_supplicant` command line, so a name that could carry
+  a newline would inject a keyfile setting rather than name a device.
 - Values not written by the installer are not read back: the answer file is the
   operator's, and the installer never rewrites it to match.
 - The renderer is deterministic: the same answer file and the same profile at
