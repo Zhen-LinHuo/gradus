@@ -801,7 +801,9 @@ confirmation, and cannot be installed.
 The complete declaration may also be saved to removable media, together with
 the answers that produced it, and a diff against the profile it started from
 shows what the answers changed — the artefacts listed in `contract.md` §5,
-written to a medium the operator chooses.
+written to a medium the operator chooses. The console offers the same action
+from its review page; both write `config.scm` byte for byte and the answers as
+a file this installer reads back.
 
 ### 10. Install
 
