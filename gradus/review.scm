@@ -13,6 +13,7 @@
 (define-module (gradus review)
   #:use-module (ice-9 textual-ports)
   #:use-module (gradus install)
+  #:use-module (gradus answers)
   #:use-module (gradus render)
   #:use-module (gradus serialize)
   #:use-module (guix records)
@@ -193,9 +194,18 @@ a hand edit, before the install is confirmed."
 installed, so a hand edit is part of the system, not the answers.  The
 pre-install script runs first, before anything is written, the way the
 unattended path orders it (docs/contract.md, scripts): the interactive path
-stores the same script, so it would otherwise silently never run."
-  (run-pre-install! (review-answers state))
-  (install-declaration! (review-answers state)
-                        (review-answers-file state)
-                        (review-root state)
-                        (review-declaration state)))
+stores the same script, so it would otherwise silently never run.
+
+The wireless join happens here too: both interactive front ends install
+through this function, and a secured wireless network is reachable only if
+the live session joins it.  Keeping the join on the unattended path alone
+would make the wizard unable to install over the very network it collected."
+  ;; Validate first, the way the unattended path does: a bad answer must not
+  ;; touch an interface before it is refused.
+  (let ((answers (validate-answers (review-answers state))))
+    (run-pre-install! answers)
+    (connect-live-network! answers)
+    (install-declaration! answers
+                          (review-answers-file state)
+                          (review-root state)
+                          (review-declaration state))))

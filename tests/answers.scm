@@ -437,6 +437,67 @@ PARTITIONS.  DEVICE may be #f to build an entry that names no disk."
     (rejected (v2 '((network (management . dhcp) (interface . "eno1")
                              (mtu . 1500))))))
 
+  ;; --- wireless and 802.1X (C2-2) -------------------------------------
+
+  (test-assert "a secure wireless connection without an SSID is refused"
+    (rejected (v2 '((network (management . dhcp) (kind . wireless)
+                             (interface . "wlp1s0") (security . wpa-psk)
+                             (passphrase . "s3cret"))))))
+
+  (test-assert "a WPA-PSK connection without a passphrase is refused"
+    (rejected (v2 '((network (management . dhcp) (kind . wireless)
+                             (interface . "wlp1s0") (security . wpa-psk)
+                             (ssid . "ExampleNet"))))))
+
+  (test-assert "a passphrase outside wpa-psk is refused rather than dropped"
+    (rejected (v2 '((network (management . dhcp) (interface . "eno1")
+                             (security . none) (passphrase . "s3cret"))))))
+
+  (test-assert "a complete WPA-PSK connection validates"
+    (validate-answers
+     (v2 '((network (management . dhcp) (kind . wireless)
+                    (interface . "wlp1s0") (security . wpa-psk)
+                    (ssid . "ExampleNet") (passphrase . "s3cret"))))))
+
+  (test-assert "an unknown network kind is refused"
+    (rejected (v2 '((network (management . dhcp) (kind . carrier-pigeon)
+                             (interface . "eno1"))))))
+
+  (test-assert "a detected interface kind validates"
+    (validate-answers
+     (v2 '((network (management . dhcp) (kind . bridge)
+                    (interface . "br0"))))))
+
+  (test-assert "a non-boolean persist-credentials is refused"
+    (rejected (v2 '((network (management . dhcp) (interface . "eno1")
+                             (persist-credentials . "yes"))))))
+
+  (test-assert "persisting credentials on a headless target is refused"
+    (rejected (v2 '((network (management . dhcp) (kind . wireless)
+                             (interface . "wlp1s0") (security . wpa-psk)
+                             (ssid . "ExampleNet") (passphrase . "s3cret")
+                             (persist-credentials . #t))))))
+
+  (test-assert "persisting credentials on a desktop validates"
+    (validate-answers
+     (append `((schema-version . 2)
+               (profile . "desktop")
+               (storage (mode . simple) (disk . "/dev/vda"))
+               (users ((name . "tester") (group . "users")))
+               (desktop (environments . (gnome)))
+               (network (management . dhcp) (kind . wireless)
+                        (interface . "wlp1s0")
+                        (security . wpa-psk)
+                        (ssid . "ExampleNet")
+                        (passphrase . "s3cret")
+                        (persist-credentials . #t)))
+             '())))
+
+  (test-assert "wpa-eap still needs its section and identity"
+    (rejected (v2 '((network (management . dhcp) (kind . wireless)
+                             (interface . "wlp1s0") (security . wpa-eap)
+                             (ssid . "CorpWifi"))))))
+
   (test-assert "root-ssh key-only without a key is refused"
     (rejected (v2 '((root-ssh . key-only)))))
 

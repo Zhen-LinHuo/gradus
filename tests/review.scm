@@ -19,7 +19,7 @@
       (host-name . "box0")
       (timezone . "UTC")
       (locale . "en_US.utf8")
-      (keyboard (layout . "us"))
+      (keyboard . "us")
       (storage (mode . simple) (disk . "/dev/vda") (filesystem . "ext4"))
       (boot (bootloader . grub-bios) (timeout . 5))
       (users ((name . "alice") (group . "users")))))
@@ -130,7 +130,10 @@
        (lambda ()
          (serialize-to-file %declaration %answers '())
          (review-install
-          (review-attach (acons 'scripts `((pre-install . ,script)) %answers)
+          (review-attach (acons 'scripts `((pre-install . ,script))
+                                ;; A scripts section is a schema-2 key: the
+                                ;; review validates before running anything.
+                                (with-answer 'schema-version 2))
                          %declaration '() root
                          "/tmp/gradus-review-answers.scm"))
          (file-exists? marker))

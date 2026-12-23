@@ -559,6 +559,13 @@ function openRowPage(field, tableIndex, rowIndex, rowsNow, commit, select) {
         element.selected = option === row[offset + i];
         control.append(element);
       });
+    } else if (column.kind === "secret" || column.kind === "password") {
+      // A secret cell masks what is typed.  docs/pages.md: the value is never
+      // written to the transcript, a log or the DOM's text.
+      control = document.createElement("input");
+      control.type = "password";
+      control.autocomplete = "off";
+      control.value = row[offset + i] === undefined ? "" : row[offset + i];
     } else if (column.kind === "check") {
       control = document.createElement("input");
       control.type = "checkbox";
@@ -641,6 +648,13 @@ function renderRow(field, index, row, rowIndex) {
         element.selected = option === value;
         control.append(element);
       });
+    } else if (column.kind === "secret" || column.kind === "password") {
+      // A secret summary cell is masked too, so a passphrase typed into the
+      // table is never shown in clear on the page or in a screenshot.
+      control = document.createElement("input");
+      control.type = "password";
+      control.autocomplete = "off";
+      control.value = value;
     } else if (column.kind === "check") {
       control = document.createElement("input");
       control.type = "checkbox";

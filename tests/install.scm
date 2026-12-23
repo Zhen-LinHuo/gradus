@@ -5,6 +5,8 @@
 
 (use-modules (srfi srfi-64)
              (srfi srfi-35)
+             (srfi srfi-1)
+             (srfi srfi-13)
              (gradus answers)
              (gradus install))
 
@@ -231,6 +233,153 @@
 (define (keyfile-under root)
   (string-append root "/etc/NetworkManager/system-connections"
                  "/gradus-static.nmconnection"))
+
+;; --- persisted wireless credentials (C2-2) ------------------------------
+
+(define psk-answers
+  '((schema-version . 2)
+    (profile . "desktop")
+    (desktop (environments . (gnome)))
+    (network (management . dhcp) (kind . wireless) (interface . "wlp1s0")
+             (security . wpa-psk) (ssid . "ExampleNet")
+             (passphrase . "correct horse battery staple")
+             (persist-credentials . #t))))
+
+(define psk-keyfile
+  (string-append scratch "/etc/NetworkManager/system-connections"
+                 "/gradus-network.nmconnection"))
+
+(test-assert "a persisted WPA-PSK connection becomes a wifi keyfile"
+  (begin
+    (install-network-keyfile! psk-answers scratch)
+    (and (file-exists? psk-keyfile)
+         (let ((content (slurp psk-keyfile)))
+           (and (string-contains content "type=wifi")
+                (string-contains content "ssid=ExampleNet")
+                (string-contains content "key-mgmt=wpa-psk")
+                (string-contains content "psk=correct horse battery staple")
+                (string-contains content "method=auto")
+                (string-contains content "interface-name=wlp1s0"))))))
+
+(test-assert "the persisted keyfile is root-only as well"
+  (and (file-exists? psk-keyfile)
+       (= #o600 (logand (stat:mode (stat psk-keyfile)) #o777))))
+
+;; A passphrase the operator did not ask to keep must not reach the target at
+;; all: the live session uses it and the file is never written.
+(define psk-live-only-answers
+  '((schema-version . 2)
+    (profile . "desktop")
+    (desktop (environments . (gnome)))
+    (network (management . dhcp) (kind . wireless) (interface . "wlp1s0")
+             (security . wpa-psk) (ssid . "ExampleNet")
+             (passphrase . "correct horse battery staple"))))
+
+(test-assert "a live-only passphrase writes nothing into the target"
+  (let ((root (string-append scratch "/live-only")))
+    (install-network-keyfile! psk-live-only-answers root)
+    (not (file-exists? (string-append
+                        root "/etc/NetworkManager/system-connections"
+                        "/gradus-network.nmconnection")))))
+
+;; An EAP connection persists its password the same way, and carries the
+;; method's inner authentication.
+(define eap-answers
+  '((schema-version . 2)
+    (profile . "desktop")
+    (desktop (environments . (gnome)))
+    (network (management . dhcp) (kind . wireless) (interface . "wlp1s0")
+             (security . wpa-eap) (ssid . "CorpWifi")
+             (persist-credentials . #t)
+             (eap (eap-method . PEAP) (eap-inner . MSCHAPv2)
+                  (identity . "alice") (anonymous-identity . "anon@corp")
+                  (password . "s3cret") (ca-certificate . #f)))))
+
+(define eap-keyfile
+  (string-append scratch "/etc/NetworkManager/system-connections"
+                 "/gradus-network.nmconnection"))
+
+(test-assert "a persisted EAP connection carries the 802-1x section"
+  (begin
+    (install-network-keyfile! eap-answers (string-append scratch "/eap"))
+    (let ((content (slurp (string-append scratch "/eap"
+                                         "/etc/NetworkManager/system-connections"
+                                         "/gradus-network.nmconnection"))))
+      (and (string-contains content "key-mgmt=wpa-eap")
+           (string-contains content "eap=peap")
+           (string-contains content "phase2-auth=mschapv2")
+           (string-contains content "identity=alice")
+           (string-contains content "anonymous-identity=anon@corp")
+           (string-contains content "password=s3cret")
+           ;; `#f' is a value: the server is not verified, and the key is
+           ;; present but empty rather than left to a system default.
+           (string-contains content "ca-cert=\n")))))
+
+;; `key-mgmt' is what keeps a protected network from being read as open:
+;; without it NetworkManager defaults to `none', for PSK as for EAP.
+(test-assert "a persisted PSK connection states its key management"
+  (let ((content (nm-keyfile psk-answers)))
+    (and content (string-contains content "key-mgmt=wpa-psk"))))
+
+;; A value carrying a newline would inject a setting into the keyfile; the
+;; file is refused rather than written broken.
+(test-assert "a passphrase with a newline is refused, not written"
+  (let ((bad (cons (cons 'network
+                         '((management . dhcp) (kind . wireless)
+                           (interface . "wlp1s0") (security . wpa-psk)
+                           (ssid . "ExampleNet")
+                           (passphrase . "one\ntwo")
+                           (persist-credentials . #t)))
+                   (alist-delete 'network psk-answers))))
+    (catch #t
+      (lambda () (nm-keyfile bad) #f)
+      (lambda args #t))))
+
+;; --- live wireless joining (C2-2) --------------------------------------
+
+(test-assert "a WPA-PSK network produces a supplicant configuration"
+  (let ((conf (wpa-supplicant-conf psk-answers)))
+    (and conf
+         (string-contains conf "ssid=\"ExampleNet\"")
+         (string-contains conf "key_mgmt=WPA-PSK")
+         (string-contains conf "psk=\"correct horse battery staple\""))))
+
+(test-assert "an EAP network carries its identity and never a default CA"
+  (let ((conf (wpa-supplicant-conf eap-answers)))
+    (and conf
+         (string-contains conf "eap=PEAP")
+         (string-contains conf "phase2=\"auth=MSCHAPV2\"")
+         (string-contains conf "identity=\"alice\"")
+         (string-contains conf "anonymous_identity=\"anon@corp\"")
+         (string-contains conf "password=\"s3cret\"")
+         ;; No CA: the file says the server is not verified instead of
+         ;; silently trusting a system default.
+         (string-contains conf "the server is not verified"))))
+
+(test-assert "an unsecured or wired connection produces no supplicant file"
+  (and (not (wpa-supplicant-conf
+             '((network (management . dhcp) (interface . "eno1")))))
+       (not (wpa-supplicant-conf
+             '((network (management . dhcp) (kind . wireless)
+                        (interface . "wlp1s0") (security . none)
+                        (ssid . "OpenNet")))))))
+
+;; The secret must reach the supplicant as a file, never as an argument: an
+;; argument is visible in `ps' to every user on the live medium.  The real
+;; argument list `connect-live-network!' builds is inspected, not a copy of it.
+(test-assert "the supplicant takes the secret as a path, not an argument"
+  (let* ((conf (wpa-supplicant-conf psk-answers))
+         (path "/dev/shm/gradus-secret-test")
+         (argv (live-join-command psk-answers path)))
+    (and (string-contains conf "correct horse battery staple")
+         ;; No argument carries the secret ...
+         (not (any (lambda (arg)
+                     (string-contains arg "correct horse battery staple"))
+                   argv))
+         ;; ... and the configuration travels as the path `-c' takes.
+         (equal? (list-ref argv 4) "-c")
+         (string=? (list-ref argv 5) path)
+         (= (length argv) 6))))
 
 (define (no-keyfile root answers)
   (install-network-keyfile! answers root)

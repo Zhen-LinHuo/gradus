@@ -134,14 +134,23 @@
          (management (and network (assq-ref network 'management)))
          (interface (and network (assq-ref network 'interface)))
          (address (and network (assq-ref network 'address)))
-         (security (and network (assq-ref network 'security))))
+         (security (and network (assq-ref network 'security)))
+         (kind (and network (assq-ref network 'kind)))
+         (ssid (and network (assq-ref network 'ssid)))
+         (persist (and network (assq-ref network 'persist-credentials))))
     (list (cons "Host name" (shown (answers? answers 'host-name) "not set"))
           (cons "Interface" (shown interface "not set"))
+          (cons "Kind" (if kind (symbol->string kind) "ethernet"))
           (cons "Addressing"
                 (if (eq? management 'static)
                     (shown address "static")
                     "DHCP"))
-          (cons "Security" (if security (shown security "none") "none")))))
+          (cons "Network" (if ssid (shown ssid "not set") "not set"))
+          (cons "Security" (if security (shown security "none") "none"))
+          ;; The policy is shown; the secret itself is never shown
+          ;; (docs/contract.md).
+          (cons "Remember credentials"
+                (if persist "yes (target keyfile)" "no (live session only)")))))
 
 (define (summary-users answers)
   (let* ((users (answers? answers 'users))

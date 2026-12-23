@@ -258,16 +258,17 @@
 
 (define* (network-row interface method
                       #:key (role "management") (security "none") (ssid "")
+                      (passphrase "") (remember #f) (kind "ethernet")
                       (address "") (gateway "") (dns "")
                       (eap-method "PEAP") (eap-inner "MSCHAPv2")
                       (identity "") (anonymous "") (password "")
                       (client-cert "") (ca ""))
   "A connections-table row, in the layout the page produces: the summary
 cells the table shows (interface, kind, method, role) followed by the detail
-cells the row's own page collects (security, SSID, address, gateway, DNS,
-then the row's 802.1X settings)."
-  (list interface "ethernet" method role
-        security ssid address gateway dns
+cells the row's own page collects (security, SSID, passphrase, remember,
+address, gateway, DNS, then the row's 802.1X settings)."
+  (list interface kind method role
+        security ssid passphrase remember address gateway dns
         eap-method eap-inner identity anonymous password client-cert ca))
 
 (define (apply-network rows)

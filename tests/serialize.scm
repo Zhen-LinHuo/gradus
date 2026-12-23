@@ -525,4 +525,39 @@
   (string-contains (call-with-input-file file get-string-all)
                    "(kernel linux-libre)"))
 
+;; --- secrets never reach the declaration (C2-2) ---------------------------
+
+;; The passphrase and the EAP password are answer values the live installer
+;; uses.  `serialize' writes what `guix system init' installs, which lives in
+;; the store and is world-readable: a secret there would be readable by every
+;; user on the target for the life of the generation.
+(define wireless-answers
+  (acons 'network
+         '((management . dhcp) (kind . wireless) (interface . "wlp1s0")
+           (security . wpa-psk) (ssid . "ExampleNet")
+           (passphrase . "correct horse battery staple"))
+         (alist-delete 'network
+                       (acons 'profile "desktop" answers))))
+
+(test-assert "a wireless passphrase never appears in the declaration"
+  (let ((text (serialize-answers wireless-answers device-map)))
+    (and (not (string-contains text "correct horse battery staple"))
+         (not (string-contains text "passphrase"))
+         (not (string-contains text "wpa-psk")))))
+
+(define eap-answers
+  (acons 'network
+         '((management . dhcp) (kind . wireless) (interface . "wlp1s0")
+           (security . wpa-eap) (ssid . "CorpWifi")
+           (eap (eap-method . PEAP) (identity . "alice")
+                (password . "s3cret") (ca-certificate . #f)))
+         (alist-delete 'network
+                       (acons 'profile "desktop" answers))))
+
+(test-assert "an EAP password never appears in the declaration"
+  (let ((text (serialize-answers eap-answers device-map)))
+    ;; `password' is a legitimate field name in the declaration (the account
+    ;; hashes); what must never appear is the secret the answer carried.
+    (not (string-contains text "s3cret"))))
+
 (exit (if (zero? (test-runner-fail-count runner)) 0 1))

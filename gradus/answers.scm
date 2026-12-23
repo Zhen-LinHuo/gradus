@@ -414,7 +414,8 @@ the profile agrees with whether any are chosen."
 (define %v2-top-level '(files scripts root-ssh root-ssh-keys))
 (define %v2-source '(tls-certificates))
 (define %v2-storage '(table-type options mounts))
-(define %v2-network '(address gateway name-servers security ssid eap))
+(define %v2-network '(address gateway name-servers security ssid eap
+                      kind passphrase persist-credentials))
 
 (define (answer-alist? value)
   "True when VALUE has the shape of an answer section: a list of pairs."
@@ -519,17 +520,50 @@ rather than dropped."
           (unless (and (list? servers) (every non-empty-string? servers))
             (answers-error "network name-servers must be a list of host names")))
 
-        ;; 802.1X: the page collects it, the answer carries it.  An EAP
-        ;; connection without an identity cannot authenticate, and `TLS'
-        ;; without a client certificate cannot either — refused here rather
-        ;; than discovered at boot.
-        (let ((security (assq-ref network 'security))
+        ;; docs/contract.md: kind distinguishes a wired from a wireless
+        ;; connection, and a wireless connection that authenticates needs an
+        ;; SSID.  The defaults are the ones an answer file written before
+        ;; these keys existed already meant.
+        (let ((kind (assq-ref network 'kind))
+              (security (assq-ref network 'security))
+              (ssid (assq-ref network 'ssid))
+              (passphrase (assq-ref network 'passphrase))
+              (persist (assq-ref network 'persist-credentials))
               (eap (assq-ref network 'eap)))
-          (when security
-            (unless (memq security '(none wpa-psk wpa-eap))
-              (answers-error
-               (format #f "unknown network security: ~a (expected none, wpa-psk or wpa-eap)"
-                       security))))
+          (when (and kind (not (memq kind '(ethernet wireless bond bridge))))
+            (answers-error
+             (format #f "unknown network kind: ~a (expected ethernet, wireless, bond or bridge)"
+                     kind)))
+          (when (and (assq 'persist-credentials network)
+                     (not (boolean? persist)))
+            (answers-error "network.persist-credentials must be a boolean"))
+          ;; docs/contract.md: NetworkManager reads the keyfile, so persisting
+          ;; on a headless target would write a file nothing consumes.  The
+          ;; condition is the same one `desktop-environment?' uses — an
+          ;; environment choice — because that is what brings NetworkManager.
+          (when (and (eq? persist #t)
+                     (not (pair? (assq-ref (assq-ref answers 'desktop)
+                                           'environments))))
+            (answers-error
+             "network.persist-credentials needs a desktop environment: NetworkManager is what reads the profile"))
+          (when (and security (not (memq security '(none wpa-psk wpa-eap))))
+            (answers-error
+             (format #f "unknown network security: ~a (expected none, wpa-psk or wpa-eap)"
+                     security)))
+          ;; A secure wireless connection with no SSID cannot join anything:
+          ;; the field is required, not a cosmetic label on the page.
+          (when (and (memq security '(wpa-psk wpa-eap))
+                     (not (non-empty-string? ssid)))
+            (answers-error "wireless security needs an SSID"))
+          (when (and (eq? security 'wpa-psk)
+                     (not (non-empty-string? passphrase)))
+            (answers-error "wpa-psk needs a passphrase"))
+          ;; A passphrase with nothing to authenticate is a value the
+          ;; declaration cannot express; refuse rather than drop the secret.
+          (when (and (non-empty-string? passphrase)
+                     (not (eq? security 'wpa-psk)))
+            (answers-error
+             "network.passphrase belongs to wpa-psk; set (security . wpa-psk) or drop it"))
           (when (eq? security 'wpa-eap)
             (unless (and (list? eap) (pair? eap))
               (answers-error "wpa-eap networking needs an (eap …) section"))
