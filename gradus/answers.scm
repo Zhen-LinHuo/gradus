@@ -227,7 +227,8 @@ on its default sources — the silent degradation the contract forbids."
              (unless (and (list? service) (pair? service))
                (answers-error "each substitute service must be an association list"))
              (let ((url (assq-ref service 'url))
-                   (kind (assq-ref service 'kind)))
+                   (kind (assq-ref service 'kind))
+                   (key (assq-ref service 'key)))
                (unless (non-empty-string? url)
                  (answers-error "a substitute service needs a non-empty url"))
                (when kind
@@ -236,7 +237,14 @@ on its default sources — the silent degradation the contract forbids."
                     (format #f "unknown substitute kind: ~a (expected one of: ~a)"
                             kind
                             (string-join (map symbol->string %substitute-kinds)
-                                         ", ")))))))
+                                         ", ")))))
+               ;; docs/contract.md: `mirror' serves official store paths signed
+               ;; by their original builders and needs no new key; `builder'
+               ;; signs its own artefacts and must carry one, or the target
+               ;; would refuse every substitute it serves with no warning.
+               (when (and (eq? kind 'builder) (not (non-empty-string? key)))
+                 (answers-error
+                  "a builder substitute service needs a signing key"))))
            services))))))
 
 (define (check-proxy answers)
@@ -519,6 +527,23 @@ rather than dropped."
         (when servers
           (unless (and (list? servers) (every non-empty-string? servers))
             (answers-error "network name-servers must be a list of host names")))
+        ;; The interface name is written verbatim into a NetworkManager
+        ;; keyfile and onto the wpa_supplicant command line, so it must be
+        ;; one the kernel would accept: a non-empty name of at most 15
+        ;; characters (IFNAMSIZ - 1) with no whitespace or newline, which
+        ;; would otherwise inject a keyfile setting.
+        (let ((interface (assq-ref network 'interface)))
+          (when (and (assq 'interface network)
+                     (not (and (non-empty-string? interface)
+                               (<= (string-length interface) 15)
+                               (string-every (lambda (c)
+                                               (and (> (char->integer c) 32)
+                                                    (not (char=? c #\/))
+                                                    (not (char=? c #\:))))
+                                             interface))))
+            (answers-error
+             (format #f "network interface is not a valid interface name: ~a"
+                     interface))))
 
         ;; docs/contract.md: kind distinguishes a wired from a wireless
         ;; connection, and a wireless connection that authenticates needs an

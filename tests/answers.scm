@@ -202,6 +202,76 @@
         #f)
       (lambda args #t))))
 
+;; docs/contract.md: a `builder' substitute service signs its own artefacts
+;; and must carry a key; a `mirror' serves official store paths and needs
+;; none.  Without the check the target silently refuses its substitutes.
+(test-with-runner runner
+  (test-assert "a builder substitute service needs a signing key"
+    (catch #t
+      (lambda ()
+        (validate-answers
+         (with-key 'source
+                   '((substitute-services
+                      ((url . "https://cache.example.net") (kind . builder))))
+                   base-minimal))
+        #f)
+      (lambda args #t))))
+
+(test-with-runner runner
+  (test-assert "a builder substitute service with a key validates"
+    (begin
+      (validate-answers
+       (with-key 'source
+                 '((substitute-services
+                    ((url . "https://cache.example.net") (kind . builder)
+                     (key . "cache.example.net.pub"))))
+                 base-minimal))
+      #t)))
+
+(test-with-runner runner
+  (test-assert "a mirror substitute service needs no key"
+    (begin
+      (validate-answers
+       (with-key 'source
+                 '((substitute-services
+                    ((url . "https://ci.guix.gnu.org") (kind . mirror))))
+                 base-minimal))
+      #t)))
+
+;; The interface name is written into a NetworkManager keyfile and onto the
+;; wpa_supplicant command line: a newline there would inject a setting.
+(test-with-runner runner
+  (test-assert "a network interface name with a newline is rejected"
+    (catch #t
+      (lambda ()
+        (validate-answers
+         (with-key 'network '((management . dhcp)
+                              (interface . "eth0\nid=evil"))
+                   base-minimal))
+        #f)
+      (lambda args #t))))
+
+(test-with-runner runner
+  (test-assert "a network interface name longer than 15 characters is rejected"
+    (catch #t
+      (lambda ()
+        (validate-answers
+         (with-key 'network '((management . dhcp)
+                              (interface . "averylonginterfacename"))
+                   base-minimal))
+        #f)
+      (lambda args #t))))
+
+(test-with-runner runner
+  (test-assert "an empty network interface name is rejected"
+    (catch #t
+      (lambda ()
+        (validate-answers
+         (with-key 'network '((management . dhcp) (interface . ""))
+                   base-minimal))
+        #f)
+      (lambda args #t))))
+
 (test-with-runner runner
   (test-assert "an unknown filesystem is rejected"
     (catch #t

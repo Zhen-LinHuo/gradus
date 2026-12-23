@@ -159,10 +159,31 @@ accounts, system."
                          (or (file-ref 'timezone) (assq-ref answers 'timezone) "?")
                          (or (file-ref 'locale) (assq-ref answers 'locale) "?")
                          (or (file-ref 'keyboard)
+                             ;; docs/contract.md: `keyboard' is a string, not
+                             ;; an association list.  Reading it as one always
+                             ;; yielded #f, so the review showed "keyboard ?"
+                             ;; for every answers file.  Accept the older
+                             ;; (layout . "us") shape too rather than turning
+                             ;; a legacy file into a question mark.
                              (let ((k (assq-ref answers 'keyboard)))
-                               (and k (assq-ref k 'layout)))
+                               (cond ((string? k) k)
+                                     ((pair? k) (or (assq-ref k 'layout) #f))
+                                     (else #f)))
                              "?")
-                         (if (assq-ref answers 'ntp) "on" "off")))))))
+                         ;; docs/contract.md: the policy is one of off, once
+                         ;; or daemon, and the servers are used only when it is
+                         ;; daemon.  "on"/"off" hid which of the three was
+                         ;; chosen and what it would synchronise against.
+                         (let ((ntp (assq-ref answers 'ntp)))
+                           (cond ((not ntp) "off")
+                                 ((eq? (assq-ref ntp 'policy) 'off) "off")
+                                 ((eq? (assq-ref ntp 'policy) 'once) "once")
+                                 (else
+                                  (let ((servers (assq-ref ntp 'servers)))
+                                    (if (pair? servers)
+                                        (format #f "daemon (~a)"
+                                                (string-join servers ", "))
+                                        "daemon")))))))))))
 
 (define (review-summary state answers)
   "The summary rows for the current state as (key . value) pairs.  The

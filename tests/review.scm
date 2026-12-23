@@ -103,6 +103,32 @@
         (and (string? problem)
              (positive? (string-length problem))))))
 
+  ;; docs/contract.md: the NTP policy is off, once or daemon, and the servers
+  ;; are used only when it is daemon.  "on"/"off" hid which of the three was
+  ;; chosen and what it would synchronise against.
+  (test-equal "the review names the NTP policy and servers"
+    "UTC, en_US.utf8, keyboard us, ntp daemon (0.pool.ntp.org, 1.pool.ntp.org)"
+    (summary-ref
+     (review-summary (review-initial "/tmp/target" "/tmp/gradus-answers.scm")
+                     (with-answer 'ntp '((policy . daemon)
+                                         (servers . ("0.pool.ntp.org"
+                                                     "1.pool.ntp.org")))))
+     'system))
+
+  (test-equal "the review says once when the policy is once"
+    "UTC, en_US.utf8, keyboard us, ntp once"
+    (summary-ref
+     (review-summary (review-initial "/tmp/target" "/tmp/gradus-answers.scm")
+                     (with-answer 'ntp '((policy . once))))
+     'system))
+
+  (test-equal "the review says off when the policy is off"
+    "UTC, en_US.utf8, keyboard us, ntp off"
+    (summary-ref
+     (review-summary (review-initial "/tmp/target" "/tmp/gradus-answers.scm")
+                     (with-answer 'ntp '((policy . off))))
+     'system))
+
 
   ;; The interactive path runs the pre-install script too: the wizard stores
   ;; one, and a script that silently never runs is not a setting the operator
