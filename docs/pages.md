@@ -366,6 +366,13 @@ own DHCP and static networking services stay off the host, and the Xorg
 keyboard comes from the localisation page. The desktop also adds the fonts
 covering the world's scripts, as the official installer does.
 
+The **virtual terminals** get a font their locale can read: `%base-services`
+sets every tty to Guix's default console font, which carries no Cyrillic, so a
+machine installed for Russian, Greek, Ukrainian and their neighbours boots to
+tofu on tty1. For those languages the declaration names `LatGrkCyr-8x16`, the
+same font the official installer chooses; every other locale keeps the default
+font untouched.
+
 ### 4. Storage
 
 Disk selection, partitioning, file systems, mount points, encryption, swap and
