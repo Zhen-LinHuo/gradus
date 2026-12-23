@@ -193,8 +193,8 @@ Borrowed from both reference installers: a summary that is complete enough to
 catch a mistake before it is written to disk. Ours adds two lines they cannot
 show:
 
-1. The full `config.scm`, editable, with a diff against the profile it started
-   from.
+1. The full `config.scm`, editable, so a hand edit is part of what gets
+   installed rather than a change made behind the review's back.
 2. The exact sources that will be used — channels, substitute servers, proxy —
    because those are the decisions that are hardest to notice after the fact.
 

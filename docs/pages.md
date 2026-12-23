@@ -596,9 +596,8 @@ The groups cover the rest: a desktop group carries the compositor, the
 terminal and the launcher its environment expects, so choosing "sway" gives a
 working Wayland session rather than a bare compositor.
 
-Selecting a profile is choosing a starting configuration, not entering a
-code path. The resulting `operating-system` is shown on the review page, and a
-profile that cannot be expressed as a configuration is a bug in the profile.
+The resulting `operating-system` is shown on the review page, and a profile
+that cannot be expressed as a configuration is a bug in the profile.
 
 ### 7. Network
 
@@ -799,8 +798,7 @@ reads as a system declaration is reported here and again at the install
 confirmation, and cannot be installed.
 
 The complete declaration may also be saved to removable media, together with
-the answers that produced it, and a diff against the profile it started from
-shows what the answers changed — the artefacts listed in `contract.md` §5,
+the answers that produced it — the artefacts listed in `contract.md` §5,
 written to a medium the operator chooses. The console offers the same action
 from its review page; both write `config.scm` byte for byte and the answers as
 a file this installer reads back.
