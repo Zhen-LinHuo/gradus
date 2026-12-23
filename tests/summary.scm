@@ -1,6 +1,6 @@
 ;;; The settings screen's blocks are built from the answers, by the page that
 ;;; owns each value (docs/pages.md, "The summary block").
-(use-modules (srfi srfi-1) (srfi srfi-64) (ice-9 format)
+(use-modules (srfi srfi-1) (srfi srfi-64) (srfi srfi-13) (ice-9 format)
              (gradus summary) (gradus pages) (gradus wizard))
 
 (define runner (test-runner-simple))
@@ -11,13 +11,20 @@
     (and row (cdr row))))
 
 ;; Every page that has something to say contributes a block, in a stable
-;; order, and each block names the page it opens.
+;; order, and each block names the page it opens.  The last two blocks are
+;; the settings screen's own (docs/pages.md, "The settings screen"): they are
+;; not decisions about the machine's shape, so they open nothing and say so
+;; with an empty page name.
 (let ((blocks (summary-blocks '() 1)))
-  (test-equal "the settings screen has one block per editable page" 8
-    (length blocks))
+  (test-equal "the settings screen has one block per editable page and two of its own"
+    10 (length blocks))
   (test-equal "and they open the pages they stand for"
-    '("locale" "source" "desktop" "storage" "boot" "software" "network" "users")
+    '("locale" "source" "desktop" "storage" "boot" "software" "network" "users"
+      "" "")
     (map cadr blocks))
+  (test-equal "the settings screen's own blocks are named"
+    '("Additional files" "Scripts")
+    (map car (list-tail blocks 8)))
   (test-assert "every block has a heading"
     (every (lambda (block) (and (string? (car block)) (not (string-null? (car block)))))
            blocks)))
@@ -77,5 +84,32 @@
 (let ((read-only (make-summary "Live environment" "" '(("Firmware" . "BIOS")) #t)))
   (test-assert "a read-only summary is marked" (summary-read-only? read-only))
   (test-equal "and opens no page" "" (summary-page read-only)))
+
+;; The settings screen shows the files and the scripts before Install, because
+;; both act on the target without a page of their own to go back to
+;; (docs/pages.md, "The settings screen").
+(let ((files (summary-files
+              '((files ((source . "ca.pem")
+                        (destination . "/etc/ssl/certs/ca.pem")
+                        (mode . "644"))
+                       ((source . "https://example.net/key")
+                        (destination . "/etc/ssh/keys/alice")
+                        (owner . "alice")))))))
+  (test-equal "the files block names every destination"
+    "(\"/etc/ssl/certs/ca.pem\" \"/etc/ssh/keys/alice\")"
+    (format #f "~s" (map car files)))
+  (test-assert "and says where the content comes from"
+    (string-contains (cdr (assoc "/etc/ssl/certs/ca.pem" files)) "ca.pem"))
+  (test-assert "and shows the mode and the owner it will apply"
+    (and (string-contains (cdr (assoc "/etc/ssl/certs/ca.pem" files)) "644")
+         (string-contains (cdr (assoc "/etc/ssh/keys/alice" files)) "alice"))))
+
+(let ((none (summary-files '()))
+      (scripts (summary-scripts '((scripts (pre-install . "/repo/probe.sh"))))))
+  (test-equal "an absent file list says none" "none" (cdr (assoc "Files" none)))
+  (test-equal "a pre-install script is named"
+    "/repo/probe.sh" (cdr (assoc "Pre-install" scripts)))
+  (test-equal "and an absent post-install script says none"
+    "none" (cdr (assoc "Post-install" scripts))))
 
 (exit (if (zero? (test-runner-fail-count runner)) 0 1))

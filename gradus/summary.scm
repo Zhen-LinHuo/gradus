@@ -22,6 +22,8 @@
             summary-software
             summary-network
             summary-users
+            summary-files
+            summary-scripts
             summary-blocks))
 
 (define (shown value fallback)
@@ -162,6 +164,38 @@
           (cons "Authorised keys"
                 (if (pair? keys) (format #f "~a" (length keys)) "none")))))
 
+(define (summary-files answers)
+  "The files that will be placed in the target, one row per file.  The desti-
+nation is the identity; the source is where the content comes from.  Both are
+shown, because a file whose destination the operator cannot see is a file they
+cannot consent to.
+
+The mode, when given, is shown as it will be applied: octal, three or four
+digits."
+  (let ((files (answers? answers 'files)))
+    (if (and files (list? files) (pair? files))
+        (map (lambda (file)
+               (let ((destination (assq-ref file 'destination))
+                     (source (assq-ref file 'source))
+                     (owner (assq-ref file 'owner))
+                     (mode (assq-ref file 'mode)))
+                 (cons (shown destination "?")
+                       (string-append (shown source "?")
+                                      (if owner (string-append " · " owner) "")
+                                      (if mode (string-append " · " mode) "")))))
+             files)
+        (list (cons "Files" "none")))))
+
+(define (summary-scripts answers)
+  "The pre- and post-install scripts, each with the path that will run.
+A script that will run is a script the operator must be able to see before
+pressing Install, so an absent one says so rather than staying silent."
+  (let ((scripts (answers? answers 'scripts)))
+    (list (cons "Pre-install"
+                (shown (and scripts (assq-ref scripts 'pre-install)) "none"))
+          (cons "Post-install"
+                (shown (and scripts (assq-ref scripts 'post-install)) "none")))))
+
 (define (summary-blocks answers language-index)
   "Every block the settings screen shows, in the order it shows them.
 Each is (heading page rows), where PAGE is the step a front end jumps to and
@@ -173,4 +207,10 @@ the empty string means the block is not openable."
         (list "Boot" "boot" (summary-boot answers))
         (list "Software" "software" (summary-software answers))
         (list "Network" "network" (summary-network answers))
-        (list "Users" "users" (summary-users answers))))
+        (list "Users" "users" (summary-users answers))
+        ;; docs/pages.md, "The settings screen": these two are edited from
+        ;; there rather than on a page of their own, because they are not
+        ;; decisions about the machine's shape.  The empty page name says
+        ;; exactly that -- there is nowhere to jump to.
+        (list "Additional files" "" (summary-files answers))
+        (list "Scripts" "" (summary-scripts answers))))
