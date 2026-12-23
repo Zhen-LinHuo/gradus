@@ -17,6 +17,7 @@
   #:use-module (gradus render)
   #:use-module (gradus serialize)
   #:use-module (guix records)
+  #:use-module (guix build utils)
   #:use-module (srfi srfi-1)
   #:export (<review>?
             review-answers
@@ -29,6 +30,7 @@
             review-summary
             review-hand-edited?
             review-declaration-text
+            review-save
             review-check
             review-install))
 
@@ -196,6 +198,30 @@ prepared state reads the declaration file; the initial state reads ANSWERS."
 view and the editor both read this, so what is shown is what is on disk."
   (and (review-prepared? state)
        (file-content (review-declaration state))))
+
+(define (review-save state directory)
+  "Write the declaration and the answers into DIRECTORY, which the operator
+names -- a mounted medium, a USB stick, a path on an NFS share.  docs/contract.md
+§5: saving is how a reviewed configuration leaves the installer and reaches a
+repository, so both files are written as they are and neither is reformatted.
+
+The answers are written as an answer file this installer reads back, not as a
+record of what happened: the provenance of an install is a different artefact
+and lives on the target.  Returns the two paths written."
+  (unless (review-prepared? state)
+    (error "nothing has been prepared; there is no declaration to save"))
+  (mkdir-p directory)
+  (let* ((declaration (review-declaration state))
+         (answers-file (string-append directory "/answers.scm")))
+    ;; The declaration goes byte for byte: a saved copy that differs from the
+    ;; one on the target would be a second truth.
+    (copy-file declaration
+               (string-append directory "/config.scm"))
+    (call-with-output-file answers-file
+      (lambda (port)
+        (write (review-answers state) port)
+        (newline port)))
+    (list (string-append directory "/config.scm") answers-file)))
 
 (define (review-check state)
   "Read the declaration as a whole: #f when it is a system declaration this

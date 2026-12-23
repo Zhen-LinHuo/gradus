@@ -56,6 +56,9 @@
      (net-bands . "加密口令与 EAP 口令默认只用于本次安装")
      (back . "[b] 返回上一步")
      (review . "确认") (confirm . "开始安装？(y/n)")
+     (save-config . "保存配置到目录")
+     (save-where . "目录")
+     (saved . "已保存")
      (installing . "正在安装，请勿关机……") (done . "安装完成")
      (choose . "输入序号后回车")
      (simple . "标准分区") (lvm . "LVM"))
@@ -85,6 +88,9 @@
      (net-bands . "The passphrase and EAP password are live-only by default")
      (back . "[b] back")
      (review . "Review") (confirm . "Start the installation? (y/n)")
+     (save-config . "Save the configuration to a directory")
+     (save-where . "Directory")
+     (saved . "Saved")
      (installing . "Installing; do not power off…")
      (done . "Installation finished")
      (choose . "Type a number and press Enter")
@@ -1277,6 +1283,39 @@ a script that failed."
                         (append (or (assq-ref answers 'scripts) '())
                                 named)))))))
 
+(define (%show-message win title text)
+  "A box the operator dismisses with a key: what an action reports when it
+cannot report it through a form."
+  (clear win)
+  (box win (acs-vline) (acs-hline))
+  (put win 0 2 title)
+  (put win 2 2 (format #f "~a" text))
+  (put win 4 2 "Press any key to return to the review.")
+  (refresh win)
+  (key-code (getch win)))
+
+(define (%save-configuration win wizard)
+  "Ask for a directory and write the declaration and the answers there.
+docs/contract.md §5: saving is how a reviewed configuration leaves the
+installer and reaches a repository, so a front end has to offer it."
+  (let* ((state %review-state))
+    (if (not (and state (review-prepared? state)))
+        (%show-message win " Save the configuration "
+                       "Nothing has been prepared yet.")
+        (let* ((f (form win "Save the configuration"
+                        (list (make-field "Directory" 'text "/mnt" '())
+                              (make-field "Continue" 'action #f '()))))
+               (directory (field-value (list-ref f 0))))
+          (catch #t
+            (lambda ()
+              (let ((written (review-save state directory)))
+                (%show-message win " Saved "
+                               (format #f "~a and ~a" (car written) (cadr written)))))
+            (lambda (key . args)
+              (%show-message win " Cannot save "
+                             (format #f "~a" args))))))
+    wizard))
+
 (define (page-review win wizard)
   ;; A summary a human can check, with a way back into each page that feeds
   ;; it.  Before the target is prepared the summary comes from the answers;
@@ -1305,6 +1344,7 @@ a script that failed."
         (draw (cdr items) (+ row 1))))
     (let* ((menu (if prepared?
                      (list "install" "view declaration" "edit declaration"
+                           "save the configuration"
                            "change localisation" "change storage"
                            "change boot loader" "change software"
                            "change network" "change users"
@@ -1317,7 +1357,9 @@ a script that failed."
            ;; the box whatever the menu's length is.
            (choice (choose win (- 20 (length menu)) "What next?" menu 0))
            (jumps (list 'locale 'storage 'boot 'software 'network 'users))
-           (jump-offset (if prepared? 3 1)))
+           ;; Saving exists only once there is something to save, so it sits
+           ;; with the other prepared-only entries.
+           (jump-offset (if prepared? 4 1)))
       (cond
        ;; The two additions sit after every jump, so they are matched before
        ;; the index arithmetic that maps the rest onto `jumps'.
@@ -1334,6 +1376,9 @@ a script that failed."
         wizard)
        ((and prepared? (= choice 2))
         (%edit-declaration win)
+        wizard)
+       ((and prepared? (= choice 3))
+        (%save-configuration win wizard)
         wizard)
        (else
         (wizard-goto wizard (list-ref jumps (- choice jump-offset))))))))

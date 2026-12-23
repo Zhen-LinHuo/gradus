@@ -704,6 +704,11 @@ function appendActions(form) {
   if (state.step === "review") {
     form.append(actionButton("Confirm and prepare", "confirm-install",
                              confirmInstall));
+    // docs/contract.md §5 and docs/pages.md, "The settings screen": the
+    // reviewed declaration and the answers may be saved to removable media,
+    // and saving is how a configuration leaves the installer.
+    form.append(actionButton("Save configuration…", "save-configuration",
+                             saveConfiguration));
   }
   if (state.step === "install") {
     form.append(actionButton("Start the installation", "start-install",
@@ -715,6 +720,28 @@ function appendActions(form) {
     // already finished) must show its state without the operator pressing
     // anything.
     pollProgress();
+  }
+}
+
+async function saveConfiguration() {
+  // The declaration and the answers go to a directory the operator names -- a
+  // mounted medium, a USB stick, a share.  The server validates the path; this
+  // only asks for it and reports where the files landed.
+  const directory = window.prompt(
+    "Save config.scm and answers.scm to which directory?",
+    "/mnt");
+  if (!directory) return;
+  try {
+    const doc = await request("/api/review/save", {
+      method: "POST",
+      headers: { "content-type": "application/xml" },
+      body: `<request><directory>${escapeXml(directory)}</directory></request>`,
+    });
+    const files = Array.from(doc.querySelectorAll("saved > file > path"))
+      .map((node) => node.textContent);
+    showNotice(`Saved to ${files.join(" and ")}`);
+  } catch (error) {
+    showNotice(error.detail || error.message, "error");
   }
 }
 
