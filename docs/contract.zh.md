@@ -147,11 +147,13 @@
   (serial-speed . 115200))
 
  (network
-  (management . static)             ; dhcp | static
-  (interface . "eno1")
-  (address . "192.0.2.10/24")
-  (gateway . "192.0.2.1")
-  (name-servers . ("192.0.2.53" "1.1.1.1")))
+  (management . dhcp)               ; dhcp | static
+  (kind . wireless)                 ; ethernet | wireless
+  (interface . "wlp1s0")
+  (security . wpa-psk)              ; none | wpa-psk | wpa-eap
+  (ssid . "ExampleNet")
+  (passphrase . "[REDACTED]")       ; 默认只在安装期间使用
+  (persist-credentials . #f))       ; 明确为 #t 才写入 root-only 配置
 
  (users
   ((name . "alice")
@@ -198,6 +200,24 @@ BIOS 启动分区，msdos 上把 GRUB 嵌入 MBR 之后的间隙。
   `software.extra-packages` 之后。相对路径以安装器的当前工作目录为基准，
   而非答案文件所在目录。生成的声明直接包含包规格，保留版本和输出后缀，
   安装后不依赖该文件。任意 Scheme manifest 不受支持。
+- `network.kind` 区分有线连接与无线连接，取 `ethernet`、`wireless`、`bond` 或
+  `bridge`——即页面检测所能报告的种类；省略时默认为 `ethernet`。
+  `network.security` 选择 `none`、`wpa-psk` 或 `wpa-eap`；带安全认证的
+  无线连接必须有 SSID。WPA-PSK 口令和 EAP 口令都是答案中的秘密值：
+  它们可供 live 安装器使用，但绝不写入 `/etc/config.scm`、Guix Store、
+  命令行或安装记录。
+- `network.persist-credentials` 默认为 `#f`。为 `#f` 时，凭据只存在于
+  live 安装会话，安装完成后丢弃；目标若需要连接配置，只保留不含秘密的
+  配置并在需要时重新索取。明确设为 `#t` 时，Gradus 将所选的
+  NetworkManager 连接配置写入 `/etc/NetworkManager/system-connections/`，
+  文件由 root 拥有且模式为 `0600`，使目标机能够自动重连。审阅页显示
+  所选策略，但绝不显示秘密本身。持久化要求桌面 profile，因为读取该配置的
+  是 NetworkManager；无头目标通过 `dhcpcd` 或 `static-networking` 提供连接，
+  遇到 `#t` 会明确拒绝，而不是留下一个没有服务读取的文件。
+- `wpa-eap` 的 `network.eap` 携带 EAP 方法、身份、可选匿名身份、口令或
+  客户端证书以及 CA 证书选择。CA 为 `#f` 时允许继续，但必须明确警告
+  认证服务器身份不会被校验。同一持久化策略适用于 EAP 口令；证书路径
+  只作为 NetworkManager keyfile 的引用写入，不进入系统声明。
 - `desktop.environments` 命名官方 Guix 安装器提供的环境：`gnome`、`xfce`、`mate`
   与 `plasma` 作为系统服务到来，`icewm`、`openbox`、`awesome`、`i3`、`ratpoison`、
   `exwm` 与 `sway` 作为包集合到来。未知名称是错误，`desktop` 内部的未知键同样是错误。

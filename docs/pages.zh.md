@@ -468,7 +468,7 @@
 
 | 输出 | 列 | 行操作 |
 |:--|:--|:--|
-| 连接 | `Interface`、`Kind`（`ethernet`/`wireless`）、`Method`（`auto`/`static`/`disabled`）、`Security`（`none`/`wpa-psk`/`wpa-eap`）、`SSID`、`Address`、`Gateway`、`DNS` | `add`、`remove`、`up`、`down`、`test` |
+| 连接 | `Interface`、`Kind`（`ethernet`/`wireless`）、`Method`（`auto`/`static`/`disabled`）、`Security`（`none`/`wpa-psk`/`wpa-eap`）、`SSID`、`Passphrase`、`Remember credentials`、`Address`、`Gateway`、`DNS` | `add`、`remove`、`up`、`down`、`test` |
 
 - `Method = auto` 即 DHCP，其 `Address`/`Gateway`/`DNS` 单元格**由检测填入**且只读
   —— 它们是租约给的，不是用来手填的字段。
@@ -479,8 +479,10 @@
   不可删除，页面会明说。
 - `test` 对那一行重跑检测并就地报告结果。
 
-**无线**是一组列，而不是单独一页：`Wireless SSID`，口令是 `secret` 单元格，仅在操作者
-要求时才写入目标；否则只存活于 live 会话并被丢弃。未关联的无线接口，在
+**无线**是一组列，而不是单独一页：`Wireless SSID`、`secret` 类型的口令单元格，
+以及 `Remember credentials` 复选框。复选框默认关闭。关闭时口令只存活于 live
+会话并被丢弃；打开时目标机收到一个 root-only、模式为 `0600` 的 NetworkManager
+配置。未关联的无线接口，在
 内核能枚举到的情况下，把可用网络作为 `SSID` 单元格的菜单选项。
 
 #### 认证方式不止口令的网络
@@ -499,7 +501,7 @@
 | 内层方法（PEAP/TTLS） | `MSCHAPv2`、`GTC`、`PAP` |
 | 身份 | 服务器看到的外层身份 |
 | 匿名身份 | 可选；当所属域不应知道真实用户时使用 |
-| 口令或客户端证书 | 一个 `secret`，或从源页 TLS 表中选择的证书——绝不让同一路径输两遍 |
+| 口令或客户端证书 | 一个 `secret`，或从源页 TLS 表中选择的证书——绝不让同一路径输两遍；口令遵循 `Remember credentials` |
 | CA 证书 | 同一张表，或 **`none`——但页面必须直陈：此时服务器身份不被校验** |
 
 最后一行才是关键。在自签 RADIUS 服务器的网络上，操作者**可以**接入，

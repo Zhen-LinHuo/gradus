@@ -633,7 +633,7 @@ one of them. A connection is a table row:
 
 | Output | Columns | Row-actions |
 |:--|:--|:--|
-| Connections | `Interface`, `Kind` (`ethernet`/`wireless`), `Method` (`auto`/`static`/`disabled`), `Security` (`none`/`wpa-psk`/`wpa-eap`), `SSID`, `Address`, `Gateway`, `DNS` | `add`, `remove`, `up`, `down`, `test` |
+| Connections | `Interface`, `Kind` (`ethernet`/`wireless`), `Method` (`auto`/`static`/`disabled`), `Security` (`none`/`wpa-psk`/`wpa-eap`), `SSID`, `Passphrase`, `Remember credentials`, `Address`, `Gateway`, `DNS` | `add`, `remove`, `up`, `down`, `test` |
 
 - `Method = auto` is DHCP, and its `Address`/`Gateway`/`DNS` cells are
   **filled from the detection** and are read-only — they are what the lease
@@ -648,9 +648,10 @@ one of them. A connection is a table row:
 - `test` re-runs the detection for that row and reports the result there.
 
 **Wireless** is a column set rather than a separate page: `Wireless SSID`,
-and the passphrase as a `secret` cell that is written to the target only when
-the operator asks for it; otherwise it lives for the live session and is
-discarded. A wireless interface with no association is shown with its
+the passphrase as a `secret` cell, and a `Remember credentials` check. The
+check is off by default. When it is off, the passphrase lives for the live
+session and is discarded; when it is on, the target receives a root-only
+NetworkManager profile with mode `0600`. A wireless interface with no association is shown with its
 available networks as the `SSID` cell's menu options when the kernel exposes
 them.
 
@@ -672,7 +673,7 @@ opens a sub-table of its own:
 | Inner method (PEAP/TTLS) | `MSCHAPv2`, `GTC`, `PAP` |
 | Identity | the outer identity the server sees |
 | Anonymous identity | optional, when the realm must not learn the user |
-| Password or client certificate | a `secret`, or a certificate chosen from the TLS table on the Source page — never a path typed twice |
+| Password or client certificate | a `secret`, or a certificate chosen from the TLS table on the Source page — never a path typed twice; the password follows `Remember credentials` |
 | CA certificate | from the same table, or **`none` — with the page stating plainly that the server's identity is then unverified** |
 
 The last row is the one that matters. An operator on a network with a
