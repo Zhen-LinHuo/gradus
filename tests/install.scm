@@ -321,6 +321,42 @@
   (let ((content (nm-keyfile psk-answers)))
     (and content (string-contains content "key-mgmt=wpa-psk"))))
 
+;; NetworkManager's own verifier rejects a keyfile with no `connection.uuid'
+;; ("uuid: property is missing"), so the file would be refused on the target.
+(test-assert "a persisted connection names its uuid"
+  (let ((content (nm-keyfile psk-answers)))
+    (and content (string-contains content "\nuuid="))))
+
+(test-assert "the uuid is the same every time and differs by connection"
+  (let ((a (nm-keyfile-uuid psk-answers))
+        (b (nm-keyfile-uuid psk-answers))
+        (c (nm-keyfile-uuid desktop-static)))
+    (and (equal? a b) (not (equal? a c))
+         ;; 8-4-4-4-12 hex groups, version 4, variant 8.
+         (= 36 (string-length a))
+         (char=? #\- (string-ref a 8))
+         (char=? #\4 (string-ref a 14))
+         (char=? #\8 (string-ref a 19)))))
+
+;; An 802.3 profile without its own [ethernet] section is refused by
+;; NetworkManager ("802-3-ethernet: setting required").
+(test-assert "a persisted wired connection carries its ethernet section"
+  (let ((content (nm-keyfile desktop-static)))
+    (and content (string-contains content "[ethernet]"))))
+
+;; `eap-method' is written in capitals in the contract, but a value in another
+;; case names the same method; omitting phase2-auth leaves PEAP and TTLS with
+;; no inner authentication and NetworkManager refuses the profile.
+(test-assert "phase2-auth is written whatever the case of the method"
+  (let* ((lower (acons 'network
+                       (acons 'eap '((eap-method . peap) (eap-inner . mschapv2)
+                                     (identity . "alice") (password . "s3cret")
+                                     (ca-certificate . #f))
+                              (assq-ref eap-answers 'network))
+                       eap-answers))
+         (content (nm-keyfile lower)))
+    (and content (string-contains content "phase2-auth=mschapv2"))))
+
 ;; A value carrying a newline would inject a setting into the keyfile; the
 ;; file is refused rather than written broken.
 (test-assert "a passphrase with a newline is refused, not written"

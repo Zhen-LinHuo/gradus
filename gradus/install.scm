@@ -45,6 +45,7 @@
             live-join-command
             connect-live-network!
             nm-keyfile-value
+            nm-keyfile-uuid
             emit-nm-wireless
             emit-nm-eap
             install-network-keyfile!))
@@ -606,7 +607,11 @@ target, never copies."
      (if client-cert
          (string-append (format #f "client-cert=~a" client-cert) "\n")
          "")
-     (if (memq method '(PEAP TTLS))
+     ;; `eap-method' is spelled in capitals in the contract (PEAP, TTLS, TLS,
+     ;; PWD); a value written in another case is the same method, so compare
+     ;; without regard to case rather than silently omitting phase2-auth.
+     (if (memq (string->symbol (string-upcase (symbol->string method)))
+               '(PEAP TTLS))
          (string-append (format #f "phase2-auth=~a"
                                 (string-downcase (symbol->string inner))) "\n")
          "")
@@ -621,6 +626,33 @@ one name; the static case keeps the name released installs already wrote."
   (if (eq? (assq-ref (assq-ref answers 'network) 'management) 'static)
       "gradus-static"
       "gradus-network"))
+
+(define (nm-keyfile-uuid answers)
+  "A UUID for the persisted connection, derived from its name.
+
+NetworkManager refuses a keyfile with no `connection.uuid' (`uuid: property
+is missing').  A name-derived value rather than a random one keeps a reinstall
+replacing the same connection instead of adding a second copy, and keeps the
+output of this function a pure function of its input."
+  (let ((name (nm-keyfile-name answers)))
+    (let* ((fnv (lambda (seed)
+                  (let loop ((i 0) (h seed))
+                    (if (>= i (string-length name))
+                        h
+                        (loop (+ i 1)
+                              (modulo (* (logxor h (char->integer
+                                                     (string-ref name i)))
+                                         16777619)
+                                      4294967296))))))
+           ;; Four independent FNV-1a passes give 128 bits without a
+           ;; crypto dependency; the version nibble is 4 and the variant
+           ;; nibble 8, so NetworkManager's uuid validation accepts it.
+           (w (map fnv '(2166136261 3735928559 305419896 2779096485)))
+           (a (list-ref w 0)) (b (list-ref w 1))
+           (c (list-ref w 2)) (d (list-ref w 3)))
+      (format #f "~8,'0x-~4,'0x-4~3,'0x-8~3,'0x-~12,'0x"
+              a (modulo b 65536) (modulo b 4096) (modulo c 4096)
+              (modulo (logior (ash c 16) d) 281474976710656)))))
 
 (define (nm-keyfile answers)
   "The NetworkManager keyfile the answers ask for, or #f.
@@ -650,10 +682,12 @@ root-owned and mode 0600, and never into the declaration, which is what
            (string-append
             "[connection]" "\n"
             (format #f "id=~a" (nm-keyfile-name answers)) "\n"
+            (format #f "uuid=~a" (nm-keyfile-uuid answers)) "\n"
             (format #f "type=~a" (if wireless? "wifi" "ethernet")) "\n"
             (format #f "interface-name=~a" interface) "\n"
             "autoconnect=true" "\n"
             "\n"
+            (if wireless? "" "[ethernet]\n")
             (emit-nm-wireless network security)
             (if (eq? security 'wpa-eap)
                 (string-append (emit-nm-eap (assq-ref network 'eap)) "\n")
@@ -705,7 +739,8 @@ afterwards."
                 (string-append
                  "    key_mgmt=WPA-EAP" "\n"
                  (format #f "    eap=~a" (string-upcase (symbol->string method))) "\n"
-                 (if (memq method '(PEAP TTLS))
+                 (if (memq (string->symbol (string-upcase (symbol->string method)))
+                           '(PEAP TTLS))
                      (format #f "    phase2=\"auth=~a\"\n"
                              (string-upcase (symbol->string inner)))
                      "")
