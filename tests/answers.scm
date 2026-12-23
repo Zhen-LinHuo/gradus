@@ -272,6 +272,33 @@
         #f)
       (lambda args #t))))
 
+;; dhcpcd-service-type takes no DNS parameter: a name-server list on a DHCP
+;; interface would be read and silently dropped, so the machine would install
+;; with DNS the operator asked for and did not get.
+(test-with-runner runner
+  (test-assert "name-servers on a DHCP interface are refused, not dropped"
+    (catch #t
+      (lambda ()
+        (validate-answers
+         (with-key 'network '((management . dhcp)
+                              (name-servers "192.0.2.53"))
+                   base-minimal))
+        #f)
+      (lambda args #t))))
+
+(test-with-runner runner
+  (test-assert "name-servers on a static interface are accepted"
+    (begin
+      (validate-answers
+       (cons (cons 'schema-version 2)
+             (with-key 'network '((management . static)
+                                  (address . "192.0.2.10/24")
+                                  (gateway . "192.0.2.1")
+                                  (name-servers "192.0.2.53"))
+                       (filter (lambda (pair) (not (eq? (car pair) 'schema-version)))
+                               base-minimal))))
+      #t)))
+
 (test-with-runner runner
   (test-assert "an unknown filesystem is rejected"
     (catch #t

@@ -526,7 +526,13 @@ rather than dropped."
            "address and gateway belong to static networking; set (management . static) or drop them"))
         (when servers
           (unless (and (list? servers) (every non-empty-string? servers))
-            (answers-error "network name-servers must be a list of host names")))
+            (answers-error "network name-servers must be a list of host names"))
+          ;; dhcpcd-service-type takes no DNS parameter, so on a DHCP
+          ;; interface the servers would be read and silently dropped.  The
+          ;; operator would install a machine with DNS they did not get.
+          (unless (eq? management 'static)
+            (answers-error
+             "name-servers belong to static networking; dhcp takes DNS from the lease")))
         ;; The interface name is written verbatim into a NetworkManager
         ;; keyfile and onto the wpa_supplicant command line, so it must be
         ;; one the kernel would accept: a non-empty name of at most 15

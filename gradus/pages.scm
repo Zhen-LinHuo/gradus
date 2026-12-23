@@ -1046,12 +1046,16 @@ the web path must not hand Guile a string where a number belongs."
                      (list (cons 'address address)
                            (cons 'gateway gateway))
                      '())
-                 (if (string-null? dns)
-                     '()
+                 ;; DNS belongs to static addressing, like the address and the
+                 ;; gateway: the target's dhcpcd takes its resolver from its
+                 ;; own lease, so a detected one would be this machine's, not
+                 ;; the target's — answers.scm refuses it next to dhcp.
+                 (if (and (equal? method "static") (not (string-null? dns)))
                      (list (cons 'name-servers
                                  (filter (lambda (s) (not (string-null? s)))
                                          (map string-trim-both
-                                              (string-split dns #\space))))))
+                                              (string-split dns #\space)))))
+                     '())
                  (if (and (member security '("wpa-psk" "wpa-eap"))
                           (not (string-null? ssid)))
                      (list (cons 'ssid ssid))

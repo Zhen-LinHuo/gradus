@@ -296,6 +296,15 @@ address, gateway, DNS, then the row's 802.1X settings)."
     (assq-ref network 'interface))
   (test-equal "and dhcp carries no address" #f (assq-ref network 'address)))
 
+;; A DHCP row's DNS cell holds what the live environment's lease gave, which
+;; is this machine's resolver and not the target's: dhcpcd in the target takes
+;; its own.  Writing it into the answer produced a file the validator refuses.
+(let* ((w1 (apply-network
+            (list (network-row "eno1" "dhcp" #:dns "10.0.0.53 1.1.1.1"))))
+       (network (assq-ref (wizard-answers w1) 'network)))
+  (test-equal "a dhcp row carries no name-servers"
+    #f (assq-ref network 'name-servers)))
+
 ;; 802.1X: security and the eap section travel with the answer.
 (let* ((w1 (apply-network
             (list (network-row "wlp1" "dhcp" #:security "wpa-eap"
