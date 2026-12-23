@@ -70,6 +70,11 @@ file systems.  The order is the order in which they must be mounted."
                    (source . ,(file-system-source fs))
                    (type . ,(file-system-type fs))
                    (options . ,(file-system-options fs))
+                   ;; The flags decide HOW to mount.  `%base-file-systems'
+                   ;; carries /gnu/store as a bind mount of the live store,
+                   ;; and `mount -t none /gnu/store <root>/gnu/store' is not
+                   ;; that: it asks for a file system driver called none.
+                   (flags . ,(file-system-flags fs))
                    (needed-for-boot? . ,(file-system-needed-for-boot? fs))))
                sorted)))))
 

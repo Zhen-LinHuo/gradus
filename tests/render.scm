@@ -18,6 +18,7 @@
              (gnu services desktop)
              (gnu services networking)
              (gradus render)
+             (gradus config)
              (gradus wizard))
 
 (define runner (test-runner-simple))
@@ -138,6 +139,16 @@
       (and (member "/dev/pts" points)
            (member "/dev/shm" points)
            (member "/sys/kernel/debug" points))))
+
+  ;; The mount plan has to carry the flags, because a flag decides HOW to
+  ;; mount: %base-file-systems carries /gnu/store as a bind of the live store,
+  ;; and `mount -t none /gnu/store …' would ask for a driver called none.
+  (test-assert "the mount plan keeps the bind flag of /gnu/store"
+    (let* ((plan (configuration-plan os))
+           (fs (find (lambda (entry)
+                       (string=? "/gnu/store" (assq-ref entry 'mount-point)))
+                     (assq-ref plan 'file-systems))))
+      (and fs (memq 'bind-mount (assq-ref fs 'flags)))))
 
   ;; A data volume may legitimately declare /gnu/store itself; the bind mount
   ;; from %base-file-systems then stays out (#108).

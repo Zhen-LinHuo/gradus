@@ -8,7 +8,8 @@
              (srfi srfi-1)
              (srfi srfi-13)
              (gradus answers)
-             (gradus install))
+             (gradus install)
+             (guix build utils))
 
 (define runner (test-runner-simple))
 (test-runner-current runner)
@@ -532,6 +533,63 @@
        (file-exists? (keyfile-under root)))
      (lambda ()
        (variable-set! (module-variable utils 'run-command/stream) real)))))
+
+
+;; --- the mount plan -----------------------------------------------------
+
+;; %base-file-systems carries /gnu/store as a bind of the live store.  The
+;; flag says HOW to mount, so a plan that drops it turns the bind into
+;; `mount -t none /gnu/store …' -- a request for a file system driver called
+;; none.  These assert the argv mount-plan actually builds.
+(define (plan-with fs)
+  `((file-systems . ,(list fs))))
+
+(define (record-mount-calls thunk)
+  "Run THUNK with run-command/stream replaced, returning the argv lists it got."
+  (let* ((utils (resolve-interface '(gradus utils)))
+         (real (variable-ref (module-variable utils 'run-command/stream)))
+         (calls '()))
+    (variable-set! (module-variable utils 'run-command/stream)
+                   (lambda (program . args)
+                     (set! calls (cons (cons program args) calls))
+                     0))
+    (dynamic-wind
+     (lambda () #t)
+     thunk
+     (lambda ()
+       (variable-set! (module-variable utils 'run-command/stream) real)))
+    (reverse calls)))
+
+(test-equal "a bind file system is mounted with -o bind, not -t none alone"
+  '("mount" "-t" "none" "-o" "ro,bind,noatime" "/gnu/store"
+    "/tmp/gradus-mount-test-root/gnu/store")
+  (let ((calls
+         (record-mount-calls
+          (lambda ()
+            (mkdir-p "/tmp/gradus-mount-test-root")
+            (mount-plan
+             (plan-with '((mount-point . "/gnu/store")
+                          (source . "/gnu/store")
+                          (type . "none")
+                          (options . #f)
+                          (flags read-only bind-mount no-atime)))
+             "/tmp/gradus-mount-test-root")))))
+    (car calls)))
+
+(test-equal "an ordinary file system keeps its type and options"
+  '("mount" "-t" "ext4" "-o" "noatime" "/dev/vda1" "/tmp/gradus-mount-test-root")
+  (let ((calls
+         (record-mount-calls
+          (lambda ()
+            (mkdir-p "/tmp/gradus-mount-test-root")
+            (mount-plan
+             (plan-with '((mount-point . "/")
+                          (source . "/dev/vda1")
+                          (type . "ext4")
+                          (options . "noatime")
+                          (flags ())))
+             "/tmp/gradus-mount-test-root")))))
+    (car calls)))
 
 (exit (if (zero? (test-runner-fail-count runner)) 0 1))
 

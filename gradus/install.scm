@@ -65,9 +65,32 @@ devices directly and needs no udev."
             source))
       source))
 
+;; How a flag Guix names as a symbol reaches mount(8).  file-system-flags
+;; holds `bind-mount', `read-only' and friends, which mount does not know: it
+;; wants `bind', `ro' and so on.
+(define %mount-option-names
+  '((read-only . "ro") (bind-mount . "bind") (no-suid . "nosuid")
+    (no-dev . "nodev") (no-exec . "noexec") (no-atime . "noatime")
+    (no-diratime . "nodiratime") (strict-atime . "strictatime")
+    (lazy-time . "lazytime") (shared . "shared")))
+
+(define (mount-option-tokens options flags)
+  "The -o list for a file system with OPTIONS and FLAGS: the driver options
+as the answers spelled them, plus every Guix flag mount(8) has a name for."
+  (append (if (and (string? options) (not (string=? options "")))
+              (list options)
+              '())
+          (filter-map (lambda (flag) (assoc-ref %mount-option-names flag))
+                      (or flags '()))))
+
 (define (mount-plan plan root)
   "Mount every file system in PLAN beneath ROOT, parents first.  Return #t on
-success; raise on the first failure."
+success; raise on the first failure.
+
+A `bind-mount' flag is not a file system type: `%base-file-systems' carries
+/gnu/store as a bind of the live store, and `mount -t none /gnu/store …' would
+ask for a driver called none.  Guix's own installer mounts it with MS_BIND,
+so this does the same."
   (for-each
    (lambda (fs)
      (let* ((point (assoc-ref fs 'mount-point))
@@ -76,14 +99,17 @@ success; raise on the first failure."
                         (string-append root point)))
             (source (resolve-source (assoc-ref fs 'source)))
             (type (assoc-ref fs 'type))
-            (options (assoc-ref fs 'options)))
+            (options (assoc-ref fs 'options))
+            (flags (assoc-ref fs 'flags))
+            (bind? (memq 'bind-mount (or flags '())))
+            (tokens (mount-option-tokens options flags)))
        (mkdir-p target)
-       (log-line "mounting ~a on ~a (~a)" source target type)
-       (let ((args (append (list "mount" "-t" type)
-                           (if (and (string? options)
-                                    (not (string=? options "")))
-                               (list "-o" options)
-                               '())
+       (log-line "mounting ~a on ~a (~a~a)" source target type
+                 (if bind? ", bind" ""))
+       (let ((args (append (list "mount" "-t" (if bind? "none" type))
+                           (if (null? tokens)
+                               '()
+                               (list "-o" (string-join tokens ",")))
                            (list source target))))
          (unless (zero? (apply run-command/stream args))
            (error "mount failed" source target)))))
