@@ -228,6 +228,10 @@ Rules:
   A WPA-PSK passphrase and an EAP password are secret answer values: they are
   used by the live installer but are never put in `/etc/config.scm`, the Guix
   store, a command line or the installation transcript.
+- `network.name-servers` belongs to static addressing. A headless target on
+  DHCP gets its resolver from the lease and the generated
+  `dhcpcd-service-type` has no DNS setting, so a server list on a DHCP
+  connection is refused rather than read and dropped.
 - `network.persist-credentials` defaults to `#f`. With `#f`, credentials are
   live-only and are discarded after the installation; a target profile that
   needs to exist contains no secret and asks for it again. With explicit `#t`,

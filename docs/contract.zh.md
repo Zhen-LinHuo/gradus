@@ -206,6 +206,9 @@ BIOS 启动分区，msdos 上把 GRUB 嵌入 MBR 之后的间隙。
   无线连接必须有 SSID。WPA-PSK 口令和 EAP 口令都是答案中的秘密值：
   它们可供 live 安装器使用，但绝不写入 `/etc/config.scm`、Guix Store、
   命令行或安装记录。
+- `network.name-servers` 属于静态寻址。使用 DHCP 的无头目标从租约取得
+  解析器，而生成的 `dhcpcd-service-type` 没有 DNS 设置，因此 DHCP 连接上的
+  服务器列表会被拒绝，而不是读取后丢弃。
 - `network.persist-credentials` 默认为 `#f`。为 `#f` 时，凭据只存在于
   live 安装会话，安装完成后丢弃；目标若需要连接配置，只保留不含秘密的
   配置并在需要时重新索取。明确设为 `#t` 时，Gradus 将所选的

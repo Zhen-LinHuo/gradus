@@ -641,6 +641,10 @@ one of them. A connection is a table row:
 - `Method = static` requires an address in CIDR form and a gateway; its cells
   are editable and refused **on that row** when inconsistent (the per-row rule
   from Controls).
+- `DNS` belongs to `Method = static` for the same reason: the target's `dhcpcd`
+  takes its resolver from its own lease, so a server list collected on a DHCP
+  row would be this machine's answer, not the target's. A DHCP row shows what
+  the lease gave, read-only, and contributes no name servers to the answer.
 - `Method = disabled` keeps the interface out of the target's configuration.
 - One connection is marked as **the management connection** (the one the
   installer's own web UI is reachable on); it cannot be removed while the
