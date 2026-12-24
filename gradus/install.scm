@@ -26,6 +26,7 @@
   #:use-module (ice-9 format)
   #:use-module (guix build utils)
   #:export (mount-plan
+            mountable-file-system?
             resolve-source
             install-config
             install-answers
@@ -83,45 +84,76 @@ as the answers spelled them, plus every Guix flag mount(8) has a name for."
           (filter-map (lambda (flag) (assoc-ref %mount-option-names flag))
                       (or flags '()))))
 
-(define (mount-plan plan root)
-  "Mount every file system in PLAN beneath ROOT, parents first.  Return #t on
-success; raise on the first failure.
+;; Guix's own %pseudo-file-system-types (gnu system file-systems).  Repeated
+;; here rather than imported so this module stays independent of a Guix
+;; variable that exists for validation, not for callers.
+(define %pseudo-file-system-types
+  '("9p" "binfmt_misc" "bpf" "cgroup" "cgroup2" "configfs" "debugfs"
+    "devpts" "devtmpfs" "efivarfs" "fusectl" "hugetlbfs" "overlay"
+    "proc" "securityfs" "sysfs" "tmpfs" "tracefs" "virtiofs" "xenfs"))
 
-A `bind-mount' flag is not a file system type: `%base-file-systems' carries
-/gnu/store as a bind of the live store, and `mount -t none /gnu/store …' would
-ask for a driver called none.  Guix's own installer mounts it with MS_BIND,
-so this does the same."
+(define (mountable-file-system? fs)
+  "True when FS is something the installer must mount to install into: a real
+file system that holds the system's own files.
+
+Guix's declaration carries two kinds of file systems that are not that.
+A pseudo file system (devpts, tmpfs, efivarfs, debugfs) exists only while the
+machine runs, and mounting it under the target creates files `guix system
+init' then has to work around.  The immutable store is a bind of /gnu/store
+onto itself that exists only to add `read-only' -- a hardening of the running
+system, not a target to write into, and mounting it read-only is precisely
+what made `guix system init' fail with `open-fdes: File exists'."
+  (not (or (member (assoc-ref fs 'type) %pseudo-file-system-types)
+           ;; `(/gnu/store . /gnu/store)' -- device equal to mount point.
+           (let ((source (assoc-ref fs 'source))
+                 (point (assoc-ref fs 'mount-point)))
+             (and (string? source) (string=? source point))))))
+
+(define (mount-plan plan root)
+  "Mount every file system in PLAN beneath ROOT, parents first, that has to be
+mounted for the target to be written.  Return #t on success; raise on the
+first failure that matters.
+
+The plan is the declaration's own file-system list, which describes how the
+installed system mounts itself at boot.  The installer wants something
+narrower: the file systems the system's files live on.  `mountable-file-system?'
+draws that line, and a file system the declaration marks `mount-may-fail?' is
+logged rather than fatal."
   (for-each
    (lambda (fs)
      (let* ((point (assoc-ref fs 'mount-point))
-            (target (if (string=? point "/")
-                        root
-                        (string-append root point)))
-            (source (resolve-source (assoc-ref fs 'source)))
-            (type (assoc-ref fs 'type))
-            (options (assoc-ref fs 'options))
-            (flags (assoc-ref fs 'flags))
-            (may-fail? (assoc-ref fs 'may-fail?))
-            (bind? (memq 'bind-mount (or flags '())))
-            (tokens (mount-option-tokens options flags)))
-       (mkdir-p target)
-       (log-line "mounting ~a on ~a (~a~a)" source target type
-                 (if bind? ", bind" ""))
-       (let ((args (append (list "mount" "-t" (if bind? "none" type))
-                           (if (null? tokens)
-                               '()
-                               (list "-o" (string-join tokens ",")))
-                           (list source target))))
-         (unless (zero? (apply run-command/stream args))
-           ;; A file system the declaration marks `mount-may-fail?' is one the
-           ;; kernel may not offer at all -- %efivars-file-system is mounted
-           ;; with that flag because a machine booted without EFI runtime has
-           ;; no efivarfs.  Raising here would abandon a target that is one
-           ;; pseudo file system away from being complete.
-           (if may-fail?
-               (log-line "not mounting ~a on ~a: ~a is not available here"
-                         source target type)
-               (error "mount failed" source target))))))
+            (source (assoc-ref fs 'source)))
+       (if (not (mountable-file-system? fs))
+           (log-line "skipping ~a on ~a: it belongs to the running system, not the target"
+                     source point)
+           (let* ((target (if (string=? point "/")
+                              root
+                              (string-append root point)))
+                  (resolved (resolve-source source))
+                  (type (assoc-ref fs 'type))
+                  (options (assoc-ref fs 'options))
+                  (flags (assoc-ref fs 'flags))
+                  (may-fail? (assoc-ref fs 'may-fail?))
+                  (bind? (memq 'bind-mount (or flags '())))
+                  (tokens (mount-option-tokens options flags)))
+             (mkdir-p target)
+             (log-line "mounting ~a on ~a (~a~a)" resolved target type
+                       (if bind? ", bind" ""))
+             (let ((args (append (list "mount" "-t" (if bind? "none" type))
+                                 (if (null? tokens)
+                                     '()
+                                     (list "-o" (string-join tokens ",")))
+                                 (list resolved target))))
+               (unless (zero? (apply run-command/stream args))
+                 ;; A file system the declaration marks `mount-may-fail?' is
+                 ;; one the kernel may not offer at all -- %efivars-file-system
+                 ;; is mounted with that flag because a machine booted without
+                 ;; EFI runtime has no efivarfs.  Raising here would abandon a
+                 ;; target that is one pseudo file system away from complete.
+                 (if may-fail?
+                     (log-line "not mounting ~a on ~a: ~a is not available here"
+                               resolved target type)
+                     (error "mount failed" resolved target))))))))
    (assoc-ref plan 'file-systems))
   #t)
 

@@ -560,16 +560,55 @@
        (variable-set! (module-variable utils 'run-command/stream) real)))
     (reverse calls)))
 
-(test-equal "a bind file system is mounted with -o bind, not -t none alone"
-  '("mount" "-t" "none" "-o" "ro,bind,noatime" "/gnu/store"
-    "/tmp/gradus-mount-test-root/gnu/store")
+;; The question the earlier tests asked was the wrong one: /gnu/store is a
+;; bind of itself with `read-only', which the *running* system wants and an
+;; install must not mount.  A real cell proved it: `guix system init' failed
+;; with `open-fdes: File exists' because it tried to delete a file from a
+;; store mounted read-only.  The line the installer draws is between file
+;; systems that hold the target's files and everything else the declaration
+;; carries for boot.
+(test-assert "a pseudo file system is not mounted into the target"
+  (not (mountable-file-system?
+        '((mount-point . "/dev/pts") (source . "none") (type . "devpts")))))
+(test-assert "the immutable store is not mounted into the target"
+  (not (mountable-file-system?
+        '((mount-point . "/gnu/store") (source . "/gnu/store")
+          (type . "none") (flags read-only bind-mount no-atime)))))
+(test-assert "the /gnu partition is mounted into the target"
+  (mountable-file-system?
+   '((mount-point . "/gnu") (source . "UUID=x") (type . "btrfs"))))
+(test-assert "an ordinary root is mounted into the target"
+  (mountable-file-system?
+   '((mount-point . "/") (source . "/dev/vda1") (type . "ext4"))))
+
+(test-assert "mount-plan skips the immutable store and mounts the /gnu partition"
   (let ((calls
          (record-mount-calls
           (lambda ()
             (mkdir-p "/tmp/gradus-mount-test-root")
             (mount-plan
-             (plan-with '((mount-point . "/gnu/store")
-                          (source . "/gnu/store")
+             `((file-systems
+                . (((mount-point . "/gnu") (source . "/dev/vdb1")
+                    (type . "btrfs") (options . "compress=zstd") (flags ()))
+                   ((mount-point . "/gnu/store") (source . "/gnu/store")
+                    (type . "none") (flags read-only bind-mount no-atime)))))
+             "/tmp/gradus-mount-test-root")))))
+    (and (= 1 (length calls))
+         (equal? (car calls)
+                 '("mount" "-t" "btrfs" "-o" "compress=zstd" "/dev/vdb1"
+                   "/tmp/gradus-mount-test-root/gnu")))))
+
+;; A bind mount the installer really does make keeps its -o bind form.
+(test-equal "a bind file system the target needs is mounted with -o bind"
+  '("mount" "-t" "none" "-o" "ro,bind,noatime" "/data/home"
+    "/tmp/gradus-mount-test-root/home")
+  (let ((calls
+         (record-mount-calls
+          (lambda ()
+            (mkdir-p "/tmp/gradus-mount-test-root")
+            (mount-plan
+             (plan-with '((mount-point . "/home")
+                          (source . "/data/home")
                           (type . "none")
                           (options . #f)
                           (flags read-only bind-mount no-atime)))
@@ -595,7 +634,9 @@
 ;; without EFI runtime has no efivarfs at all.  A cell installed on a BIOS
 ;; machine failed here: every other file system, /gnu partition included, had
 ;; mounted, and the installer then abandoned the target over one pseudo file
-;; system the kernel cannot offer.
+;; system the kernel cannot offer.  The pseudo file systems are now skipped
+;; outright (mountable-file-system?), and the flag still covers a real one the
+;; declaration marks as allowed to fail.
 (define (mount-plan-with-status plan root status)
   "Run mount-plan with run-command/stream answering STATUS, returning the
 condition it raised or #f."
@@ -615,9 +656,9 @@ condition it raised or #f."
 
 (test-assert "a file system that may fail does not abandon the target"
   (not (mount-plan-with-status
-        (plan-with '((mount-point . "/sys/firmware/efi/efivars")
-                     (source . "efivarfs")
-                     (type . "efivarfs")
+        (plan-with '((mount-point . "/optional")
+                     (source . "/dev/vdb1")
+                     (type . "btrfs")
                      (options . #f)
                      (flags ())
                      (may-fail? . #t)))
