@@ -43,7 +43,11 @@ cat <<EOF
  (boot (bootloader . $BL) (timeout . 5)
        (terminal-outputs console serial)
        (serial-unit . 0)
-       (serial-speed . 115200))
+       (serial-speed . 115200)
+       ;; Without this the kernel's own output goes to VGA and the serial
+       ;; transcript stops at the GRUB menu, which reads exactly like a
+       ;; machine that will not boot.  The other answer generators carry it.
+       (extra-kernel-arguments "console=ttyS0,115200"))
  (users ((name . "alice") (group . "users") (groups . ("wheel")))
         ))
 EOF
