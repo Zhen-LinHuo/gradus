@@ -101,6 +101,7 @@ so this does the same."
             (type (assoc-ref fs 'type))
             (options (assoc-ref fs 'options))
             (flags (assoc-ref fs 'flags))
+            (may-fail? (assoc-ref fs 'may-fail?))
             (bind? (memq 'bind-mount (or flags '())))
             (tokens (mount-option-tokens options flags)))
        (mkdir-p target)
@@ -112,7 +113,15 @@ so this does the same."
                                (list "-o" (string-join tokens ",")))
                            (list source target))))
          (unless (zero? (apply run-command/stream args))
-           (error "mount failed" source target)))))
+           ;; A file system the declaration marks `mount-may-fail?' is one the
+           ;; kernel may not offer at all -- %efivars-file-system is mounted
+           ;; with that flag because a machine booted without EFI runtime has
+           ;; no efivarfs.  Raising here would abandon a target that is one
+           ;; pseudo file system away from being complete.
+           (if may-fail?
+               (log-line "not mounting ~a on ~a: ~a is not available here"
+                         source target type)
+               (error "mount failed" source target))))))
    (assoc-ref plan 'file-systems))
   #t)
 

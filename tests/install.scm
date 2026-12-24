@@ -591,6 +591,48 @@
              "/tmp/gradus-mount-test-root")))))
     (car calls)))
 
+;; %efivars-file-system carries (mount-may-fail? #t) because a machine booted
+;; without EFI runtime has no efivarfs at all.  A cell installed on a BIOS
+;; machine failed here: every other file system, /gnu partition included, had
+;; mounted, and the installer then abandoned the target over one pseudo file
+;; system the kernel cannot offer.
+(define (mount-plan-with-status plan root status)
+  "Run mount-plan with run-command/stream answering STATUS, returning the
+condition it raised or #f."
+  (let* ((utils (resolve-interface '(gradus utils)))
+         (real (variable-ref (module-variable utils 'run-command/stream))))
+    (variable-set! (module-variable utils 'run-command/stream)
+                   (lambda (program . args) status))
+    (dynamic-wind
+     (lambda () #t)
+     (lambda ()
+       (mkdir-p root)
+       (catch #t
+         (lambda () (mount-plan plan root) #f)
+         (lambda (key . args) (cons key args))))
+     (lambda ()
+       (variable-set! (module-variable utils 'run-command/stream) real)))))
+
+(test-assert "a file system that may fail does not abandon the target"
+  (not (mount-plan-with-status
+        (plan-with '((mount-point . "/sys/firmware/efi/efivars")
+                     (source . "efivarfs")
+                     (type . "efivarfs")
+                     (options . #f)
+                     (flags ())
+                     (may-fail? . #t)))
+        "/tmp/gradus-mount-test-root" 1)))
+
+(test-assert "a file system that may not fail still stops the install"
+  (mount-plan-with-status
+   (plan-with '((mount-point . "/")
+                (source . "/dev/vda1")
+                (type . "ext4")
+                (options . #f)
+                (flags ())
+                (may-fail? . #f)))
+   "/tmp/gradus-mount-test-root" 1))
+
 (exit (if (zero? (test-runner-fail-count runner)) 0 1))
 
 ;; --- the init command line ----------------------------------------------

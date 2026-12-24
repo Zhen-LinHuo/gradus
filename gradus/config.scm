@@ -75,6 +75,12 @@ file systems.  The order is the order in which they must be mounted."
                    ;; and `mount -t none /gnu/store <root>/gnu/store' is not
                    ;; that: it asks for a file system driver called none.
                    (flags . ,(file-system-flags fs))
+                   ;; A file system that `mount-may-fail?' says may fail is
+                   ;; not a reason to abandon the target: %efivars-file-system
+                   ;; carries the flag because a machine booted without EFI
+                   ;; runtime has no efivarfs to mount, and the installer ran
+                   ;; on such a machine must still mount everything else.
+                   (may-fail? . ,(file-system-mount-may-fail? fs))
                    (needed-for-boot? . ,(file-system-needed-for-boot? fs))))
                sorted)))))
 
