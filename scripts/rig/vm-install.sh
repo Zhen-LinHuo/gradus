@@ -151,7 +151,7 @@ qemu-system-x86_64 -enable-kvm -m 16384 -smp "$SMP" -display none -daemonize \
   -pidfile "$B/qemu.pid" $OVMF_ARGS
 trap 'kill "$(cat "$B/qemu.pid" 2>/dev/null)" 2>/dev/null || true' EXIT
 
-deadline=$(( $(date +%s) + 2700 ))
+deadline=$(( $(date +%s) + 7200 ))
 until grep -qE "installed;|install failed|installation failed|the installer exited|gradus-installer-exit-" "$B/serial-install.log" 2>/dev/null; do
   [ "$(date +%s)" -gt "$deadline" ] && { echo "TIMEOUT waiting for the install"; exit 1; }
   sleep 15
