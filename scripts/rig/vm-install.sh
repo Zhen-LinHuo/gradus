@@ -50,10 +50,13 @@ RUNLOG="$B/run.log"
 # The rig owns the host's qemu: a stale VM holding the disk image would
 # deadlock this cell, and two overlapping runs would stomp on the same
 # transcript.  flock makes an overlap a clean skip; a stale VM is cleared.
+# The skip must NOT exit 0: the matrix reads exit 0 as a PASS, and a cell
+# that never ran would be recorded as one -- which is how v2-bios passed in
+# two seconds while cache-bios still held the lock.
 pkill -f qemu-system-x86_64 2>/dev/null || true
 sleep 2
 exec 9>"$ROOT/.build/mx.lock"
-flock -n 9 || { echo "another matrix run is active; skipping"; exit 0; }
+flock -n 9 || { echo "another matrix run is active; skipping" >&2; exit 75; }
 
 # 1. the medium (make iso embeds the source tarball and prints the store path)
 sh "$GEN" "$FS" "$FW" > "$B/answers.scm"
@@ -149,7 +152,11 @@ qemu-system-x86_64 -enable-kvm -m 16384 -smp "$SMP" -display none -daemonize \
   -drive "file=$B/disk.qcow2,if=virtio,format=qcow2" $DRIVE2 \
   -virtfs "local,id=repo,path=$B/share,mount_tag=repo,security_model=none" \
   -pidfile "$B/qemu.pid" $OVMF_ARGS
-trap 'kill "$(cat "$B/qemu.pid" 2>/dev/null)" 2>/dev/null || true' EXIT
+trap 'kill "$(cat "$B/qemu.pid" 2>/dev/null)" 2>/dev/null || true
+  # The cache and proxy daemons outlive the cell unless they are stopped here;
+  # a leftover one also keeps the matrix lock (fd 9) held if it inherited it.
+  [ -n "${CACHE:-}" ] && sh "$ROOT/scripts/rig/publish-up.sh" stop "$B" 2>/dev/null || true
+  [ -n "${PROXY:-}" ] && sh "$ROOT/scripts/rig/proxy-up.sh" stop "$B" 2>/dev/null || true' EXIT
 
 deadline=$(( $(date +%s) + 7200 ))
 until grep -qE "installed;|install failed|installation failed|the installer exited|gradus-installer-exit-" "$B/serial-install.log" 2>/dev/null; do
@@ -256,4 +263,8 @@ if [ "$MODE" = none ]; then
   exit 1
 fi
 echo "boot OK ($FS/$FW): the installed system reached its login prompt"
+# Stop the daemons the cell started and release the matrix lock.  The trap is
+# cleared first so the same cleanup does not run twice.
+[ -n "${CACHE:-}" ] && sh "$ROOT/scripts/rig/publish-up.sh" stop "$B" 2>/dev/null || true
+[ -n "${PROXY:-}" ] && sh "$ROOT/scripts/rig/proxy-up.sh" stop "$B" 2>/dev/null || true
 trap - EXIT

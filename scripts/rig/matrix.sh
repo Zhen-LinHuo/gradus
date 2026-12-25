@@ -85,6 +85,12 @@ printf '%s\n' "$CELLS" | while IFS='|' read -r name envv fs fw; do
   if [ $status -eq 0 ]; then
     printf '%-12s PASS  %4dm%02ds  %s\n' "$name" $((took/60)) $((took%60)) "$(date -Is)" >> "$SUMMARY"
     echo "$name PASS (${took}s)"
+  elif [ $status -eq 75 ]; then
+    # 75 = the rig found the matrix lock held and skipped the cell.  Not a
+    # pass (it never ran) and not a failure (nothing was wrong with it); the
+    # summary must say so or a skipped cell reads as a green one.
+    printf '%-12s SKIP  %4dm%02ds  %s  (matrix lock held)\n' "$name" $((took/60)) $((took%60)) "$(date -Is)" >> "$SUMMARY"
+    echo "$name SKIP (${took}s)"
   else
     printf '%-12s FAIL  %4dm%02ds  %s  see %s.log\n' "$name" $((took/60)) $((took%60)) "$(date -Is)" "$name" >> "$SUMMARY"
     echo "$name FAIL (${took}s)"
