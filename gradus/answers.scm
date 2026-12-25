@@ -21,6 +21,8 @@
             expand-package-manifest
             answers-error
             answers-error?
+            store-file-system
+            store-driver-warning
             non-empty-string?
             %known-environments
             %known-keys))
@@ -711,6 +713,75 @@ partition mounted at ANCESTOR would hide one declared at PATH."
     (and (string-prefix? prefix path)
          (not (string=? prefix (string-append path "/"))))))
 
+(define (mount-holds? mount-point path)
+  "True when a file system mounted at MOUNT-POINT holds PATH: the mount point
+is PATH itself or one of its directory ancestors.  Both are given a trailing
+slash before the comparison so the test falls on component boundaries -- /gn
+must not pass for an ancestor of /gnu/store, which a bare string prefix would
+allow."
+  (let ((mount (if (string-suffix? "/" mount-point)
+                   mount-point
+                   (string-append mount-point "/"))))
+    (string-prefix? mount (string-append path "/"))))
+
+(define %store-path "/gnu/store")
+
+(define (store-file-system answers)
+  "The (mount-point . type) of the file system that holds the store, as the
+storage section declares it.  The longest mount point covering /gnu/store wins,
+because that is the file system the initrd has to mount before the store is
+reachable; the root file system is the candidate of last resort, since /gnu is
+a directory on it unless something else claims the path.  #f when the answers
+declare no storage at all.
+
+Subvolumes are candidates of their own: a btrfs subvolume mounted at /gnu holds
+the store even though its partition is mounted somewhere else entirely."
+  (let ((storage (answer-ref answers 'storage)))
+    (and storage
+         (let ((candidates
+                (append
+                 (list (cons "/" (or (answer-ref storage 'filesystem)
+                                     (fs-default))))
+                 (append-map
+                  (lambda (entry)
+                    (append-map
+                     (lambda (partition)
+                       (let ((type (or (answer-ref partition 'filesystem)
+                                       (fs-default))))
+                         (cons (cons (answer-ref partition 'mount-point) type)
+                               (map (lambda (sub)
+                                      (cons (answer-ref sub 'mount-point) type))
+                                    (or (answer-ref partition 'subvolumes)
+                                        '())))))
+                     (or (answer-ref entry 'partitions) '())))
+                  (or (answer-ref storage 'mounts) '()))
+                 (map (lambda (volume)
+                        (cons (answer-ref volume 'mount-point)
+                              (answer-ref volume 'type)))
+                      (or (answer-ref storage 'data-volumes) '())))))
+           (let loop ((rest candidates) (best #f))
+             (cond ((null? rest) best)
+                   ((not (mount-holds? (caar rest) %store-path))
+                    (loop (cdr rest) best))
+                   ((and best (> (string-length (car best))
+                                 (string-length (caar rest))))
+                    (loop (cdr rest) best))
+                   (else (loop (cdr rest) (car rest)))))))))
+
+(define (store-driver-warning answers)
+  "The warning to show when no table names a kernel driver for the file system
+holding the store, or #f when one does.  A #f from `fs-driver-modules' means
+the initrd would be built with nothing to mount that file system: the machine
+would stop with the store unreachable, which no amount of waiting fixes.  This
+is a warning rather than a refusal because the operator may know something the
+tables do not -- an out-of-tree module from a channel this installer has not
+seen -- and taking the choice away would be a worse failure than a slow one."
+  (let ((file-system (store-file-system answers)))
+    (and file-system
+         (not (fs-driver-modules (cdr file-system)))
+         (format #f "the store is on ~a at ~a, and no table names a kernel driver for it; the machine will not boot from it"
+                 (cdr file-system) (car file-system)))))
+
 (define (check-mounts answers)
   "Every mount point is absolute, unique, and not nested inside another
 partition of the same disk.  A duplicate hides the entry it shadows, and a
@@ -906,6 +977,15 @@ partition carries its core image — so only the UEFI side is refused."
       (answers-error
        "an LVM target is prepared with a GPT table; set table-type to gpt"))))
 
+(define (check-store-driver answers)
+  "Print, rather than raise, the store driver warning.  The unattended path
+never draws the settings screen, so this is where its operator learns the
+machine will not boot; raising would be wrong for the operator who knows about
+a channel this installer has not seen and means to install anyway."
+  (let ((warning (store-driver-warning answers)))
+    (when warning
+      (format (current-error-port) "warning: ~a~%" warning))))
+
 (define (validate-answers answers)
   "Validate ANSWERS and expand any manifest before disk preparation.
 Raise an answers error listing the first problem found."
@@ -915,6 +995,7 @@ Raise an answers error listing the first problem found."
   (check-values answers)
   (check-storage answers)
   (check-boot answers)
+  (check-store-driver answers)
   (check-firmware-and-table answers)
   (check-source answers)
   (check-proxy answers)

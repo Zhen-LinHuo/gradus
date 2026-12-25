@@ -89,19 +89,26 @@
          (tab (and storage (assq-ref storage 'table-type)))
          (size (and storage (assq-ref storage 'root-size)))
          (swap (and storage (assq-ref storage 'swap-size)))
-         (erase (and storage (assq-ref storage 'erase))))
-    (list (cons "Disk" (shown disk "not set"))
-          (cons "Root"
-                (format #f "~a~@[ · ~a~]"
-                        (shown fs "ext4")
-                        (if (and size (number? size) (positive? size))
-                            (format #f "~a MiB" size)
-                            "rest of disk")))
-          (cons "Table" (shown tab "gpt"))
-          (cons "Swap" (if (and swap (number? swap) (positive? swap))
-                           (format #f "~a MiB" swap)
-                           "none"))
-          (cons "Erase target" (if erase "yes" "no")))))
+         (erase (and storage (assq-ref storage 'erase)))
+         ;; The block describes the layout, so the one thing about the layout
+         ;; that can silently stop the machine belongs here rather than in the
+         ;; boot block: the fix is a different storage answer, and the operator
+         ;; should meet it next to the setting they would change.
+         (warning (store-driver-warning answers)))
+    (append
+     (list (cons "Disk" (shown disk "not set"))
+           (cons "Root"
+                 (format #f "~a~@[ · ~a~]"
+                         (shown fs "ext4")
+                         (if (and size (number? size) (positive? size))
+                             (format #f "~a MiB" size)
+                             "rest of disk")))
+           (cons "Table" (shown tab "gpt"))
+           (cons "Swap" (if (and swap (number? swap) (positive? swap))
+                            (format #f "~a MiB" swap)
+                            "none"))
+           (cons "Erase target" (if erase "yes" "no")))
+     (if warning (list (cons "Warning" warning)) '()))))
 
 (define (summary-boot answers)
   (let* ((boot (answers? answers 'boot))

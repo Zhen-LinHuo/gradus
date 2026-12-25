@@ -17,6 +17,7 @@
   #:use-module (gnu system keyboard)
   #:use-module (gnu system mapped-devices)
   #:use-module (gnu system file-systems)
+  #:use-module (gnu system linux-initrd)
   #:use-module (gnu system uuid)
   #:use-module (gnu services)
   #:use-module (gnu services base)
@@ -44,6 +45,8 @@
             answer-desktop-package-names
             answer-kernel
             answer-kernel-symbol
+            boot-initrd-modules
+            boot-initrd-extras
             answer-environments
             ntp-policy
             desktop-environment?
@@ -88,6 +91,30 @@ lookup finds."
         (answers-error
          (format #f "boot.kernel ~a is not a kernel package the declaration can import"
                  kernel)))))
+
+(define (boot-initrd-extras answers)
+  "The drivers `boot-initrd-modules' adds beyond the kernel's own defaults:
+those of the file system holding the store, as this installer's table names
+them, or the empty list when no table has an answer.  A type no table names
+contributes nothing here; `store-driver-warning' is what tells the operator
+about it."
+  (let* ((store (store-file-system answers))
+         (row (and store (fs-lookup (cdr store)))))
+    (if row (fs-capability-kernel-modules row) '())))
+
+(define (boot-initrd-modules answers)
+  "The module list the initrd is declared with: the kernel's own defaults plus
+the drivers for the file system holding the store.
+
+Guix's `base-initrd' appends the drivers of every boot file system it
+recognises, so for ext4, btrfs and xfs the two sources agree and the added
+names change nothing at runtime -- `flat-linux-module-directory' drops the
+duplicate.  Stating them anyway keeps the generated declaration readable on its
+own, and stays correct for a type Guix's own table does not carry, which is
+exactly the case where trusting that table ships an initrd with no driver at
+all."
+  (append (boot-initrd-extras answers)
+          (base-initrd-modules (answer-kernel answers))))
 
 (define (answer-package-names answers)
   "Return group, extra and manifest specifications in selection order."
@@ -790,6 +817,7 @@ plain record: nothing is installed by this procedure."
       (timezone (or (assq-ref answers 'timezone) "UTC"))
       (locale (or (assq-ref answers 'locale) "en_US.utf8"))
       (kernel (answer-kernel answers))
+      (initrd-modules (boot-initrd-modules answers))
       (keyboard-layout (answer-keyboard answers))
       (kernel-arguments (or (assq-ref boot 'extra-kernel-arguments) '()))
       (packages (append (answer-packages answers)

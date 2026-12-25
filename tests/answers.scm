@@ -905,4 +905,77 @@ document is wrong, not the software."
      (v2 '((boot (bootloader . grub-efi) (kernel . linux-libre))))))
 )
 
+;; The store's file system is the one the initrd must be able to mount before
+;; anything else runs.  Which file system that is follows from the mount
+;; points, and the longest one covering /gnu/store is the one that answers:
+;; a /gnu partition outranks the root, and a /gnu/store volume outranks both.
+(test-with-runner runner
+
+  (define (answers-with storage)
+    `((schema-version . 2) (profile . "headless") (storage . ,storage)))
+
+  (test-equal "the root file system holds the store when nothing else claims it"
+    '("/" . "ext4")
+    (store-file-system
+     (answers-with '((mode . simple) (disk . "/dev/vda") (filesystem . "ext4")))))
+
+  (test-equal "a /gnu partition outranks the root"
+    '("/gnu" . "btrfs")
+    (store-file-system
+     (answers-with
+      '((mode . simple) (disk . "/dev/vda") (filesystem . "ext4")
+        (mounts ((device . "/dev/vdb") (erase . #t) (table-type . gpt)
+                 (partitions ((mount-point . "/gnu") (size . 0)
+                              (filesystem . "btrfs")))))))))
+
+  (test-equal "a /gnu/store volume outranks a /gnu partition"
+    '("/gnu/store" . "btrfs")
+    (store-file-system
+     (answers-with
+      '((mode . simple) (disk . "/dev/vda") (filesystem . "ext4")
+        (mounts ((device . "/dev/vdb") (erase . #t) (table-type . gpt)
+                 (partitions ((mount-point . "/gnu") (size . 0)
+                              (filesystem . "ext4")))))
+        (data-volumes ((mount-point . "/gnu/store")
+                       (device . "uuid:1454237d-7923-4816-827a-3064eba2b19d")
+                       (type . "btrfs")))))))
+
+  ;; /gn must not pass for an ancestor of /gnu/store: a prefix test on raw
+  ;; strings would let it, and the driver lookup would then answer for a file
+  ;; system that holds nothing.
+  (test-equal "a mount point that is only a string prefix does not hold the store"
+    '("/" . "ext4")
+    (store-file-system
+     (answers-with
+      '((mode . simple) (disk . "/dev/vda") (filesystem . "ext4")
+        (data-volumes ((mount-point . "/gn")
+                       (device . "uuid:1454237d-7923-4816-827a-3064eba2b19d")
+                       (type . "zfs")))))))
+
+  (test-assert "a volume that does not hold the store stays silent"
+    (let ((answers
+           (answers-with
+            '((mode . simple) (disk . "/dev/vda") (filesystem . "ext4")
+              (data-volumes ((mount-point . "/srv/data")
+                             (device . "uuid:1454237d-7923-4816-827a-3064eba2b19d")
+                             (type . "zfs")))))))
+      (and (equal? '("/" . "ext4") (store-file-system answers))
+           (not (store-driver-warning answers)))))
+
+  (test-assert "a type no table names warns, naming the type and the mount point"
+    (let ((warning
+           (store-driver-warning
+            (answers-with
+             '((mode . simple) (disk . "/dev/vda") (filesystem . "ext4")
+               (data-volumes ((mount-point . "/gnu/store")
+                              (device . "uuid:1454237d-7923-4816-827a-3064eba2b19d")
+                              (type . "zfs"))))))))
+      (and warning
+           (string-contains warning "zfs")
+           (string-contains warning "/gnu/store"))))
+
+  (test-assert "a type the table names raises no warning"
+    (not (store-driver-warning
+          (answers-with '((mode . simple) (disk . "/dev/vda") (filesystem . "btrfs")))))))
+
 (exit (if (zero? (test-runner-fail-count runner)) 0 1))
