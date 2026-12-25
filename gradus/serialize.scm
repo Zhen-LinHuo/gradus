@@ -496,10 +496,15 @@ carry no `cryptomount' line and the machine could not boot."
        ;; a file that omitted them would install something other than what was
        ;; reviewed.  With nothing to add the field is left alone, so a
        ;; root-only ext4 declaration reads exactly as it did before.
+       ;;
+       ;; `%base-initrd-modules' rather than `base-initrd-modules': the latter
+       ;; is the current name and the ISO's own guix is older than it, so a
+       ;; declaration naming it fails to read with `unbound variable' at
+       ;; install time.  The `%' form exists in both.
        (let ((extras (boot-initrd-extras answers)))
          (when (pair? extras)
-           (format port "  (initrd-modules (append '~s (base-initrd-modules ~a)))~%"
-                   extras (answer-kernel-symbol answers))))
+           (format port "  (initrd-modules (append '~s %base-initrd-modules))~%"
+                   extras)))
        (let ((keyboard (assq-ref answers 'keyboard)))
          (when keyboard
            (format port "  (keyboard-layout (keyboard-layout ~s))~%" keyboard)))
