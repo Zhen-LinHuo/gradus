@@ -30,15 +30,17 @@ cat <<EOF
  (root-password . "$HASH")
  ;; Substitutes: the guest's daemon fetches the target closure itself, and the
  ;; official endpoints alone stall mid-download — ci.guix.gnu.org answers 502
- ;; on some requests while bordeaux 404s the same narinfo.  SJTU is a
- ;; transparent mirror of the official store (same signatures, so it needs no
- ;; key) and answers in a third of the time, so it goes first and the official
- ;; pair stay behind it for whatever it lacks.
+ ;; on some requests while bordeaux 404s the narinfo for the same store path.
+ ;; The matrix's own generator already names this mirror first (see
+ ;; gen-answers.sh), and it answers a narinfo in 77 ms against ci's 264 ms; the
+ ;; official pair stay behind it for whatever the mirror lacks.  The selection
+ ;; replaces the daemon's defaults rather than appending, so all three are
+ ;; named explicitly.
  (source
   (substitute-services
-   ((name . "sjtu")  (url . "https://mirrors.sjtug.sjtu.edu.cn/guix") (kind . mirror))
-   ((name . "ci")    (url . "https://ci.guix.gnu.org")                (kind . official))
-   ((name . "bordeaux") (url . "https://bordeaux.guix.gnu.org")       (kind . official))))
+   ((name . "sjtu")  (url . "https://mirror.sjtu.edu.cn/guix")          (kind . mirror))
+   ((name . "ci")    (url . "https://ci.guix.gnu.org")                  (kind . official))
+   ((name . "bordeaux") (url . "https://bordeaux.guix.gnu.org")         (kind . official))))
  (storage (mode . simple) (disk . "/dev/vda")
           (table-type . gpt)
           (filesystem . "$FS")
