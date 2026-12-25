@@ -34,6 +34,10 @@ ovmf() {
                  "$p/share/firmware/ovmf_vars_x64.bin"
 }
 
+# `@ROOT@' is replaced with $ROOT after the list is read: the list is a
+# single-quoted here-document, so a "$ROOT" written inside it stays literal and
+# reaches `env' as a path under / — the v2 cell then failed with exit 127 (no
+# such file) before it started.
 CELLS='
 ext4-bios|SMP=8|ext4|bios
 ext4-uefi|SMP=8|ext4|uefi
@@ -51,8 +55,9 @@ cache-bios|SMP=8 CACHE=1|ext4|bios
 # UEFI with an msdos table is deliberately unsupported: the firmware finds its
 # loader through a GPT entry, so answers.scm refuses the combination and the
 # unit test covers it.  BIOS is the side that may use either table.
-v2-bios|SMP=8 GEN='"$ROOT"'/scripts/rig/gen-answers-v2.sh FIXTURE='"$ROOT"'/scripts/rig/gen-v2-fixture.sh DISK2=6G|ext4|bios
+v2-bios|SMP=8 GEN=@ROOT@/scripts/rig/gen-answers-v2.sh FIXTURE=@ROOT@/scripts/rig/gen-v2-fixture.sh DISK2=6G|ext4|bios
 '
+CELLS=$(printf '%s\n' "$CELLS" | sed "s|@ROOT@|$ROOT|g")
 
 passed() {
   [ -f "$SUMMARY" ] && grep -q "^$1 PASS" "$SUMMARY"
