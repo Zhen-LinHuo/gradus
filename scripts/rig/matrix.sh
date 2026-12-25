@@ -13,11 +13,13 @@
 # "Coverage matrix"); they are the cells listed here.
 #
 # Run this with the HOST's guix on PATH: `guix shell -q make python qemu
-# util-linux -- sh scripts/rig/matrix.sh ...`, with `guix` left out of the
-# outer shell.  `make iso` builds the medium with whatever `guix` it finds,
+# util-linux openssl -- sh scripts/rig/matrix.sh ...`, with `guix` left out of
+# the outer shell.  `make iso` builds the medium with whatever `guix` it finds,
 # and a guix package from an outer shell resolves the live system's own guix
 # to an older revision whose cryptsetup-static will not link -- a failure that
 # shows up only in luks-bios, in the install phase, as a builder error.
+# `openssl` is for gen-v2-fixture.sh, which makes a real certificate for the
+# schema-2 cell; without it that cell exits 127 before it writes anything.
 set -eu
 ROOT=$(CDPATH= cd -- "$(dirname -- "$0")/../.." && pwd)
 OUT="$ROOT/.build/matrix"
