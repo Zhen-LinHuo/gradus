@@ -4,7 +4,12 @@
 ;;; This file is part of Gradus.
 
 (use-modules (srfi srfi-64)
-             (gradus install))
+             (srfi srfi-35)
+             (srfi srfi-1)
+             (srfi srfi-13)
+             (gradus answers)
+             (gradus install)
+             (guix build utils))
 
 (define runner (test-runner-simple))
 (test-runner-current runner)
@@ -97,6 +102,51 @@
 (test-assert "no scripts means nothing is run"
   (begin (run-pre-install! '()) #t))
 
+(test-assert "a bad manifest is refused before the pre-install script runs"
+  (let* ((manifest (string-append scratch "/missing-manifest.scm"))
+         (marker (string-append scratch "/pre-before-manifest.ran"))
+         (script (write-file (string-append scratch "/pre-before-manifest.sh")
+                             (string-append "touch " marker)))
+         (answers (assq-set! (read-answers "tests/fixtures/answers.scm")
+                             'schema-version 2))
+         (with-software
+          (acons 'software `((manifest . ,manifest)) answers))
+         (with-script
+          (acons 'scripts `((pre-install . ,script)) with-software)))
+    (let ((hook-ran?
+           (begin
+             ;; Positive control: prove this exact script would create the
+             ;; marker before using its absence as the ordering assertion.
+             (run-pre-install! with-script)
+             (file-exists? marker))))
+      (when (file-exists? marker)
+        (delete-file marker))
+      (and
+       hook-ran?
+       (with-exception-handler
+        (lambda (problem)
+          (and (answers-error? problem)
+               (string-contains (condition-message problem) "software.manifest")))
+        (lambda ()
+          (install-answers/alist with-script "tests/fixtures/answers.scm" scratch)
+          #f)
+        #:unwind? #t)
+       (not (file-exists? marker))))))
+
+(test-assert "installation rejects duplicate manifests before opening either file"
+  (let* ((file (string-append scratch "/missing-manifest.scm"))
+         (answers (acons 'software `((manifest . ,file) (manifest . ,file))
+                         (read-answers "tests/fixtures/answers.scm"))))
+    (with-exception-handler
+     (lambda (problem)
+       (and (answers-error? problem)
+            (string-contains (condition-message problem)
+                             "software.manifest may only be specified once")))
+     (lambda ()
+       (install-answers/alist answers "tests/fixtures/answers.scm" scratch)
+       #f)
+     #:unwind? #t)))
+
 (test-assert "a missing post-install script is refused before the chroot"
   (catch #t
     (lambda ()
@@ -184,6 +234,189 @@
 (define (keyfile-under root)
   (string-append root "/etc/NetworkManager/system-connections"
                  "/gradus-static.nmconnection"))
+
+;; --- persisted wireless credentials (C2-2) ------------------------------
+
+(define psk-answers
+  '((schema-version . 2)
+    (profile . "desktop")
+    (desktop (environments . (gnome)))
+    (network (management . dhcp) (kind . wireless) (interface . "wlp1s0")
+             (security . wpa-psk) (ssid . "ExampleNet")
+             (passphrase . "correct horse battery staple")
+             (persist-credentials . #t))))
+
+(define psk-keyfile
+  (string-append scratch "/etc/NetworkManager/system-connections"
+                 "/gradus-network.nmconnection"))
+
+(test-assert "a persisted WPA-PSK connection becomes a wifi keyfile"
+  (begin
+    (install-network-keyfile! psk-answers scratch)
+    (and (file-exists? psk-keyfile)
+         (let ((content (slurp psk-keyfile)))
+           (and (string-contains content "type=wifi")
+                (string-contains content "ssid=ExampleNet")
+                (string-contains content "key-mgmt=wpa-psk")
+                (string-contains content "psk=correct horse battery staple")
+                (string-contains content "method=auto")
+                (string-contains content "interface-name=wlp1s0"))))))
+
+(test-assert "the persisted keyfile is root-only as well"
+  (and (file-exists? psk-keyfile)
+       (= #o600 (logand (stat:mode (stat psk-keyfile)) #o777))))
+
+;; A passphrase the operator did not ask to keep must not reach the target at
+;; all: the live session uses it and the file is never written.
+(define psk-live-only-answers
+  '((schema-version . 2)
+    (profile . "desktop")
+    (desktop (environments . (gnome)))
+    (network (management . dhcp) (kind . wireless) (interface . "wlp1s0")
+             (security . wpa-psk) (ssid . "ExampleNet")
+             (passphrase . "correct horse battery staple"))))
+
+(test-assert "a live-only passphrase writes nothing into the target"
+  (let ((root (string-append scratch "/live-only")))
+    (install-network-keyfile! psk-live-only-answers root)
+    (not (file-exists? (string-append
+                        root "/etc/NetworkManager/system-connections"
+                        "/gradus-network.nmconnection")))))
+
+;; An EAP connection persists its password the same way, and carries the
+;; method's inner authentication.
+(define eap-answers
+  '((schema-version . 2)
+    (profile . "desktop")
+    (desktop (environments . (gnome)))
+    (network (management . dhcp) (kind . wireless) (interface . "wlp1s0")
+             (security . wpa-eap) (ssid . "CorpWifi")
+             (persist-credentials . #t)
+             (eap (eap-method . PEAP) (eap-inner . MSCHAPv2)
+                  (identity . "alice") (anonymous-identity . "anon@corp")
+                  (password . "s3cret") (ca-certificate . #f)))))
+
+(define eap-keyfile
+  (string-append scratch "/etc/NetworkManager/system-connections"
+                 "/gradus-network.nmconnection"))
+
+(test-assert "a persisted EAP connection carries the 802-1x section"
+  (begin
+    (install-network-keyfile! eap-answers (string-append scratch "/eap"))
+    (let ((content (slurp (string-append scratch "/eap"
+                                         "/etc/NetworkManager/system-connections"
+                                         "/gradus-network.nmconnection"))))
+      (and (string-contains content "key-mgmt=wpa-eap")
+           (string-contains content "eap=peap")
+           (string-contains content "phase2-auth=mschapv2")
+           (string-contains content "identity=alice")
+           (string-contains content "anonymous-identity=anon@corp")
+           (string-contains content "password=s3cret")
+           ;; `#f' is a value: the server is not verified, and the key is
+           ;; present but empty rather than left to a system default.
+           (string-contains content "ca-cert=\n")))))
+
+;; `key-mgmt' is what keeps a protected network from being read as open:
+;; without it NetworkManager defaults to `none', for PSK as for EAP.
+(test-assert "a persisted PSK connection states its key management"
+  (let ((content (nm-keyfile psk-answers)))
+    (and content (string-contains content "key-mgmt=wpa-psk"))))
+
+;; NetworkManager's own verifier rejects a keyfile with no `connection.uuid'
+;; ("uuid: property is missing"), so the file would be refused on the target.
+(test-assert "a persisted connection names its uuid"
+  (let ((content (nm-keyfile psk-answers)))
+    (and content (string-contains content "\nuuid="))))
+
+(test-assert "the uuid is the same every time and differs by connection"
+  (let ((a (nm-keyfile-uuid psk-answers))
+        (b (nm-keyfile-uuid psk-answers))
+        (c (nm-keyfile-uuid desktop-static)))
+    (and (equal? a b) (not (equal? a c))
+         ;; 8-4-4-4-12 hex groups, version 4, variant 8.
+         (= 36 (string-length a))
+         (char=? #\- (string-ref a 8))
+         (char=? #\4 (string-ref a 14))
+         (char=? #\8 (string-ref a 19)))))
+
+;; An 802.3 profile without its own [ethernet] section is refused by
+;; NetworkManager ("802-3-ethernet: setting required").
+(test-assert "a persisted wired connection carries its ethernet section"
+  (let ((content (nm-keyfile desktop-static)))
+    (and content (string-contains content "[ethernet]"))))
+
+;; `eap-method' is written in capitals in the contract, but a value in another
+;; case names the same method; omitting phase2-auth leaves PEAP and TTLS with
+;; no inner authentication and NetworkManager refuses the profile.
+(test-assert "phase2-auth is written whatever the case of the method"
+  (let* ((lower (acons 'network
+                       (acons 'eap '((eap-method . peap) (eap-inner . mschapv2)
+                                     (identity . "alice") (password . "s3cret")
+                                     (ca-certificate . #f))
+                              (assq-ref eap-answers 'network))
+                       eap-answers))
+         (content (nm-keyfile lower)))
+    (and content (string-contains content "phase2-auth=mschapv2"))))
+
+;; A value carrying a newline would inject a setting into the keyfile; the
+;; file is refused rather than written broken.
+(test-assert "a passphrase with a newline is refused, not written"
+  (let ((bad (cons (cons 'network
+                         '((management . dhcp) (kind . wireless)
+                           (interface . "wlp1s0") (security . wpa-psk)
+                           (ssid . "ExampleNet")
+                           (passphrase . "one\ntwo")
+                           (persist-credentials . #t)))
+                   (alist-delete 'network psk-answers))))
+    (catch #t
+      (lambda () (nm-keyfile bad) #f)
+      (lambda args #t))))
+
+;; --- live wireless joining (C2-2) --------------------------------------
+
+(test-assert "a WPA-PSK network produces a supplicant configuration"
+  (let ((conf (wpa-supplicant-conf psk-answers)))
+    (and conf
+         (string-contains conf "ssid=\"ExampleNet\"")
+         (string-contains conf "key_mgmt=WPA-PSK")
+         (string-contains conf "psk=\"correct horse battery staple\""))))
+
+(test-assert "an EAP network carries its identity and never a default CA"
+  (let ((conf (wpa-supplicant-conf eap-answers)))
+    (and conf
+         (string-contains conf "eap=PEAP")
+         (string-contains conf "phase2=\"auth=MSCHAPV2\"")
+         (string-contains conf "identity=\"alice\"")
+         (string-contains conf "anonymous_identity=\"anon@corp\"")
+         (string-contains conf "password=\"s3cret\"")
+         ;; No CA: the file says the server is not verified instead of
+         ;; silently trusting a system default.
+         (string-contains conf "the server is not verified"))))
+
+(test-assert "an unsecured or wired connection produces no supplicant file"
+  (and (not (wpa-supplicant-conf
+             '((network (management . dhcp) (interface . "eno1")))))
+       (not (wpa-supplicant-conf
+             '((network (management . dhcp) (kind . wireless)
+                        (interface . "wlp1s0") (security . none)
+                        (ssid . "OpenNet")))))))
+
+;; The secret must reach the supplicant as a file, never as an argument: an
+;; argument is visible in `ps' to every user on the live medium.  The real
+;; argument list `connect-live-network!' builds is inspected, not a copy of it.
+(test-assert "the supplicant takes the secret as a path, not an argument"
+  (let* ((conf (wpa-supplicant-conf psk-answers))
+         (path "/dev/shm/gradus-secret-test")
+         (argv (live-join-command psk-answers path)))
+    (and (string-contains conf "correct horse battery staple")
+         ;; No argument carries the secret ...
+         (not (any (lambda (arg)
+                     (string-contains arg "correct horse battery staple"))
+                   argv))
+         ;; ... and the configuration travels as the path `-c' takes.
+         (equal? (list-ref argv 4) "-c")
+         (string=? (list-ref argv 5) path)
+         (= (length argv) 6))))
 
 (define (no-keyfile root answers)
   (install-network-keyfile! answers root)
@@ -300,6 +533,146 @@
        (file-exists? (keyfile-under root)))
      (lambda ()
        (variable-set! (module-variable utils 'run-command/stream) real)))))
+
+
+;; --- the mount plan -----------------------------------------------------
+
+;; %base-file-systems carries /gnu/store as a bind of the live store.  The
+;; flag says HOW to mount, so a plan that drops it turns the bind into
+;; `mount -t none /gnu/store …' -- a request for a file system driver called
+;; none.  These assert the argv mount-plan actually builds.
+(define (plan-with fs)
+  `((file-systems . ,(list fs))))
+
+(define (record-mount-calls thunk)
+  "Run THUNK with run-command/stream replaced, returning the argv lists it got."
+  (let* ((utils (resolve-interface '(gradus utils)))
+         (real (variable-ref (module-variable utils 'run-command/stream)))
+         (calls '()))
+    (variable-set! (module-variable utils 'run-command/stream)
+                   (lambda (program . args)
+                     (set! calls (cons (cons program args) calls))
+                     0))
+    (dynamic-wind
+     (lambda () #t)
+     thunk
+     (lambda ()
+       (variable-set! (module-variable utils 'run-command/stream) real)))
+    (reverse calls)))
+
+;; The question the earlier tests asked was the wrong one: /gnu/store is a
+;; bind of itself with `read-only', which the *running* system wants and an
+;; install must not mount.  A real cell proved it: `guix system init' failed
+;; with `open-fdes: File exists' because it tried to delete a file from a
+;; store mounted read-only.  The line the installer draws is between file
+;; systems that hold the target's files and everything else the declaration
+;; carries for boot.
+(test-assert "a pseudo file system is not mounted into the target"
+  (not (mountable-file-system?
+        '((mount-point . "/dev/pts") (source . "none") (type . "devpts")))))
+(test-assert "the immutable store is not mounted into the target"
+  (not (mountable-file-system?
+        '((mount-point . "/gnu/store") (source . "/gnu/store")
+          (type . "none") (flags read-only bind-mount no-atime)))))
+(test-assert "the /gnu partition is mounted into the target"
+  (mountable-file-system?
+   '((mount-point . "/gnu") (source . "UUID=x") (type . "btrfs"))))
+(test-assert "an ordinary root is mounted into the target"
+  (mountable-file-system?
+   '((mount-point . "/") (source . "/dev/vda1") (type . "ext4"))))
+
+(test-assert "mount-plan skips the immutable store and mounts the /gnu partition"
+  (let ((calls
+         (record-mount-calls
+          (lambda ()
+            (mkdir-p "/tmp/gradus-mount-test-root")
+            (mount-plan
+             `((file-systems
+                . (((mount-point . "/gnu") (source . "/dev/vdb1")
+                    (type . "btrfs") (options . "compress=zstd") (flags ()))
+                   ((mount-point . "/gnu/store") (source . "/gnu/store")
+                    (type . "none") (flags read-only bind-mount no-atime)))))
+             "/tmp/gradus-mount-test-root")))))
+    (and (= 1 (length calls))
+         (equal? (car calls)
+                 '("mount" "-t" "btrfs" "-o" "compress=zstd" "/dev/vdb1"
+                   "/tmp/gradus-mount-test-root/gnu")))))
+
+;; A bind mount the installer really does make keeps its -o bind form.
+(test-equal "a bind file system the target needs is mounted with -o bind"
+  '("mount" "-t" "none" "-o" "ro,bind,noatime" "/data/home"
+    "/tmp/gradus-mount-test-root/home")
+  (let ((calls
+         (record-mount-calls
+          (lambda ()
+            (mkdir-p "/tmp/gradus-mount-test-root")
+            (mount-plan
+             (plan-with '((mount-point . "/home")
+                          (source . "/data/home")
+                          (type . "none")
+                          (options . #f)
+                          (flags read-only bind-mount no-atime)))
+             "/tmp/gradus-mount-test-root")))))
+    (car calls)))
+
+(test-equal "an ordinary file system keeps its type and options"
+  '("mount" "-t" "ext4" "-o" "noatime" "/dev/vda1" "/tmp/gradus-mount-test-root")
+  (let ((calls
+         (record-mount-calls
+          (lambda ()
+            (mkdir-p "/tmp/gradus-mount-test-root")
+            (mount-plan
+             (plan-with '((mount-point . "/")
+                          (source . "/dev/vda1")
+                          (type . "ext4")
+                          (options . "noatime")
+                          (flags ())))
+             "/tmp/gradus-mount-test-root")))))
+    (car calls)))
+
+;; %efivars-file-system carries (mount-may-fail? #t) because a machine booted
+;; without EFI runtime has no efivarfs at all.  A cell installed on a BIOS
+;; machine failed here: every other file system, /gnu partition included, had
+;; mounted, and the installer then abandoned the target over one pseudo file
+;; system the kernel cannot offer.  The pseudo file systems are now skipped
+;; outright (mountable-file-system?), and the flag still covers a real one the
+;; declaration marks as allowed to fail.
+(define (mount-plan-with-status plan root status)
+  "Run mount-plan with run-command/stream answering STATUS, returning the
+condition it raised or #f."
+  (let* ((utils (resolve-interface '(gradus utils)))
+         (real (variable-ref (module-variable utils 'run-command/stream))))
+    (variable-set! (module-variable utils 'run-command/stream)
+                   (lambda (program . args) status))
+    (dynamic-wind
+     (lambda () #t)
+     (lambda ()
+       (mkdir-p root)
+       (catch #t
+         (lambda () (mount-plan plan root) #f)
+         (lambda (key . args) (cons key args))))
+     (lambda ()
+       (variable-set! (module-variable utils 'run-command/stream) real)))))
+
+(test-assert "a file system that may fail does not abandon the target"
+  (not (mount-plan-with-status
+        (plan-with '((mount-point . "/optional")
+                     (source . "/dev/vdb1")
+                     (type . "btrfs")
+                     (options . #f)
+                     (flags ())
+                     (may-fail? . #t)))
+        "/tmp/gradus-mount-test-root" 1)))
+
+(test-assert "a file system that may not fail still stops the install"
+  (mount-plan-with-status
+   (plan-with '((mount-point . "/")
+                (source . "/dev/vda1")
+                (type . "ext4")
+                (options . #f)
+                (flags ())
+                (may-fail? . #f)))
+   "/tmp/gradus-mount-test-root" 1))
 
 (exit (if (zero? (test-runner-fail-count runner)) 0 1))
 

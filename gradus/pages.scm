@@ -577,6 +577,8 @@ differently, never collect differently."
                                    "management" "member")
                                "none"                         ; detail: security
                                ""                             ; detail: SSID
+                               ""                             ; detail: passphrase
+                               #f                             ; detail: remember
                                (if (equal? (cadddr row) "yes")
                                    (car (interface-addresses (car row)))
                                    "")                        ; detail: address
@@ -602,6 +604,8 @@ differently, never collect differently."
                          (list (list "Security" 'menu
                                      '("none" "wpa-psk" "wpa-eap"))
                                (list "SSID" 'text)
+                               (list "Passphrase" 'secret)
+                               (list "Remember credentials" 'check)
                                (list "Address" 'text)
                                (list "Gateway" 'text)
                                (list "DNS" 'text)
@@ -610,7 +614,7 @@ differently, never collect differently."
                                (list "EAP inner" 'menu '("MSCHAPv2" "GTC" "PAP"))
                                (list "EAP identity" 'text)
                                (list "EAP anonymous" 'text)
-                               (list "EAP password" 'text)
+                               (list "EAP password" 'secret)
                                (list "EAP client cert" 'text)
                                (list "EAP CA cert" 'text))))))
     ((users)
@@ -1013,44 +1017,72 @@ the web path must not hand Guile a string where a number belongs."
         ;; requires a marked row before it will continue" means.
         wizard
         (let* ((interface (%at marked 0 "eth0"))
+               (kind (%at marked 1 "ethernet"))
                (method (%at marked 2 "dhcp"))
                (security (%at marked 4 "none"))
                (ssid (%at marked 5 ""))
-               (address (%at marked 6 ""))
-               (gateway (%at marked 7 ""))
-               (dns (%at marked 8 ""))
+               (passphrase (%at marked 6 ""))
+               (remember (let ((value (%at marked 7 #f)))
+                           (cond ((boolean? value) value)
+                                 ((string? value)
+                                  (member value '("yes" "on" "true")))
+                                 (else (and value #t)))))
+               (address (%at marked 8 ""))
+               (gateway (%at marked 9 ""))
+               (dns (%at marked 10 ""))
                (network
                 (append
                  (list (cons 'management (string->symbol method))
                        (cons 'interface interface))
+                 ;; kind is a property of the interface, not a choice made on
+                 ;; this page: it travels so the declaration and the keyfile
+                 ;; can tell a wired connection from a wireless one.
+                 (if (and (string? kind) (not (string-null? kind)))
+                     (list (cons 'kind (string->symbol kind)))
+                     '())
                  ;; Address and gateway belong to static networking and to
                  ;; nothing else: answers.scm refuses them next to dhcp.
                  (if (equal? method "static")
                      (list (cons 'address address)
                            (cons 'gateway gateway))
                      '())
-                 (if (string-null? dns)
-                     '()
+                 ;; DNS belongs to static addressing, like the address and the
+                 ;; gateway: the target's dhcpcd takes its resolver from its
+                 ;; own lease, so a detected one would be this machine's, not
+                 ;; the target's — answers.scm refuses it next to dhcp.
+                 (if (and (equal? method "static") (not (string-null? dns)))
                      (list (cons 'name-servers
                                  (filter (lambda (s) (not (string-null? s)))
                                          (map string-trim-both
-                                              (string-split dns #\space))))))
+                                              (string-split dns #\space)))))
+                     '())
                  (if (and (member security '("wpa-psk" "wpa-eap"))
                           (not (string-null? ssid)))
                      (list (cons 'ssid ssid))
                      '())
                  (if (member security '("wpa-psk" "wpa-eap"))
                      (list (cons 'security (string->symbol security)))
+                     '())
+                 ;; The passphrase is a secret: it stays in the answer for the
+                 ;; live installer, and the declaration never sees it.
+                 (if (and (equal? security "wpa-psk")
+                          (not (string-null? passphrase)))
+                     (list (cons 'passphrase passphrase))
+                     '())
+                 ;; Off by default (docs/contract.md): omitting the key is the
+                 ;; same statement and keeps old answers readable.
+                 (if (and remember (member security '("wpa-psk" "wpa-eap")))
+                     (list (cons 'persist-credentials #t))
                      '())))
                ;; 802.1X belongs to the row that carries it.
                (eap (and (equal? security "wpa-eap")
-                         (let ((eap-method (%at marked 9 "PEAP"))
-                               (eap-inner (%at marked 10 "MSCHAPv2"))
-                               (identity (%at marked 11 ""))
-                               (anonymous (%at marked 12 ""))
-                               (password (%at marked 13 ""))
-                               (client-cert (%at marked 14 ""))
-                               (ca (%at marked 15 "")))
+                         (let ((eap-method (%at marked 11 "PEAP"))
+                               (eap-inner (%at marked 12 "MSCHAPv2"))
+                               (identity (%at marked 13 ""))
+                               (anonymous (%at marked 14 ""))
+                               (password (%at marked 15 ""))
+                               (client-cert (%at marked 16 ""))
+                               (ca (%at marked 17 "")))
                            (append
                             (list (cons 'eap-method (string->symbol eap-method))
                                   (cons 'eap-inner (string->symbol eap-inner))

@@ -559,6 +559,13 @@ function openRowPage(field, tableIndex, rowIndex, rowsNow, commit, select) {
         element.selected = option === row[offset + i];
         control.append(element);
       });
+    } else if (column.kind === "secret" || column.kind === "password") {
+      // A secret cell masks what is typed.  docs/pages.md: the value is never
+      // written to the transcript, a log or the DOM's text.
+      control = document.createElement("input");
+      control.type = "password";
+      control.autocomplete = "off";
+      control.value = row[offset + i] === undefined ? "" : row[offset + i];
     } else if (column.kind === "check") {
       control = document.createElement("input");
       control.type = "checkbox";
@@ -641,6 +648,13 @@ function renderRow(field, index, row, rowIndex) {
         element.selected = option === value;
         control.append(element);
       });
+    } else if (column.kind === "secret" || column.kind === "password") {
+      // A secret summary cell is masked too, so a passphrase typed into the
+      // table is never shown in clear on the page or in a screenshot.
+      control = document.createElement("input");
+      control.type = "password";
+      control.autocomplete = "off";
+      control.value = value;
     } else if (column.kind === "check") {
       control = document.createElement("input");
       control.type = "checkbox";
@@ -690,6 +704,11 @@ function appendActions(form) {
   if (state.step === "review") {
     form.append(actionButton("Confirm and prepare", "confirm-install",
                              confirmInstall));
+    // docs/contract.md §5 and docs/pages.md, "The settings screen": the
+    // reviewed declaration and the answers may be saved to removable media,
+    // and saving is how a configuration leaves the installer.
+    form.append(actionButton("Save configuration…", "save-configuration",
+                             saveConfiguration));
   }
   if (state.step === "install") {
     form.append(actionButton("Start the installation", "start-install",
@@ -701,6 +720,28 @@ function appendActions(form) {
     // already finished) must show its state without the operator pressing
     // anything.
     pollProgress();
+  }
+}
+
+async function saveConfiguration() {
+  // The declaration and the answers go to a directory the operator names -- a
+  // mounted medium, a USB stick, a share.  The server validates the path; this
+  // only asks for it and reports where the files landed.
+  const directory = window.prompt(
+    "Save config.scm and answers.scm to which directory?",
+    "/mnt");
+  if (!directory) return;
+  try {
+    const doc = await request("/api/review/save", {
+      method: "POST",
+      headers: { "content-type": "application/xml" },
+      body: `<request><directory>${escapeXml(directory)}</directory></request>`,
+    });
+    const files = Array.from(doc.querySelectorAll("saved > file > path"))
+      .map((node) => node.textContent);
+    showNotice(`Saved to ${files.join(" and ")}`);
+  } catch (error) {
+    showNotice(error.detail || error.message, "error");
   }
 }
 

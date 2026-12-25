@@ -16,6 +16,12 @@
              (gnu system)
              (gnu system mapped-devices)
              (gnu system uuid)
+             ((guix utils) #:select (call-with-temporary-directory))
+             ((guix build utils) #:select (with-directory-excursion))
+             ((guix packages) #:select (package-name package-version))
+             ((gnu packages base) #:select (hello))
+             ((gradus answers) #:select (read-answers validate-answers))
+             ((gradus render) #:select (answer-package-names render-answers))
              (gradus serialize))
 
 (define runner (test-runner-simple))
@@ -199,6 +205,52 @@
                                 answers)
                          device-map)
       (assq-ref (declaration-summary path) 'environments)))
+
+;; The answer file is in a subdirectory, but its manifest is not.  Remove
+;; the manifest after validation, before either renderer gets the answers.
+(call-with-temporary-directory
+ (lambda (directory)
+   (define manifest "selection.scm")
+   (define path (string-append directory "/config.scm"))
+   (define versioned (string-append "hello@" (package-version hello) ":out"))
+   (define expected (list "docker" "git" versioned "glibc:debug"))
+   (define (requested-outputs os)
+     (map (lambda (entry)
+            (list (package-name (first entry)) (second entry)))
+          (take (drop (operating-system-packages os) 2) 2)))
+   (define selected
+     (with-directory-excursion directory
+       (mkdir "input")
+       (call-with-output-file manifest
+         (lambda (port)
+           (write `(specifications->manifest (list ,versioned "glibc:debug")) port)))
+       (call-with-output-file "input/answers.scm"
+         (lambda (port)
+           (write (acons 'software `((extra-packages "git") (manifest . ,manifest))
+                         answers)
+                  port)))
+       (let* ((raw (read-answers "input/answers.scm"))
+              (checked (validate-answers raw)))
+         (test-equal "relative manifests use the installer's working directory"
+           (cdr expected) (answer-package-names raw))
+         (delete-file manifest)
+         checked)))
+   (let* ((software (assq-ref selected 'software))
+          (grouped (acons 'software (acons 'package-groups '(docker) software)
+                          (alist-delete 'software selected))))
+     (test-equal "groups, extras and manifest retain their order"
+       expected (answer-package-names grouped))
+     (test-equal "the renderer selects the requested package outputs"
+       '(("hello" "out") ("glibc" "debug"))
+       (requested-outputs (render-answers grouped)))
+     (serialize-to-file path grouped device-map)
+     (test-equal "the declaration embeds the original specifications"
+       expected (assq-ref (declaration-summary path) 'packages))
+     (test-assert "the declaration does not refer to the manifest"
+       (not (string-contains (slurp path) manifest)))
+     (test-equal "the standalone declaration loads with the requested outputs"
+       '(("hello" "out") ("glibc" "debug"))
+       (requested-outputs (load path))))))
 
 ;; --- schema version 2 ------------------------------------------------
 
@@ -472,5 +524,63 @@
 (test-assert "an unnamed kernel is emitted as linux-libre"
   (string-contains (call-with-input-file file get-string-all)
                    "(kernel linux-libre)"))
+
+;; --- secrets never reach the declaration (C2-2) ---------------------------
+
+;; The passphrase and the EAP password are answer values the live installer
+;; uses.  `serialize' writes what `guix system init' installs, which lives in
+;; the store and is world-readable: a secret there would be readable by every
+;; user on the target for the life of the generation.
+(define wireless-answers
+  (acons 'network
+         '((management . dhcp) (kind . wireless) (interface . "wlp1s0")
+           (security . wpa-psk) (ssid . "ExampleNet")
+           (passphrase . "correct horse battery staple"))
+         (alist-delete 'network
+                       (acons 'profile "desktop" answers))))
+
+(test-assert "a wireless passphrase never appears in the declaration"
+  (let ((text (serialize-answers wireless-answers device-map)))
+    (and (not (string-contains text "correct horse battery staple"))
+         (not (string-contains text "passphrase"))
+         (not (string-contains text "wpa-psk")))))
+
+(define eap-answers
+  (acons 'network
+         '((management . dhcp) (kind . wireless) (interface . "wlp1s0")
+           (security . wpa-eap) (ssid . "CorpWifi")
+           (eap (eap-method . PEAP) (identity . "alice")
+                (password . "s3cret") (ca-certificate . #f)))
+         (alist-delete 'network
+                       (acons 'profile "desktop" answers))))
+
+(test-assert "an EAP password never appears in the declaration"
+  (let ((text (serialize-answers eap-answers device-map)))
+    ;; `password' is a legitimate field name in the declaration (the account
+    ;; hashes); what must never appear is the secret the answer carried.
+    (not (string-contains text "s3cret"))))
+
+;; The file must say everything the rendered record says about its file
+;; systems, because the two are read by different programs: the review reads
+;; the record, `guix system init' reads the file.  A field the writer drops
+;; falls back to the record's default, and those defaults are not neutral --
+;; efivarfs on a BIOS machine cannot mount at all, and only `mount-may-fail?
+;; #t' keeps that from stopping the boot at four seconds with no message
+;; naming the cause.
+(test-assert "the declaration keeps the fields a file system was given"
+  (let ((text (serialize-answers answers device-map)))
+    (and (string-contains text "(mount-may-fail? #t)")
+         (string-contains text "(check? #f)")
+         (string-contains text "(create-mount-point? #t)"))))
+
+(test-assert "a file system with default fields stays quiet"
+  (let* ((text (serialize-answers answers device-map))
+         (start (string-contains text "(mount-point \"/\")"))
+         (end (string-contains text "(mount-point" (+ start 1)))
+         (root (substring text start end)))
+    ;; The root file system is written with the defaults left out: a
+    ;; declaration that spells out `(check? #t)' for every entry buries what
+    ;; the operator actually chose.
+    (not (string-contains root "mount-may-fail?"))))
 
 (exit (if (zero? (test-runner-fail-count runner)) 0 1))

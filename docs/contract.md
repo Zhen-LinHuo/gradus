@@ -159,11 +159,13 @@ silently partly applied.
   (serial-speed . 115200))
 
  (network
-  (management . static)             ; dhcp | static
-  (interface . "eno1")
-  (address . "192.0.2.10/24")
-  (gateway . "192.0.2.1")
-  (name-servers . ("192.0.2.53" "1.1.1.1")))
+  (management . dhcp)               ; dhcp | static
+  (kind . wireless)                 ; ethernet | wireless
+  (interface . "wlp1s0")
+  (security . wpa-psk)              ; none | wpa-psk | wpa-eap
+  (ssid . "ExampleNet")
+  (passphrase . "[REDACTED]")       ; used during installation only by default
+  (persist-credentials . #f))       ; explicit #t stores a root-only keyfile
 
  (users
   ((name . "alice")
@@ -207,6 +209,46 @@ Rules:
   its own with `guix package -m <file>`; an unknown name is an error, and the
   group's packages are added to the named packages in
   `software.extra-packages`.
+- `software.manifest` is an optional path to a declarative package list in
+  Guix manifest form: `(specifications->manifest (list "hello" "git"))`.
+  Specify the key at most once. Before running a pre-install script or
+  preparing the target, Gradus reads the list as data and resolves each
+  specification. It never evaluates the form. It adds the package
+  specifications after the package groups and `software.extra-packages`, in
+  list order. Relative paths are resolved from the installer's working
+  directory, not the answer file's directory. The generated declaration
+  contains the specifications, including any version and output suffixes,
+  and does not depend on this file after installation.
+  Arbitrary Scheme manifests are not accepted.
+- `network.kind` distinguishes an Ethernet connection from a wireless one,
+  taking `ethernet`, `wireless`, `bond` or `bridge` — the kinds the page's
+  detection reports. It defaults to `ethernet` when omitted. `network.security`
+  selects `none`,
+  `wpa-psk` or `wpa-eap`; a wireless connection with security needs an SSID.
+  A WPA-PSK passphrase and an EAP password are secret answer values: they are
+  used by the live installer but are never put in `/etc/config.scm`, the Guix
+  store, a command line or the installation transcript.
+- `network.name-servers` belongs to static addressing. A headless target on
+  DHCP gets its resolver from the lease and the generated
+  `dhcpcd-service-type` has no DNS setting, so a server list on a DHCP
+  connection is refused rather than read and dropped.
+- `network.persist-credentials` defaults to `#f`. With `#f`, credentials are
+  live-only and are discarded after the installation; a target profile that
+  needs to exist contains no secret and asks for it again. With explicit `#t`,
+  Gradus writes the selected NetworkManager connection profile beneath
+  `/etc/NetworkManager/system-connections/`, owned by root and mode `0600`,
+  so the target can reconnect without prompting. The review shows which
+  policy was chosen, but never shows the secret itself. Persisting requires a
+  desktop profile, because NetworkManager is what reads that profile; a
+  headless target serves its connection through `dhcpcd` or
+  `static-networking` and refuses `#t` rather than leaving behind a file no
+  service reads.
+- For `wpa-eap`, `network.eap` carries the EAP method, identity, optional
+  anonymous identity, password or client certificate and the CA certificate
+  choice. A CA value of `#f` is allowed only with the explicit warning that
+  the authentication server's identity is not verified. The same persistence
+  policy applies to the EAP password; certificate paths are written only as
+  NetworkManager keyfile references and are not copied into the declaration.
 - `desktop.environments` names the environments the official Guix installer
   offers: `gnome`, `xfce`, `mate` and `plasma` arrive as system services,
   `icewm`, `openbox`, `awesome`, `i3`, `ratpoison`, `exwm` and `sway` as
@@ -231,6 +273,10 @@ Rules:
 - A substitute service's `kind` decides whether a key is required. `mirror`
   serves official store paths signed by their original builders and needs no new
   key; `builder` signs its own artefacts and must carry one.
+- `network.interface` is a kernel interface name: at most 15 characters, no
+  whitespace and no `/` or `:`. It is written verbatim into a NetworkManager
+  keyfile and onto the `wpa_supplicant` command line, so a name that could carry
+  a newline would inject a keyfile setting rather than name a device.
 - Values not written by the installer are not read back: the answer file is the
   operator's, and the installer never rewrites it to match.
 - The renderer is deterministic: the same answer file and the same profile at

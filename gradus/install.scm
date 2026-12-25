@@ -26,6 +26,7 @@
   #:use-module (ice-9 format)
   #:use-module (guix build utils)
   #:export (mount-plan
+            mountable-file-system?
             resolve-source
             install-config
             install-answers
@@ -41,6 +42,13 @@
             build-ca-bundle
             trust-certificates!
             nm-keyfile
+            wpa-supplicant-conf
+            live-join-command
+            connect-live-network!
+            nm-keyfile-value
+            nm-keyfile-uuid
+            emit-nm-wireless
+            emit-nm-eap
             install-network-keyfile!))
 
 
@@ -58,28 +66,94 @@ devices directly and needs no udev."
             source))
       source))
 
+;; How a flag Guix names as a symbol reaches mount(8).  file-system-flags
+;; holds `bind-mount', `read-only' and friends, which mount does not know: it
+;; wants `bind', `ro' and so on.
+(define %mount-option-names
+  '((read-only . "ro") (bind-mount . "bind") (no-suid . "nosuid")
+    (no-dev . "nodev") (no-exec . "noexec") (no-atime . "noatime")
+    (no-diratime . "nodiratime") (strict-atime . "strictatime")
+    (lazy-time . "lazytime") (shared . "shared")))
+
+(define (mount-option-tokens options flags)
+  "The -o list for a file system with OPTIONS and FLAGS: the driver options
+as the answers spelled them, plus every Guix flag mount(8) has a name for."
+  (append (if (and (string? options) (not (string=? options "")))
+              (list options)
+              '())
+          (filter-map (lambda (flag) (assoc-ref %mount-option-names flag))
+                      (or flags '()))))
+
+;; Guix's own %pseudo-file-system-types (gnu system file-systems).  Repeated
+;; here rather than imported so this module stays independent of a Guix
+;; variable that exists for validation, not for callers.
+(define %pseudo-file-system-types
+  '("9p" "binfmt_misc" "bpf" "cgroup" "cgroup2" "configfs" "debugfs"
+    "devpts" "devtmpfs" "efivarfs" "fusectl" "hugetlbfs" "overlay"
+    "proc" "securityfs" "sysfs" "tmpfs" "tracefs" "virtiofs" "xenfs"))
+
+(define (mountable-file-system? fs)
+  "True when FS is something the installer must mount to install into: a real
+file system that holds the system's own files.
+
+Guix's declaration carries two kinds of file systems that are not that.
+A pseudo file system (devpts, tmpfs, efivarfs, debugfs) exists only while the
+machine runs, and mounting it under the target creates files `guix system
+init' then has to work around.  The immutable store is a bind of /gnu/store
+onto itself that exists only to add `read-only' -- a hardening of the running
+system, not a target to write into, and mounting it read-only is precisely
+what made `guix system init' fail with `open-fdes: File exists'."
+  (not (or (member (assoc-ref fs 'type) %pseudo-file-system-types)
+           ;; `(/gnu/store . /gnu/store)' -- device equal to mount point.
+           (let ((source (assoc-ref fs 'source))
+                 (point (assoc-ref fs 'mount-point)))
+             (and (string? source) (string=? source point))))))
+
 (define (mount-plan plan root)
-  "Mount every file system in PLAN beneath ROOT, parents first.  Return #t on
-success; raise on the first failure."
+  "Mount every file system in PLAN beneath ROOT, parents first, that has to be
+mounted for the target to be written.  Return #t on success; raise on the
+first failure that matters.
+
+The plan is the declaration's own file-system list, which describes how the
+installed system mounts itself at boot.  The installer wants something
+narrower: the file systems the system's files live on.  `mountable-file-system?'
+draws that line, and a file system the declaration marks `mount-may-fail?' is
+logged rather than fatal."
   (for-each
    (lambda (fs)
      (let* ((point (assoc-ref fs 'mount-point))
-            (target (if (string=? point "/")
-                        root
-                        (string-append root point)))
-            (source (resolve-source (assoc-ref fs 'source)))
-            (type (assoc-ref fs 'type))
-            (options (assoc-ref fs 'options)))
-       (mkdir-p target)
-       (log-line "mounting ~a on ~a (~a)" source target type)
-       (let ((args (append (list "mount" "-t" type)
-                           (if (and (string? options)
-                                    (not (string=? options "")))
-                               (list "-o" options)
-                               '())
-                           (list source target))))
-         (unless (zero? (apply run-command/stream args))
-           (error "mount failed" source target)))))
+            (source (assoc-ref fs 'source)))
+       (if (not (mountable-file-system? fs))
+           (log-line "skipping ~a on ~a: it belongs to the running system, not the target"
+                     source point)
+           (let* ((target (if (string=? point "/")
+                              root
+                              (string-append root point)))
+                  (resolved (resolve-source source))
+                  (type (assoc-ref fs 'type))
+                  (options (assoc-ref fs 'options))
+                  (flags (assoc-ref fs 'flags))
+                  (may-fail? (assoc-ref fs 'may-fail?))
+                  (bind? (memq 'bind-mount (or flags '())))
+                  (tokens (mount-option-tokens options flags)))
+             (mkdir-p target)
+             (log-line "mounting ~a on ~a (~a~a)" resolved target type
+                       (if bind? ", bind" ""))
+             (let ((args (append (list "mount" "-t" (if bind? "none" type))
+                                 (if (null? tokens)
+                                     '()
+                                     (list "-o" (string-join tokens ",")))
+                                 (list resolved target))))
+               (unless (zero? (apply run-command/stream args))
+                 ;; A file system the declaration marks `mount-may-fail?' is
+                 ;; one the kernel may not offer at all -- %efivars-file-system
+                 ;; is mounted with that flag because a machine booted without
+                 ;; EFI runtime has no efivarfs.  Raising here would abandon a
+                 ;; target that is one pseudo file system away from complete.
+                 (if may-fail?
+                     (log-line "not mounting ~a on ~a: ~a is not available here"
+                               resolved target type)
+                     (error "mount failed" resolved target))))))))
    (assoc-ref plan 'file-systems))
   #t)
 
@@ -539,51 +613,277 @@ environment keeps them until the installation ends."
     bundle))
 
 
+(define (nm-keyfile-value value)
+  "A value written into a keyfile.  NetworkManager's keyfile format is
+key=value lines, so a value that carried a newline would inject a setting of
+the operator's choosing — a passphrase or SSID with a newline in it is not a
+passphrase, it is a configuration edit.  Return the value unchanged when it is
+safe, and signal an error otherwise rather than writing a broken file."
+  (let ((text (if (string? value) value (format #f "~a" value))))
+    (when (or (string-contains text "\n")
+              (string-contains text "\r"))
+      (error "a network value contains a newline, which a keyfile cannot hold:"
+             (string-length text) "characters"))
+    text))
+
+(define (emit-nm-wireless network security)
+  "The [wifi] and [wifi-security] sections a wireless keyfile needs, or the
+empty string for a wired connection.  A keyfile without `key-mgmt' would
+inherit NetworkManager's default of `none' and treat a protected network as
+open, so every security type states it."
+  (if (not (memq security '(wpa-psk wpa-eap)))
+      ""
+      (let ((ssid (assq-ref network 'ssid))
+            (passphrase (assq-ref network 'passphrase)))
+        (string-append
+         "\n" "[wifi]" "\n"
+         "mode=infrastructure" "\n"
+         (format #f "ssid=~a" (nm-keyfile-value ssid)) "\n"
+         "\n" "[wifi-security]" "\n"
+         (if (eq? security 'wpa-psk)
+             (string-append "key-mgmt=wpa-psk" "\n"
+                            (format #f "psk=~a"
+                                    (nm-keyfile-value passphrase)) "\n")
+             ;; EAP is a key-management type of its own: without this line
+             ;; NetworkManager would read the profile as an open network.
+             "key-mgmt=wpa-eap\n")))))
+
+(define (emit-nm-eap eap)
+  "The [802-1x] section of an EAP keyfile.  `password' is the secret the
+answer carried; certificate paths are references NetworkManager reads on the
+target, never copies."
+  (let ((method (assq-ref eap 'eap-method))
+        (inner (assq-ref eap 'eap-inner))
+        (identity (assq-ref eap 'identity))
+        (anonymous (assq-ref eap 'anonymous-identity))
+        (password (assq-ref eap 'password))
+        (client-cert (assq-ref eap 'client-certificate))
+        (ca (assq-ref eap 'ca-certificate)))
+    (string-append
+     "[802-1x]" "\n"
+     (format #f "eap=~a" (string-downcase (symbol->string method))) "\n"
+     (format #f "identity=~a" (nm-keyfile-value identity)) "\n"
+     (if anonymous
+         (string-append (format #f "anonymous-identity=~a"
+                                (nm-keyfile-value anonymous)) "\n")
+         "")
+     ;; An empty CA means the server is not verified; the page said so, and
+     ;; the key stays present rather than falling back to a system default
+     ;; the operator did not choose.
+     (format #f "ca-cert=~a" (if (non-empty-string? ca) ca "")) "\n"
+     (if client-cert
+         (string-append (format #f "client-cert=~a" client-cert) "\n")
+         "")
+     ;; `eap-method' is spelled in capitals in the contract (PEAP, TTLS, TLS,
+     ;; PWD); a value written in another case is the same method, so compare
+     ;; without regard to case rather than silently omitting phase2-auth.
+     (if (memq (string->symbol (string-upcase (symbol->string method)))
+               '(PEAP TTLS))
+         (string-append (format #f "phase2-auth=~a"
+                                (string-downcase (symbol->string inner))) "\n")
+         "")
+     (if password
+         (string-append (format #f "password=~a"
+                                (nm-keyfile-value password)) "\n")
+         ""))))
+
+(define (nm-keyfile-name answers)
+  "The file name the keyfile is written under.  One connection is persisted, so
+one name; the static case keeps the name released installs already wrote."
+  (if (eq? (assq-ref (assq-ref answers 'network) 'management) 'static)
+      "gradus-static"
+      "gradus-network"))
+
+(define (nm-keyfile-uuid answers)
+  "A UUID for the persisted connection, derived from its name.
+
+NetworkManager refuses a keyfile with no `connection.uuid' (`uuid: property
+is missing').  A name-derived value rather than a random one keeps a reinstall
+replacing the same connection instead of adding a second copy, and keeps the
+output of this function a pure function of its input."
+  (let ((name (nm-keyfile-name answers)))
+    (let* ((fnv (lambda (seed)
+                  (let loop ((i 0) (h seed))
+                    (if (>= i (string-length name))
+                        h
+                        (loop (+ i 1)
+                              (modulo (* (logxor h (char->integer
+                                                     (string-ref name i)))
+                                         16777619)
+                                      4294967296))))))
+           ;; Four independent FNV-1a passes give 128 bits without a
+           ;; crypto dependency; the version nibble is 4 and the variant
+           ;; nibble 8, so NetworkManager's uuid validation accepts it.
+           (w (map fnv '(2166136261 3735928559 305419896 2779096485)))
+           (a (list-ref w 0)) (b (list-ref w 1))
+           (c (list-ref w 2)) (d (list-ref w 3)))
+      (format #f "~8,'0x-~4,'0x-4~3,'0x-8~3,'0x-~12,'0x"
+              a (modulo b 65536) (modulo b 4096) (modulo c 4096)
+              (modulo (logior (ash c 16) d) 281474976710656)))))
+
 (define (nm-keyfile answers)
-  "The NetworkManager keyfile for a desktop whose answers ask for a static
-address, or #f when they do not.  A desktop leaves networking to
-NetworkManager, so the static-networking service never joins it, and without
-this file the address the operator typed would not exist after the first
-boot."
-  (let ((network (assq-ref answers 'network)))
+  "The NetworkManager keyfile the answers ask for, or #f.
+
+Two cases produce one.  A desktop on a static address needs it because
+NetworkManager, not `static-networking', is what brings that interface up.  A
+desktop whose answers explicitly persist a wireless connection needs it so
+the target reconnects without asking for the secret again.
+
+The passphrase is a secret: it is written into a file NetworkManager keeps
+root-owned and mode 0600, and never into the declaration, which is what
+`serialize.scm' would put in the store."
+  (let* ((network (assq-ref answers 'network))
+         (security (and network (assq-ref network 'security)))
+         (persist (and network (assq-ref network 'persist-credentials)))
+         (static? (and network (eq? (assq-ref network 'management) 'static)))
+         (persisted? (and persist (memq security '(wpa-psk wpa-eap)))))
     (and (desktop-environment? answers)
          network
-         (eq? (assq-ref network 'management) 'static)
-         (let ((interface (or (assq-ref network 'interface) "eth0"))
-               (address (assq-ref network 'address))
-               (gateway (assq-ref network 'gateway))
-               (servers (or (assq-ref network 'name-servers) '())))
+         (or static? persisted?)
+         (let* ((interface (or (assq-ref network 'interface) "eth0"))
+                (kind (or (assq-ref network 'kind) 'ethernet))
+                (wireless? (or persisted? (eq? kind 'wireless)))
+                (servers (or (assq-ref network 'name-servers) '()))
+                (address (assq-ref network 'address))
+                (gateway (assq-ref network 'gateway)))
            (string-append
             "[connection]" "\n"
-            "id=gradus-static" "\n"
-            "type=ethernet" "\n"
+            (format #f "id=~a" (nm-keyfile-name answers)) "\n"
+            (format #f "uuid=~a" (nm-keyfile-uuid answers)) "\n"
+            (format #f "type=~a" (if wireless? "wifi" "ethernet")) "\n"
             (format #f "interface-name=~a" interface) "\n"
             "autoconnect=true" "\n"
-            "\n" "[ipv4]" "\n"
-            "method=manual" "\n"
-            (format #f "address1=~a,~a" address gateway) "\n"
-            (if (null? servers)
-                ""
-                (format #f "dns=~{~a;~}" servers))
+            "\n"
+            (if wireless? "" "[ethernet]\n")
+            (emit-nm-wireless network security)
+            (if (eq? security 'wpa-eap)
+                (string-append (emit-nm-eap (assq-ref network 'eap)) "\n")
+                "")
+            "[ipv4]" "\n"
+            (if static?
+                (string-append
+                 "method=manual" "\n"
+                 (format #f "address1=~a,~a" address gateway) "\n")
+                "method=auto\n")
+            (if (null? servers) "" (format #f "dns=~{~a;~}" servers))
             (if (null? servers) "" "\n")
             "may-fail=false" "\n"
             "\n" "[ipv6]" "\n"
             "method=disabled" "\n")))))
 
+(define (wpa-supplicant-conf answers)
+  "The wpa_supplicant configuration the live session needs to join the network
+the answers name, or #f when they name none.
+
+This file carries the passphrase or the EAP password.  It is handed to
+`wpa_supplicant` as a path, never as an argument, and the caller writes it
+through `with-secret-file`, which keeps it in memory and removes it
+afterwards."
+  (let* ((network (assq-ref answers 'network))
+         (security (and network (assq-ref network 'security)))
+         (ssid (and network (assq-ref network 'ssid))))
+    (and network
+         (memq security '(wpa-psk wpa-eap))
+         (non-empty-string? ssid)
+         (let ((eap (assq-ref network 'eap)))
+           (string-append
+            "ctrl_interface=/var/run/wpa_supplicant" "\n"
+            "network={" "\n"
+            (format #f "    ssid=\"~a\"" ssid) "\n"
+            (cond
+             ((eq? security 'wpa-psk)
+              (string-append
+               "    key_mgmt=WPA-PSK" "\n"
+               (format #f "    psk=\"~a\"" (assq-ref network 'passphrase)) "\n"))
+             (else
+              (let ((method (assq-ref eap 'eap-method))
+                    (inner (assq-ref eap 'eap-inner))
+                    (identity (assq-ref eap 'identity))
+                    (anonymous (assq-ref eap 'anonymous-identity))
+                    (password (assq-ref eap 'password))
+                    (client-cert (assq-ref eap 'client-certificate))
+                    (ca (assq-ref eap 'ca-certificate)))
+                (string-append
+                 "    key_mgmt=WPA-EAP" "\n"
+                 (format #f "    eap=~a" (string-upcase (symbol->string method))) "\n"
+                 (if (memq (string->symbol (string-upcase (symbol->string method)))
+                           '(PEAP TTLS))
+                     (format #f "    phase2=\"auth=~a\"\n"
+                             (string-upcase (symbol->string inner)))
+                     "")
+                 (format #f "    identity=\"~a\"" identity) "\n"
+                 (if anonymous
+                     (format #f "    anonymous_identity=\"~a\"" anonymous) "")
+                 (if anonymous "\n" "")
+                 (if password
+                     (format #f "    password=\"~a\"" password) "")
+                 (if password "\n" "")
+                 (if client-cert
+                     (format #f "    client_cert=\"~a\"" client-cert) "")
+                 (if client-cert "\n" "")
+                 ;; No CA means the server is not verified; the page said so.
+                 (if (non-empty-string? ca)
+                     (format #f "    ca_cert=\"~a\"" ca)
+                     "    # ca_cert omitted: the server is not verified")
+                 "\n"))))
+            "}" "\n")))))
+
+(define (live-join-command answers conf-path)
+  "The argument list that joins the wireless network in ANSWERS, given the path
+of the configuration file holding its secret.
+
+A separate, pure function because the property that matters — no secret in
+any argument — is only testable if the real list can be inspected.  A
+passphrase passed as an argument is visible to every user in `ps' on the live
+medium."
+  (let ((interface (or (assq-ref (assq-ref answers 'network) 'interface)
+                       "wlan0")))
+    (list (system-tool "wpa_supplicant") "-B" "-i" interface "-c" conf-path)))
+
+(define (connect-live-network! answers)
+  "Join the wireless network the answers name, so the install can reach its
+substitutes.  A no-op when the answers name no secured wireless connection.
+
+The secret reaches `wpa_supplicant' through a 0600 file under /dev/shm and is
+deleted when this returns; it is never an argument, so it never appears in
+`ps', and never a log line."
+  (let ((conf (wpa-supplicant-conf answers)))
+    (when conf
+      (let ((interface (or (assq-ref (assq-ref answers 'network) 'interface)
+                           "wlan0")))
+        (log-line "joining the wireless network on ~a" interface)
+        (with-secret-file
+         conf
+         (lambda (path)
+           (unless (zero? (apply run-command/stream
+                                 (live-join-command answers path)))
+             (error "cannot join the wireless network on" interface))))
+        ;; The supplicant associates; an address still has to be asked for.
+        (unless (zero? (run-command/stream (system-tool "dhcpcd") interface))
+          (log-line "no lease arrived on ~a; the network page can still be used"
+                    interface))
+        (log-line "wireless network joined on ~a" interface)))))
+
 (define (install-network-keyfile! answers root)
-  "Write the keyfile for a desktop's static address into ROOT, with the mode
+  "Write the keyfile the answers ask for into ROOT, with the mode
 NetworkManager insists on -- root-owned and readable by no one else, or it is
 ignored.  Nothing is written when the answers do not ask for one."
   (let ((content (nm-keyfile answers)))
     (when content
       (let ((path (string-append root
-                                 "/etc/NetworkManager/system-connections"
-                                 "/gradus-static.nmconnection")))
-        (log-line "static address: NetworkManager keyfile")
+                                 "/etc/NetworkManager/system-connections/"
+                                 (nm-keyfile-name answers)
+                                 ".nmconnection")))
+        (log-line "network credentials: NetworkManager keyfile for the target")
         (unless (zero? (run-command/stream "mkdir" "-p" (dirname path)))
           (error "cannot create the NetworkManager directory" path))
-        (call-with-output-file path
-          (lambda (port) (display content port)))
+        ;; The file must not exist before its mode is set: a `call-with-output-file'
+        ;; creates it 0666-and-umask, and a window where a secret is readable by
+        ;; another user is exactly what this file exists to avoid.
+        (let ((port (open-file path "w")))
+          (chmod path #o600)
+          (display content port)
+          (close-port port))
         (unless (zero? (run-command/stream "chmod" "600" path))
           (error "cannot set the mode of the NetworkManager keyfile" path))
         path))))
@@ -593,14 +893,15 @@ ignored.  Nothing is written when the answers do not ask for one."
 declaration it renders.  ANSWERS-FILE is where the answers are recorded for
 provenance.  Return two values: the declaration path and the device map the
 prepare step read back, which a later re-render needs."
+  (prepare-validated-target (validate-answers answers) root))
+
+(define (prepare-validated-target answers root)
+  "Prepare ROOT from the validated selection without reopening its manifest."
   (log-line "==> [1/4] preparing the target beneath ~a" root)
   (when (eq? (assq-ref (assq-ref answers 'boot) 'bootloader) 'none)
     (log-line "warning: no bootloader will be installed; the machine will not boot unaided"))
-  (let* ((answers (validate-answers answers))
-         ;; Ignored: the point is the side effect, which also refuses a
-         ;; source that is not a certificate before any disk is written.
-         (_ (trust-certificates! answers))
-         (device-map (prepare-target answers))
+  (trust-certificates! answers)
+  (let* ((device-map (prepare-target answers))
          (os (render-answers/devices answers device-map))
          (declaration "/tmp/gradus-declaration.scm"))
     (apply-proxy-environment answers)
@@ -738,11 +1039,19 @@ system."
 (define (install-answers/alist answers answers-file root)
   "Prepare the target from the ANSWERS alist, render, mount and install.
 ANSWERS-FILE is where the answers are (or will be) recorded for provenance."
-  (run-pre-install! answers)
-  (call-with-values
-      (lambda () (prepare-answers/alist answers answers-file root))
-    (lambda (declaration device-map)
-      (install-declaration! answers answers-file root declaration))))
+  ;; Check the original keys before folding the manifest into extra packages.
+  (let ((answers (validate-answers answers)))
+    (run-pre-install! answers)
+    ;; The install needs the network for its substitutes.  Joining it here,
+    ;; after validation and after the operator's own hook, means a bad answer
+    ;; file never touches an interface and a good one reaches the network the
+    ;; answers named.  A no-op for a wired or unsecured connection: the live
+    ;; medium's dhcpcd already covers those.
+    (connect-live-network! answers)
+    (call-with-values
+        (lambda () (prepare-validated-target answers root))
+      (lambda (declaration device-map)
+        (install-declaration! answers answers-file root declaration)))))
 
 (define (install-answers answers-file root)
   "Read ANSWERS-FILE and install the system it describes beneath ROOT."

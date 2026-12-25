@@ -17,6 +17,7 @@
   #:use-module (gnu system keyboard)
   #:use-module (gnu system mapped-devices)
   #:use-module (gnu system file-systems)
+  #:use-module (gnu system linux-initrd)
   #:use-module (gnu system uuid)
   #:use-module (gnu services)
   #:use-module (gnu services base)
@@ -34,6 +35,8 @@
             %esp-label
             render-answers
             render-answers/devices
+            console-font-for
+            with-console-font
             mount-flags mount-options
             root-ssh-permit
             certificate-environment
@@ -42,6 +45,8 @@
             answer-desktop-package-names
             answer-kernel
             answer-kernel-symbol
+            boot-initrd-modules
+            boot-initrd-extras
             answer-environments
             ntp-policy
             desktop-environment?
@@ -87,17 +92,45 @@ lookup finds."
          (format #f "boot.kernel ~a is not a kernel package the declaration can import"
                  kernel)))))
 
+(define (boot-initrd-extras answers)
+  "The drivers `boot-initrd-modules' adds beyond the kernel's own defaults:
+those of the file system holding the store, as this installer's table names
+them, or the empty list when no table has an answer.  A type no table names
+contributes nothing here; `store-driver-warning' is what tells the operator
+about it."
+  (let* ((store (store-file-system answers))
+         (row (and store (fs-lookup (cdr store)))))
+    (if row (fs-capability-kernel-modules row) '())))
+
+(define (boot-initrd-modules answers)
+  "The module list the initrd is declared with: the kernel's own defaults plus
+the drivers for the file system holding the store.
+
+Guix's `base-initrd' appends the drivers of every boot file system it
+recognises, so for ext4, btrfs and xfs the two sources agree and the added
+names change nothing at runtime -- `flat-linux-module-directory' drops the
+duplicate.  Stating them anyway keeps the generated declaration readable on its
+own, and stays correct for a type Guix's own table does not carry, which is
+exactly the case where trusting that table ships an initrd with no driver at
+all."
+  (append (boot-initrd-extras answers)
+          (base-initrd-modules (answer-kernel answers))))
+
 (define (answer-package-names answers)
-  "The package specifications the operator asked for: the named packages plus
-the packages of every selected package group."
-  (let ((software (assq-ref answers 'software)))
-    (append (concatenate (map package-group-packages
-                              (or (assq-ref software 'package-groups) '())))
+  "Return group, extra and manifest specifications in selection order."
+  (let ((software (assq-ref (expand-package-manifest answers) 'software)))
+    (append (append-map package-group-packages
+                        (or (assq-ref software 'package-groups) '()))
             (or (assq-ref software 'extra-packages) '()))))
 
 (define (answer-packages answers)
-  "The packages the operator asked for, as package records."
-  (map specification->package (answer-package-names answers)))
+  "Keep plain package records unless a specification selects an output."
+  (map (lambda (spec)
+         (call-with-values
+             (lambda () (specification->package+output spec #f))
+           (lambda (package output)
+             (if output (list package output) package))))
+       (answer-package-names answers)))
 
 ;; The desktop environments the official Guix installer offers: four arrive
 ;; as system services, the rest as package sets.  The identifiers are the
@@ -613,6 +646,58 @@ removes it there (see `ntp-policy')."
                                          (assq-ref ntp 'servers)))))))
           (else (list (service ntp-service-type))))))
 
+;; The console font that makes a locale's own letters legible on the virtual
+;; terminals, or #f when the default Latin font is already enough.
+;;
+;; %base-services gives every tty %default-console-font, which carries Latin
+;; only: a machine installed for Russian, Greek, Ukrainian and their
+;; neighbours shows tofu on tty1 the moment it boots.  The official installer
+;; answers this the same way (gnu/installer/services.scm), by naming a font
+;; with the Greek and Cyrillic ranges for the locales that need one.
+(define %native-console-font
+  '((el . "LatGrkCyr-8x16")             ; Greek
+    (be . "LatGrkCyr-8x16")             ; Cyrillic below
+    (bg . "LatGrkCyr-8x16")
+    (kk . "LatGrkCyr-8x16")
+    (ky . "LatGrkCyr-8x16")
+    (mk . "LatGrkCyr-8x16")
+    (mn . "LatGrkCyr-8x16")
+    (ru . "LatGrkCyr-8x16")
+    (sr . "LatGrkCyr-8x16")
+    (tg . "LatGrkCyr-8x16")
+    (uk . "LatGrkCyr-8x16")))
+
+(define (console-font-for answers)
+  "The font name the answers' locale needs on the virtual terminals, or #f.
+The locale is `language_TERRITORY.codeset'; only the language decides, because
+script follows the language and not the territory."
+  (let* ((locale (or (assq-ref answers 'locale) "en_US.utf8"))
+         ;; "ru_RU.utf8" -> "ru".  A locale with no territory ("C") has no
+         ;; language to match and falls through to the default font.
+         (language (car (string-split locale (char-set #\_ #\.)))))
+    (and language (not (string-null? language))
+         (assoc-ref %native-console-font (string->symbol language)))))
+
+(define (with-console-font answers services)
+  "SERVICES with the console font the answers' locale needs, or SERVICES
+unchanged when the default Latin font is enough for it.
+
+The list is filtered rather than extended: console-font-service-type extends
+by appending, so a second service carrying the same ttys would provision
+`console-font-tty1' twice and Shepherd would refuse to start.  Replacing the
+value of the service %base-services already supplies keeps one provision per
+tty."
+  (let ((font (console-font-for answers)))
+    (if (not font)
+        services
+        (map (lambda (entry)
+               (if (eq? (service-kind entry) console-font-service-type)
+                   (service console-font-service-type
+                            (map (lambda (pair) (cons (car pair) font))
+                                 (service-value entry)))
+                   entry))
+             services))))
+
 (define (ntp-policy answers)
   "The ntp policy the answers state: `off', `once' or `daemon'.  A missing
 policy, and the schema-1 shorthand `(ntp . #t)', mean the contract's default:
@@ -732,6 +817,7 @@ plain record: nothing is installed by this procedure."
       (timezone (or (assq-ref answers 'timezone) "UTC"))
       (locale (or (assq-ref answers 'locale) "en_US.utf8"))
       (kernel (answer-kernel answers))
+      (initrd-modules (boot-initrd-modules answers))
       (keyboard-layout (answer-keyboard answers))
       (kernel-arguments (or (assq-ref boot 'extra-kernel-arguments) '()))
       (packages (append (answer-packages answers)
@@ -805,22 +891,24 @@ plain record: nothing is installed by this procedure."
                ;; service from the desktop base, so its override clause goes
                ;; with it: a clause naming a service the list does not
                ;; provide would raise.
-               (if (desktop-environment? answers)
-                   (if (memq (ntp-policy answers) '(off once))
-                       (modify-services desktop-base
-                         (guix-service-type config =>
-                                            ((guix-service-for answers)
-                                             config)))
-                       (modify-services desktop-base
-                         (guix-service-type config =>
-                                            ((guix-service-for answers)
-                                             config))
-                         (ntp-service-type config =>
-                                           ((ntp-service-for answers)
-                                            config))))
-                   (modify-services %base-services
-                     (guix-service-type config =>
-                                        ((guix-service-for answers) config))))))
+               (with-console-font
+                answers
+                (if (desktop-environment? answers)
+                    (if (memq (ntp-policy answers) '(off once))
+                        (modify-services desktop-base
+                          (guix-service-type config =>
+                                             ((guix-service-for answers)
+                                              config)))
+                        (modify-services desktop-base
+                          (guix-service-type config =>
+                                             ((guix-service-for answers)
+                                              config))
+                          (ntp-service-type config =>
+                                            ((ntp-service-for answers)
+                                             config))))
+                    (modify-services %base-services
+                      (guix-service-type config =>
+                                         ((guix-service-for answers) config)))))))
       ;; No `groups' field: the default (%base-groups) already carries root,
       ;; wheel and users, and replacing it would strip system accounts of
       ;; theirs.

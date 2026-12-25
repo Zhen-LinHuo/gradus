@@ -258,16 +258,17 @@
 
 (define* (network-row interface method
                       #:key (role "management") (security "none") (ssid "")
+                      (passphrase "") (remember #f) (kind "ethernet")
                       (address "") (gateway "") (dns "")
                       (eap-method "PEAP") (eap-inner "MSCHAPv2")
                       (identity "") (anonymous "") (password "")
                       (client-cert "") (ca ""))
   "A connections-table row, in the layout the page produces: the summary
 cells the table shows (interface, kind, method, role) followed by the detail
-cells the row's own page collects (security, SSID, address, gateway, DNS,
-then the row's 802.1X settings)."
-  (list interface "ethernet" method role
-        security ssid address gateway dns
+cells the row's own page collects (security, SSID, passphrase, remember,
+address, gateway, DNS, then the row's 802.1X settings)."
+  (list interface kind method role
+        security ssid passphrase remember address gateway dns
         eap-method eap-inner identity anonymous password client-cert ca))
 
 (define (apply-network rows)
@@ -294,6 +295,15 @@ then the row's 802.1X settings)."
   (test-equal "the marked row wins, not the first one" "wlp1"
     (assq-ref network 'interface))
   (test-equal "and dhcp carries no address" #f (assq-ref network 'address)))
+
+;; A DHCP row's DNS cell holds what the live environment's lease gave, which
+;; is this machine's resolver and not the target's: dhcpcd in the target takes
+;; its own.  Writing it into the answer produced a file the validator refuses.
+(let* ((w1 (apply-network
+            (list (network-row "eno1" "dhcp" #:dns "10.0.0.53 1.1.1.1"))))
+       (network (assq-ref (wizard-answers w1) 'network)))
+  (test-equal "a dhcp row carries no name-servers"
+    #f (assq-ref network 'name-servers)))
 
 ;; 802.1X: security and the eap section travel with the answer.
 (let* ((w1 (apply-network

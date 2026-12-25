@@ -33,6 +33,7 @@ STEPS = [
     (["Software"], "c"),                   # software: accept
     (["Boot loader"], "c"),                   # boot: accept
     (["Host name"], "c"),                     # network: accept
+    (["Interface:"], "c"),                    # network: the connection on it
     (["User name"], "\r"),                    # users: accept the default name
     (["password"], "pw123456\r" * 4),         # user x2, root x2
     (["Root login over SSH"], "\r"),          # root over SSH: disabled
@@ -40,6 +41,55 @@ STEPS = [
     (["Every partition"], "2\r"),             # gate 1: yes, erase (default is no)
     (["dry run: nothing was written"], None),  # validation mode did its work
 ]
+
+
+def interfaces():
+    """The interfaces the wizard offers, in the order its menu lists them."""
+    return sorted(name for name in os.listdir("/sys/class/net")
+                  if name not in ("lo",)
+                  and not name.startswith(("veth", "tap", "dummy")))
+
+
+def wireless_interface():
+    """The first wireless interface this host has, or None."""
+    for name in interfaces():
+        if os.path.exists(f"/sys/class/net/{name}/wireless"):
+            return name
+    return None
+
+
+def wireless_steps(name):
+    """The same page sequence, with the connection pages answered for NAME.
+
+    The interface menu is walked with `j` rather than jumped to, because the
+    menu is a list of interfaces and the walk must exercise the real
+    selection.  The wireless page then takes security, SSID and passphrase.
+    """
+    rows = interfaces()
+    down = "j" * rows.index(name)
+    out = []
+    for markers, keys in STEPS:
+        if markers != ["Interface:"]:
+            out.append((markers, keys))
+            continue
+        # The wired step accepts the first interface.  The wireless walk
+        # opens the interface menu (Enter on the row), moves to NAME inside
+        # the menu, and accepts there; the form then comes back with that
+        # interface chosen, and Continue closes it.
+        out.append((["Interface:"], "\r"))          # open the interface menu
+        out.append((["Interface"], down + "\r"))    # pick NAME inside it
+        out.append((["Continue"], "c"))             # leave the connection page
+        out.append((["Wireless security"], "\r"))   # open the security menu
+        out.append((["Security", "wpa-psk"], "2\r"))
+        out.append((["Wireless security"], "c"))    # accept the page
+        # The wireless form: every field is a row of the form, so each one is
+        # opened with Enter, edited, and the form returns; then `c' accepts.
+        out.append((["Wireless SSID"], "\r"))
+        out.append((["Type a value"], "ExampleNet\r"))
+        out.append((["Passphrase"], "j\r"))  # move to the next row, open it
+        out.append((["not shown"], "A1b2c3d4e5\r"))
+        out.append((["Keep credentials"], "c"))     # accept page: remember = no
+    return out
 
 
 def spawn():
@@ -75,9 +125,17 @@ def read_until(fd, markers, timeout):
 
 
 def main():
+    steps = STEPS
+    if "--wireless" in sys.argv:
+        name = wireless_interface()
+        if name is None:
+            print("walkthrough OK: no wireless interface on this host; "
+                  "the wireless page needs one")
+            return 0
+        steps = wireless_steps(name)
     pid, fd = spawn()
     seen = b""
-    for i, (markers, keys) in enumerate(STEPS):
+    for i, (markers, keys) in enumerate(steps):
         hit, buf = read_until(fd, markers, 90 if i == 0 else 45)
         seen += buf
         if hit is None:
@@ -98,6 +156,13 @@ def main():
     if "-> /" not in text:
         sys.stderr.write("FAIL: the console front end printed no plan\n")
         sys.stderr.write(text[-800:] + "\n")
+        return 1
+    if "--wireless" in sys.argv and "wireless" not in text.lower():
+        sys.stderr.write("FAIL: the plan does not name a wireless connection\n")
+        sys.stderr.write(text[-800:] + "\n")
+        return 1
+    if "A1b2c3d4e5" in text:
+        sys.stderr.write("FAIL: the passphrase appears in the console output\n")
         return 1
     print("walkthrough OK: all pages reached, a plan printed, nothing written")
     return 0

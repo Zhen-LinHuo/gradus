@@ -581,6 +581,30 @@ field, so both shapes are unwrapped here — no front end should have to."
              ,@(let ((text (and review (review-declaration-text review))))
                  (if text `((declaration ,text)) '())))))
 
+(define (api-review-save state body)
+  "Save the prepared declaration and the answers to a directory the operator
+names (docs/contract.md §5).  Refused before anything is prepared: there is
+no declaration to save.  The directory comes from the operator, not from a
+config: it is a path on a mounted medium."
+  (let* ((request (and body (read-xml body)))
+         (directory (and request (sexp-text request 'directory))))
+    (cond
+     ((not (and (string? directory) (not (string-null? directory))))
+      (error-body 400 "saving needs a directory"))
+     ((path-traversal? directory)
+      (error-body 400 "the directory may not contain .."))
+     ((not (review-prepared? (server-state-review state)))
+      (error-body 409 "nothing has been prepared; there is no declaration to save"))
+     (else
+      (catch #t
+        (lambda ()
+          (let ((written (review-save (server-state-review state) directory)))
+            (xml-body `(saved ,@(map (lambda (path)
+                                       `(file (path ,path)))
+                                     written)))))
+        (lambda (key . args)
+          (error-body 500 (format #f "cannot save: ~a" args))))))))
+
 (define (api-install-begin state)
   ;; The first of the two confirmations the contract requires: this erases
   ;; the target.  Preparing is the mount and the render, not the install.
@@ -701,6 +725,8 @@ reaches the parser, then route; nothing else."
       (api-jump state body))
      ((and (eq? method 'GET) (string=? path "/api/review"))
       (api-review state))
+     ((and (eq? method 'POST) (string=? path "/api/review/save"))
+      (api-review-save state body))
      ((and (eq? method 'POST) (string=? path "/api/install/begin"))
       (api-install-begin state))
      ((and (eq? method 'POST) (string=? path "/api/install/run"))

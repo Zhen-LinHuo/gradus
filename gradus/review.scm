@@ -13,9 +13,11 @@
 (define-module (gradus review)
   #:use-module (ice-9 textual-ports)
   #:use-module (gradus install)
+  #:use-module (gradus answers)
   #:use-module (gradus render)
   #:use-module (gradus serialize)
   #:use-module (guix records)
+  #:use-module (guix build utils)
   #:use-module (srfi srfi-1)
   #:export (<review>?
             review-answers
@@ -28,6 +30,7 @@
             review-summary
             review-hand-edited?
             review-declaration-text
+            review-save
             review-check
             review-install))
 
@@ -158,10 +161,31 @@ accounts, system."
                          (or (file-ref 'timezone) (assq-ref answers 'timezone) "?")
                          (or (file-ref 'locale) (assq-ref answers 'locale) "?")
                          (or (file-ref 'keyboard)
+                             ;; docs/contract.md: `keyboard' is a string, not
+                             ;; an association list.  Reading it as one always
+                             ;; yielded #f, so the review showed "keyboard ?"
+                             ;; for every answers file.  Accept the older
+                             ;; (layout . "us") shape too rather than turning
+                             ;; a legacy file into a question mark.
                              (let ((k (assq-ref answers 'keyboard)))
-                               (and k (assq-ref k 'layout)))
+                               (cond ((string? k) k)
+                                     ((pair? k) (or (assq-ref k 'layout) #f))
+                                     (else #f)))
                              "?")
-                         (if (assq-ref answers 'ntp) "on" "off")))))))
+                         ;; docs/contract.md: the policy is one of off, once
+                         ;; or daemon, and the servers are used only when it is
+                         ;; daemon.  "on"/"off" hid which of the three was
+                         ;; chosen and what it would synchronise against.
+                         (let ((ntp (assq-ref answers 'ntp)))
+                           (cond ((not ntp) "off")
+                                 ((eq? (assq-ref ntp 'policy) 'off) "off")
+                                 ((eq? (assq-ref ntp 'policy) 'once) "once")
+                                 (else
+                                  (let ((servers (assq-ref ntp 'servers)))
+                                    (if (pair? servers)
+                                        (format #f "daemon (~a)"
+                                                (string-join servers ", "))
+                                        "daemon")))))))))))
 
 (define (review-summary state answers)
   "The summary rows for the current state as (key . value) pairs.  The
@@ -174,6 +198,30 @@ prepared state reads the declaration file; the initial state reads ANSWERS."
 view and the editor both read this, so what is shown is what is on disk."
   (and (review-prepared? state)
        (file-content (review-declaration state))))
+
+(define (review-save state directory)
+  "Write the declaration and the answers into DIRECTORY, which the operator
+names -- a mounted medium, a USB stick, a path on an NFS share.  docs/contract.md
+§5: saving is how a reviewed configuration leaves the installer and reaches a
+repository, so both files are written as they are and neither is reformatted.
+
+The answers are written as an answer file this installer reads back, not as a
+record of what happened: the provenance of an install is a different artefact
+and lives on the target.  Returns the two paths written."
+  (unless (review-prepared? state)
+    (error "nothing has been prepared; there is no declaration to save"))
+  (mkdir-p directory)
+  (let* ((declaration (review-declaration state))
+         (answers-file (string-append directory "/answers.scm")))
+    ;; The declaration goes byte for byte: a saved copy that differs from the
+    ;; one on the target would be a second truth.
+    (copy-file declaration
+               (string-append directory "/config.scm"))
+    (call-with-output-file answers-file
+      (lambda (port)
+        (write (review-answers state) port)
+        (newline port)))
+    (list (string-append directory "/config.scm") answers-file)))
 
 (define (review-check state)
   "Read the declaration as a whole: #f when it is a system declaration this
@@ -193,9 +241,18 @@ a hand edit, before the install is confirmed."
 installed, so a hand edit is part of the system, not the answers.  The
 pre-install script runs first, before anything is written, the way the
 unattended path orders it (docs/contract.md, scripts): the interactive path
-stores the same script, so it would otherwise silently never run."
-  (run-pre-install! (review-answers state))
-  (install-declaration! (review-answers state)
-                        (review-answers-file state)
-                        (review-root state)
-                        (review-declaration state)))
+stores the same script, so it would otherwise silently never run.
+
+The wireless join happens here too: both interactive front ends install
+through this function, and a secured wireless network is reachable only if
+the live session joins it.  Keeping the join on the unattended path alone
+would make the wizard unable to install over the very network it collected."
+  ;; Validate first, the way the unattended path does: a bad answer must not
+  ;; touch an interface before it is refused.
+  (let ((answers (validate-answers (review-answers state))))
+    (run-pre-install! answers)
+    (connect-live-network! answers)
+    (install-declaration! answers
+                          (review-answers-file state)
+                          (review-root state)
+                          (review-declaration state))))

@@ -18,6 +18,7 @@
              (gnu services desktop)
              (gnu services networking)
              (gradus render)
+             (gradus config)
              (gradus wizard))
 
 (define runner (test-runner-simple))
@@ -138,6 +139,49 @@
       (and (member "/dev/pts" points)
            (member "/dev/shm" points)
            (member "/sys/kernel/debug" points))))
+
+    ;; %base-services gives every tty %default-console-font, which across
+    ;; Guix's Unifont-APL8x16 subset carries no Cyrillic at all: a machine
+    ;; installed for Russian boots to tofu on tty1.  The official installer
+    ;; names LatGrkCyr-8x16 for those locales (gnu/installer/services.scm), and
+    ;; so does this one.
+    (test-equal "a Russian locale gets a console font with Cyrillic"
+      "LatGrkCyr-8x16" (console-font-for '((locale . "ru_RU.utf8"))))
+    (test-equal "a Greek locale gets the same font"
+      "LatGrkCyr-8x16" (console-font-for '((locale . "el_GR.utf8"))))
+    (test-equal "a Ukrainian locale gets it too"
+      "LatGrkCyr-8x16" (console-font-for '((locale . "uk_UA.utf8"))))
+    (test-assert "a Latin locale keeps the default console font"
+      (not (console-font-for '((locale . "en_US.utf8")))))
+    (test-assert "a CJK locale keeps it as well"
+      (not (console-font-for '((locale . "zh_CN.utf8")))))
+
+    (test-assert "the rendered services carry the locale's console font"
+      (let ((services (operating-system-services
+                       (render-answers (with-key 'locale "ru_RU.utf8")))))
+        (any (lambda (entry)
+               (and (eq? (service-kind entry) console-font-service-type)
+                    (every (lambda (pair)
+                             (equal? (cdr pair) "LatGrkCyr-8x16"))
+                           (service-value entry))))
+             services)))
+
+    (test-assert "and a Latin locale still renders exactly one font per tty"
+      (let ((fonts (filter (lambda (entry)
+                             (eq? (service-kind entry) console-font-service-type))
+                           (operating-system-services os))))
+        (and (= 1 (length fonts))
+             (= 6 (length (service-value (car fonts)))))))
+
+  ;; The mount plan has to carry the flags, because a flag decides HOW to
+  ;; mount: %base-file-systems carries /gnu/store as a bind of the live store,
+  ;; and `mount -t none /gnu/store …' would ask for a driver called none.
+  (test-assert "the mount plan keeps the bind flag of /gnu/store"
+    (let* ((plan (configuration-plan os))
+           (fs (find (lambda (entry)
+                       (string=? "/gnu/store" (assq-ref entry 'mount-point)))
+                     (assq-ref plan 'file-systems))))
+      (and fs (memq 'bind-mount (assq-ref fs 'flags)))))
 
   ;; A data volume may legitimately declare /gnu/store itself; the bind mount
   ;; from %base-file-systems then stays out (#108).

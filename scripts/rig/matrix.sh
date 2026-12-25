@@ -11,6 +11,15 @@
 #
 # Firmware and storage are the axes that break installers (docs/testing.md,
 # "Coverage matrix"); they are the cells listed here.
+#
+# Run this with the HOST's guix on PATH: `guix shell -q make python qemu
+# util-linux openssl -- sh scripts/rig/matrix.sh ...`, with `guix` left out of
+# the outer shell.  `make iso` builds the medium with whatever `guix` it finds,
+# and a guix package from an outer shell resolves the live system's own guix
+# to an older revision whose cryptsetup-static will not link -- a failure that
+# shows up only in luks-bios, in the install phase, as a builder error.
+# `openssl` is for gen-v2-fixture.sh, which makes a real certificate for the
+# schema-2 cell; without it that cell exits 127 before it writes anything.
 set -eu
 ROOT=$(CDPATH= cd -- "$(dirname -- "$0")/../.." && pwd)
 OUT="$ROOT/.build/matrix"
@@ -27,6 +36,10 @@ ovmf() {
                  "$p/share/firmware/ovmf_vars_x64.bin"
 }
 
+# `@ROOT@' is replaced with $ROOT after the list is read: the list is a
+# single-quoted here-document, so a "$ROOT" written inside it stays literal and
+# reaches `env' as a path under / — the v2 cell then failed with exit 127 (no
+# such file) before it started.
 CELLS='
 ext4-bios|SMP=8|ext4|bios
 ext4-uefi|SMP=8|ext4|uefi
@@ -44,8 +57,9 @@ cache-bios|SMP=8 CACHE=1|ext4|bios
 # UEFI with an msdos table is deliberately unsupported: the firmware finds its
 # loader through a GPT entry, so answers.scm refuses the combination and the
 # unit test covers it.  BIOS is the side that may use either table.
-v2-bios|SMP=8 GEN='"$ROOT"'/scripts/rig/gen-answers-v2.sh FIXTURE='"$ROOT"'/scripts/rig/gen-v2-fixture.sh DISK2=6G|ext4|bios
+v2-bios|SMP=8 GEN=@ROOT@/scripts/rig/gen-answers-v2.sh FIXTURE=@ROOT@/scripts/rig/gen-v2-fixture.sh DISK2=6G|ext4|bios
 '
+CELLS=$(printf '%s\n' "$CELLS" | sed "s|@ROOT@|$ROOT|g")
 
 passed() {
   [ -f "$SUMMARY" ] && grep -q "^$1 PASS" "$SUMMARY"
@@ -78,6 +92,12 @@ printf '%s\n' "$CELLS" | while IFS='|' read -r name envv fs fw; do
   if [ $status -eq 0 ]; then
     printf '%-12s PASS  %4dm%02ds  %s\n' "$name" $((took/60)) $((took%60)) "$(date -Is)" >> "$SUMMARY"
     echo "$name PASS (${took}s)"
+  elif [ $status -eq 75 ]; then
+    # 75 = the rig found the matrix lock held and skipped the cell.  Not a
+    # pass (it never ran) and not a failure (nothing was wrong with it); the
+    # summary must say so or a skipped cell reads as a green one.
+    printf '%-12s SKIP  %4dm%02ds  %s  (matrix lock held)\n' "$name" $((took/60)) $((took%60)) "$(date -Is)" >> "$SUMMARY"
+    echo "$name SKIP (${took}s)"
   else
     printf '%-12s FAIL  %4dm%02ds  %s  see %s.log\n' "$name" $((took/60)) $((took%60)) "$(date -Is)" "$name" >> "$SUMMARY"
     echo "$name FAIL (${took}s)"

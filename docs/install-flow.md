@@ -32,6 +32,12 @@ Two structural notes:
 
 ### Finishing the target
 
+Before target preparation, the installer validates and resolves the optional
+`software.manifest` as data. Only after that succeeds does it run the
+pre-install script, so a bad package list cannot leave the live environment
+partly changed. The resolved package specifications are carried into the
+declaration; the installer does not need to reopen the manifest later.
+
 Stage 10 does not end when the last file is written. The target is unmounted
 and then settled with the tool its file system type names — ext2/3/4 run
 `e2fsck -fy`, btrfs and xfs are done by the clean unmount alone — and only
@@ -187,8 +193,8 @@ Borrowed from both reference installers: a summary that is complete enough to
 catch a mistake before it is written to disk. Ours adds two lines they cannot
 show:
 
-1. The full `config.scm`, editable, with a diff against the profile it started
-   from.
+1. The full `config.scm`, editable, so a hand edit is part of what gets
+   installed rather than a change made behind the review's back.
 2. The exact sources that will be used — channels, substitute servers, proxy —
    because those are the decisions that are hardest to notice after the fact.
 

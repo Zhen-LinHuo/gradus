@@ -292,6 +292,10 @@ each channel resolved to in provenance.
       install rig answers whether the route works. The bootloader wiring waits
       on upstream — three proposals are open, and signing has to survive every
       `guix system reconfigure`, which is upstream's code path.
+- [ ] Future — programmable Guix manifests, including user-defined packages
+      and manifest logic, with a design that keeps the installed declaration
+      usable after the source manifest or installation medium is gone. The
+      current `software.manifest` remains a declarative package list.
 
 ## Non-goals
 
