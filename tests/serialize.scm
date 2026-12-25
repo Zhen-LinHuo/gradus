@@ -560,4 +560,27 @@
     ;; hashes); what must never appear is the secret the answer carried.
     (not (string-contains text "s3cret"))))
 
+;; The file must say everything the rendered record says about its file
+;; systems, because the two are read by different programs: the review reads
+;; the record, `guix system init' reads the file.  A field the writer drops
+;; falls back to the record's default, and those defaults are not neutral --
+;; efivarfs on a BIOS machine cannot mount at all, and only `mount-may-fail?
+;; #t' keeps that from stopping the boot at four seconds with no message
+;; naming the cause.
+(test-assert "the declaration keeps the fields a file system was given"
+  (let ((text (serialize-answers answers device-map)))
+    (and (string-contains text "(mount-may-fail? #t)")
+         (string-contains text "(check? #f)")
+         (string-contains text "(create-mount-point? #t)"))))
+
+(test-assert "a file system with default fields stays quiet"
+  (let* ((text (serialize-answers answers device-map))
+         (start (string-contains text "(mount-point \"/\")"))
+         (end (string-contains text "(mount-point" (+ start 1)))
+         (root (substring text start end)))
+    ;; The root file system is written with the defaults left out: a
+    ;; declaration that spells out `(check? #t)' for every entry buries what
+    ;; the operator actually chose.
+    (not (string-contains root "mount-may-fail?"))))
+
 (exit (if (zero? (test-runner-fail-count runner)) 0 1))

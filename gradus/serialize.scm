@@ -223,6 +223,34 @@ carry is absent from the alist; a file that is not a declaration raises."
         (format port "      (flags '~s)~%" flags))
       (when (and options (string? options) (not (string-null? options)))
         (format port "      (options ~s)~%" options)))
+    ;; The remaining fields are not decoration.  `%base-file-systems' sets them
+    ;; per entry and their defaults are not neutral: `check?' defaults to #t and
+    ;; `create-mount-point?' to #f, so a pseudo file system written back without
+    ;; them asks to be fsck'd and refuses to be created.  A BIOS machine has no
+    ;; EFI runtime, so efivarfs cannot mount at all -- `mount-may-fail? #t' is
+    ;; what keeps that from stopping the boot.  Dropping it here stopped the
+    ;; machine at four seconds with no message naming the cause.
+    (let ((mount? (file-system-mount? fs))
+          (may-fail (file-system-mount-may-fail? fs))
+          (needed (file-system-needed-for-boot? fs))
+          (check (file-system-check? fs))
+          (skip-check (file-system-skip-check-if-clean? fs))
+          (repair (file-system-repair fs))
+          (create (file-system-create-mount-point? fs)))
+      (unless (eq? mount? #t)
+        (format port "      (mount? ~s)~%" mount?))
+      (when may-fail
+        (format port "      (mount-may-fail? #t)~%"))
+      (when needed
+        (format port "      (needed-for-boot? #t)~%"))
+      (unless (eq? check #t)
+        (format port "      (check? ~s)~%" check))
+      (unless (eq? skip-check #t)
+        (format port "      (skip-check-if-clean? ~s)~%" skip-check))
+      (unless (eq? repair 'preen)
+        (format port "      (repair ~s)~%" repair))
+      (when create
+        (format port "      (create-mount-point? #t)~%")))
     ;; The boot file systems are the ones the initrd mounts, and it opens only
     ;; the mappings they depend on.  A root that names no mapping leaves the
     ;; volume group inactive, and the machine stops in the initrd saying the
