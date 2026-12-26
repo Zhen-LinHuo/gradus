@@ -1048,19 +1048,21 @@
 <span class="w">  </span><span class="p">(</span><span class="nf">kernel</span><span class="w"> </span><span class="o">.</span><span class="w"> </span><span class="nv">linux-libre</span><span class="p">)</span>
 <span class="w">  </span><span class="p">(</span><span class="nf">extra-kernel-arguments</span><span class="w"> </span><span class="o">.</span><span class="w"> </span><span class="p">(</span><span class="s">"console=ttyS0,115200"</span><span class="p">))</span>
 <span class="w">  </span><span class="p">(</span><span class="nf">timeout</span><span class="w"> </span><span class="o">.</span><span class="w"> </span><span class="mi">5</span><span class="p">)</span><span class="w">                     </span><span class="c1">; -1 无限期等待</span>
-<span class="w">  </span><span class="p">(</span><span class="nf">stop-at-menu</span><span class="w"> </span><span class="o">.</span><span class="w"> </span><span class="no">#f</span><span class="p">)</span>
-<span class="w">  </span><span class="p">(</span><span class="nf">default-entry</span><span class="w"> </span><span class="o">.</span><span class="w"> </span><span class="mi">0</span><span class="p">)</span>
-<span class="w">  </span><span class="p">(</span><span class="nf">update-nvram</span><span class="w"> </span><span class="o">.</span><span class="w"> </span><span class="no">#t</span><span class="p">)</span>
+<span class="w">  </span><span class="p">(</span><span class="nf">default-entry</span><span class="w"> </span><span class="o">.</span><span class="w"> </span><span class="mi">0</span><span class="p">)</span><span class="w">                </span><span class="c1">; 非负菜单索引</span>
+<span class="w">  </span><span class="p">(</span><span class="nf">update-nvram</span><span class="w"> </span><span class="o">.</span><span class="w"> </span><span class="no">#t</span><span class="p">)</span><span class="w">                </span><span class="c1">; EFI 下 #f 使用可移动介质路径；BIOS 忽略此项</span>
+<span class="w">  </span><span class="p">(</span><span class="nf">terminal-outputs</span><span class="w"> </span><span class="o">.</span><span class="w"> </span><span class="p">(</span><span class="nf">console</span><span class="w"> </span><span class="nv">serial</span><span class="p">))</span>
+<span class="w">  </span><span class="p">(</span><span class="nf">terminal-inputs</span><span class="w"> </span><span class="o">.</span><span class="w"> </span><span class="p">(</span><span class="nf">serial</span><span class="p">))</span>
 <span class="w">  </span><span class="p">(</span><span class="nf">serial-unit</span><span class="w"> </span><span class="o">.</span><span class="w"> </span><span class="mi">0</span><span class="p">)</span><span class="w">                 </span><span class="c1">; ttyS0；GRUB 开口前两者都需要</span>
-<span class="w">  </span><span class="p">(</span><span class="nf">serial-speed</span><span class="w"> </span><span class="o">.</span><span class="w"> </span><span class="mi">115200</span><span class="p">)</span>
-<span class="w">  </span><span class="p">(</span><span class="nf">keep-generations</span><span class="w"> </span><span class="o">.</span><span class="w"> </span><span class="mi">5</span><span class="p">))</span>
+<span class="w">  </span><span class="p">(</span><span class="nf">serial-speed</span><span class="w"> </span><span class="o">.</span><span class="w"> </span><span class="mi">115200</span><span class="p">))</span>
 
 <span class="w"> </span><span class="p">(</span><span class="nf">network</span>
-<span class="w">  </span><span class="p">(</span><span class="nf">management</span><span class="w"> </span><span class="o">.</span><span class="w"> </span><span class="nv">static</span><span class="p">)</span><span class="w">             </span><span class="c1">; dhcp | static</span>
-<span class="w">  </span><span class="p">(</span><span class="nf">interface</span><span class="w"> </span><span class="o">.</span><span class="w"> </span><span class="s">"eno1"</span><span class="p">)</span>
-<span class="w">  </span><span class="p">(</span><span class="nf">address</span><span class="w"> </span><span class="o">.</span><span class="w"> </span><span class="s">"192.0.2.10/24"</span><span class="p">)</span>
-<span class="w">  </span><span class="p">(</span><span class="nf">gateway</span><span class="w"> </span><span class="o">.</span><span class="w"> </span><span class="s">"192.0.2.1"</span><span class="p">)</span>
-<span class="w">  </span><span class="p">(</span><span class="nf">name-servers</span><span class="w"> </span><span class="o">.</span><span class="w"> </span><span class="p">(</span><span class="s">"192.0.2.53"</span><span class="w"> </span><span class="s">"1.1.1.1"</span><span class="p">)))</span>
+<span class="w">  </span><span class="p">(</span><span class="nf">management</span><span class="w"> </span><span class="o">.</span><span class="w"> </span><span class="nv">dhcp</span><span class="p">)</span><span class="w">               </span><span class="c1">; dhcp | static</span>
+<span class="w">  </span><span class="p">(</span><span class="nf">kind</span><span class="w"> </span><span class="o">.</span><span class="w"> </span><span class="nv">wireless</span><span class="p">)</span><span class="w">                 </span><span class="c1">; ethernet | wireless</span>
+<span class="w">  </span><span class="p">(</span><span class="nf">interface</span><span class="w"> </span><span class="o">.</span><span class="w"> </span><span class="s">"wlp1s0"</span><span class="p">)</span>
+<span class="w">  </span><span class="p">(</span><span class="nf">security</span><span class="w"> </span><span class="o">.</span><span class="w"> </span><span class="nv">wpa-psk</span><span class="p">)</span><span class="w">              </span><span class="c1">; none | wpa-psk | wpa-eap</span>
+<span class="w">  </span><span class="p">(</span><span class="nf">ssid</span><span class="w"> </span><span class="o">.</span><span class="w"> </span><span class="s">"ExampleNet"</span><span class="p">)</span>
+<span class="w">  </span><span class="p">(</span><span class="nf">passphrase</span><span class="w"> </span><span class="o">.</span><span class="w"> </span><span class="s">"[REDACTED]"</span><span class="p">)</span><span class="w">       </span><span class="c1">; 默认只在安装期间使用</span>
+<span class="w">  </span><span class="p">(</span><span class="nf">persist-credentials</span><span class="w"> </span><span class="o">.</span><span class="w"> </span><span class="no">#f</span><span class="p">))</span><span class="w">       </span><span class="c1">; 明确为 #t 才写入 root-only 配置</span>
 
 <span class="w"> </span><span class="p">(</span><span class="nf">users</span>
 <span class="w">  </span><span class="p">((</span><span class="nf">name</span><span class="w"> </span><span class="o">.</span><span class="w"> </span><span class="s">"alice"</span><span class="p">)</span>
@@ -1098,6 +1100,34 @@ BIOS 启动分区，msdos 上把 GRUB 嵌入 MBR 之后的间隙。</p>
 <li><code>software.package-groups</code> 命名安装器自带的包组。每个包组都是一个 Guix manifest
   文件，机器也可以单独用 <code>guix package -m &lt;file&gt;</code> 消费它；未知名称是错误，
   该组的包会加入 <code>software.extra-packages</code> 中列出的具名包。</li>
+<li><code>software.manifest</code> 是可选的声明式包清单文件路径，格式为 Guix manifest
+  形式，例如 <code>(specifications-&gt;manifest (list "hello" "git"))</code>。该键最多出现一次。
+  Gradus 在运行安装前脚本或准备目标磁盘之前读取清单，逐项解析包规格，不执行
+  清单中的代码。Gradus 按清单顺序将包规格追加到包组和
+  <code>software.extra-packages</code> 之后。相对路径以安装器的当前工作目录为基准，
+  而非答案文件所在目录。生成的声明直接包含包规格，保留版本和输出后缀，
+  安装后不依赖该文件。任意 Scheme manifest 不受支持。</li>
+<li><code>network.kind</code> 区分有线连接与无线连接，取 <code>ethernet</code>、<code>wireless</code>、<code>bond</code> 或
+  <code>bridge</code>——即页面检测所能报告的种类；省略时默认为 <code>ethernet</code>。
+  <code>network.security</code> 选择 <code>none</code>、<code>wpa-psk</code> 或 <code>wpa-eap</code>；带安全认证的
+  无线连接必须有 SSID。WPA-PSK 口令和 EAP 口令都是答案中的秘密值：
+  它们可供 live 安装器使用，但绝不写入 <code>/etc/config.scm</code>、Guix Store、
+  命令行或安装记录。</li>
+<li><code>network.name-servers</code> 属于静态寻址。使用 DHCP 的无头目标从租约取得
+  解析器，而生成的 <code>dhcpcd-service-type</code> 没有 DNS 设置，因此 DHCP 连接上的
+  服务器列表会被拒绝，而不是读取后丢弃。</li>
+<li><code>network.persist-credentials</code> 默认为 <code>#f</code>。为 <code>#f</code> 时，凭据只存在于
+  live 安装会话，安装完成后丢弃；目标若需要连接配置，只保留不含秘密的
+  配置并在需要时重新索取。明确设为 <code>#t</code> 时，Gradus 将所选的
+  NetworkManager 连接配置写入 <code>/etc/NetworkManager/system-connections/</code>，
+  文件由 root 拥有且模式为 <code>0600</code>，使目标机能够自动重连。审阅页显示
+  所选策略，但绝不显示秘密本身。持久化要求桌面 profile，因为读取该配置的
+  是 NetworkManager；无头目标通过 <code>dhcpcd</code> 或 <code>static-networking</code> 提供连接，
+  遇到 <code>#t</code> 会明确拒绝，而不是留下一个没有服务读取的文件。</li>
+<li><code>wpa-eap</code> 的 <code>network.eap</code> 携带 EAP 方法、身份、可选匿名身份、口令或
+  客户端证书以及 CA 证书选择。CA 为 <code>#f</code> 时允许继续，但必须明确警告
+  认证服务器身份不会被校验。同一持久化策略适用于 EAP 口令；证书路径
+  只作为 NetworkManager keyfile 的引用写入，不进入系统声明。</li>
 <li><code>desktop.environments</code> 命名官方 Guix 安装器提供的环境：<code>gnome</code>、<code>xfce</code>、<code>mate</code>
   与 <code>plasma</code> 作为系统服务到来，<code>icewm</code>、<code>openbox</code>、<code>awesome</code>、<code>i3</code>、<code>ratpoison</code>、
   <code>exwm</code> 与 <code>sway</code> 作为包集合到来。未知名称是错误，<code>desktop</code> 内部的未知键同样是错误。
@@ -1106,10 +1136,18 @@ BIOS 启动分区，msdos 上把 GRUB 嵌入 MBR 之后的间隙。</p>
   省略的键取文档化的默认值。</li>
 <li><code>erase</code> 默认为 <code>#f</code>。数据卷绝不被隐式格式化；每个卷携带自己的 <code>erase?</code> 标志，
   <code>storage.mounts</code> 中的每块盘携带自己的 <code>erase</code> —— 一份同意绝不覆盖两块盘。</li>
-<li><code>bootloader</code> 可以是 <code>none</code>。此时不安装任何引导器，既有的引导器保持不动；
-  渲染器省略该字段，审阅阶段直陈这台机器不会自行启动。</li>
+<li><code>boot.timeout</code> 默认为 5 秒，0 表示立即启动，-1 表示无限期等待。
+  旧答案中的 <code>boot.stop-at-menu</code> 为 <code>#t</code> 时优先使用 -1；为 <code>#f</code> 或省略时按 <code>timeout</code> 执行。</li>
+<li>Gradus 读取旧答案中的 <code>boot.keep-generations</code> 时提示该数量不生效。
+  它不限制引导菜单中的历史代，也不启用自动升级或删除系统代。</li>
+<li>当 <code>bootloader</code> 为 <code>none</code> 时，声明中仍须写入 <code>(bootloader #f)</code>，因为该字段没有默认值。
+  Gradus 向 <code>guix system init</code> 传入 <code>--no-bootloader</code>，保留现有引导器不变。
+  审阅阶段会提醒操作者，这台机器无法自行启动。</li>
 <li>替代服务的 <code>kind</code> 决定是否需要密钥。<code>mirror</code> 提供由原构建者签名的官方 store
   路径，不需要新密钥；<code>builder</code> 为自己的产物签名，必须携带一个。</li>
+<li><code>network.interface</code> 是内核接口名：不超过 15 个字符，不含空白，也不含 <code>/</code> 与 <code>:</code>。
+  它被原样写入 NetworkManager 的 keyfile 与 <code>wpa_supplicant</code> 命令行，因此一个能
+  携带换行的名字注入的是一条 keyfile 设置，而不是指名一个设备。</li>
 <li>安装器不写的值就不读回：答案文件是操作者的，安装器绝不改写它以求一致。</li>
 <li>渲染器是确定性的：同一版本下，同一份答案文件与同一配置产生同一份声明。</li>
 <li>加密在安装器无法兑现之处、在任何写盘之前被拒绝：<code>lvm</code> 存储下，以及与交换分区

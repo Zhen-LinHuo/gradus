@@ -1060,19 +1060,21 @@ silently partly applied.</p>
 <span class="w">  </span><span class="p">(</span><span class="nf">kernel</span><span class="w"> </span><span class="o">.</span><span class="w"> </span><span class="nv">linux-libre</span><span class="p">)</span>
 <span class="w">  </span><span class="p">(</span><span class="nf">extra-kernel-arguments</span><span class="w"> </span><span class="o">.</span><span class="w"> </span><span class="p">(</span><span class="s">"console=ttyS0,115200"</span><span class="p">))</span>
 <span class="w">  </span><span class="p">(</span><span class="nf">timeout</span><span class="w"> </span><span class="o">.</span><span class="w"> </span><span class="mi">5</span><span class="p">)</span><span class="w">                     </span><span class="c1">; -1 waits indefinitely</span>
-<span class="w">  </span><span class="p">(</span><span class="nf">stop-at-menu</span><span class="w"> </span><span class="o">.</span><span class="w"> </span><span class="no">#f</span><span class="p">)</span>
-<span class="w">  </span><span class="p">(</span><span class="nf">default-entry</span><span class="w"> </span><span class="o">.</span><span class="w"> </span><span class="mi">0</span><span class="p">)</span>
-<span class="w">  </span><span class="p">(</span><span class="nf">update-nvram</span><span class="w"> </span><span class="o">.</span><span class="w"> </span><span class="no">#t</span><span class="p">)</span>
+<span class="w">  </span><span class="p">(</span><span class="nf">default-entry</span><span class="w"> </span><span class="o">.</span><span class="w"> </span><span class="mi">0</span><span class="p">)</span><span class="w">                </span><span class="c1">; non-negative menu index</span>
+<span class="w">  </span><span class="p">(</span><span class="nf">update-nvram</span><span class="w"> </span><span class="o">.</span><span class="w"> </span><span class="no">#t</span><span class="p">)</span><span class="w">                </span><span class="c1">; EFI: #f uses the removable path; BIOS ignores it</span>
+<span class="w">  </span><span class="p">(</span><span class="nf">terminal-outputs</span><span class="w"> </span><span class="o">.</span><span class="w"> </span><span class="p">(</span><span class="nf">console</span><span class="w"> </span><span class="nv">serial</span><span class="p">))</span>
+<span class="w">  </span><span class="p">(</span><span class="nf">terminal-inputs</span><span class="w"> </span><span class="o">.</span><span class="w"> </span><span class="p">(</span><span class="nf">serial</span><span class="p">))</span>
 <span class="w">  </span><span class="p">(</span><span class="nf">serial-unit</span><span class="w"> </span><span class="o">.</span><span class="w"> </span><span class="mi">0</span><span class="p">)</span><span class="w">                 </span><span class="c1">; ttyS0; both are needed before GRUB talks</span>
-<span class="w">  </span><span class="p">(</span><span class="nf">serial-speed</span><span class="w"> </span><span class="o">.</span><span class="w"> </span><span class="mi">115200</span><span class="p">)</span>
-<span class="w">  </span><span class="p">(</span><span class="nf">keep-generations</span><span class="w"> </span><span class="o">.</span><span class="w"> </span><span class="mi">5</span><span class="p">))</span>
+<span class="w">  </span><span class="p">(</span><span class="nf">serial-speed</span><span class="w"> </span><span class="o">.</span><span class="w"> </span><span class="mi">115200</span><span class="p">))</span>
 
 <span class="w"> </span><span class="p">(</span><span class="nf">network</span>
-<span class="w">  </span><span class="p">(</span><span class="nf">management</span><span class="w"> </span><span class="o">.</span><span class="w"> </span><span class="nv">static</span><span class="p">)</span><span class="w">             </span><span class="c1">; dhcp | static</span>
-<span class="w">  </span><span class="p">(</span><span class="nf">interface</span><span class="w"> </span><span class="o">.</span><span class="w"> </span><span class="s">"eno1"</span><span class="p">)</span>
-<span class="w">  </span><span class="p">(</span><span class="nf">address</span><span class="w"> </span><span class="o">.</span><span class="w"> </span><span class="s">"192.0.2.10/24"</span><span class="p">)</span>
-<span class="w">  </span><span class="p">(</span><span class="nf">gateway</span><span class="w"> </span><span class="o">.</span><span class="w"> </span><span class="s">"192.0.2.1"</span><span class="p">)</span>
-<span class="w">  </span><span class="p">(</span><span class="nf">name-servers</span><span class="w"> </span><span class="o">.</span><span class="w"> </span><span class="p">(</span><span class="s">"192.0.2.53"</span><span class="w"> </span><span class="s">"1.1.1.1"</span><span class="p">)))</span>
+<span class="w">  </span><span class="p">(</span><span class="nf">management</span><span class="w"> </span><span class="o">.</span><span class="w"> </span><span class="nv">dhcp</span><span class="p">)</span><span class="w">               </span><span class="c1">; dhcp | static</span>
+<span class="w">  </span><span class="p">(</span><span class="nf">kind</span><span class="w"> </span><span class="o">.</span><span class="w"> </span><span class="nv">wireless</span><span class="p">)</span><span class="w">                 </span><span class="c1">; ethernet | wireless</span>
+<span class="w">  </span><span class="p">(</span><span class="nf">interface</span><span class="w"> </span><span class="o">.</span><span class="w"> </span><span class="s">"wlp1s0"</span><span class="p">)</span>
+<span class="w">  </span><span class="p">(</span><span class="nf">security</span><span class="w"> </span><span class="o">.</span><span class="w"> </span><span class="nv">wpa-psk</span><span class="p">)</span><span class="w">              </span><span class="c1">; none | wpa-psk | wpa-eap</span>
+<span class="w">  </span><span class="p">(</span><span class="nf">ssid</span><span class="w"> </span><span class="o">.</span><span class="w"> </span><span class="s">"ExampleNet"</span><span class="p">)</span>
+<span class="w">  </span><span class="p">(</span><span class="nf">passphrase</span><span class="w"> </span><span class="o">.</span><span class="w"> </span><span class="s">"[REDACTED]"</span><span class="p">)</span><span class="w">       </span><span class="c1">; used during installation only by default</span>
+<span class="w">  </span><span class="p">(</span><span class="nf">persist-credentials</span><span class="w"> </span><span class="o">.</span><span class="w"> </span><span class="no">#f</span><span class="p">))</span><span class="w">       </span><span class="c1">; explicit #t stores a root-only keyfile</span>
 
 <span class="w"> </span><span class="p">(</span><span class="nf">users</span>
 <span class="w">  </span><span class="p">((</span><span class="nf">name</span><span class="w"> </span><span class="o">.</span><span class="w"> </span><span class="s">"alice"</span><span class="p">)</span>
@@ -1114,6 +1116,46 @@ a 1 MiB BIOS boot partition, on msdos it embeds GRUB in the gap after the MBR.</
   its own with <code>guix package -m &lt;file&gt;</code>; an unknown name is an error, and the
   group's packages are added to the named packages in
   <code>software.extra-packages</code>.</li>
+<li><code>software.manifest</code> is an optional path to a declarative package list in
+  Guix manifest form: <code>(specifications-&gt;manifest (list "hello" "git"))</code>.
+  Specify the key at most once. Before running a pre-install script or
+  preparing the target, Gradus reads the list as data and resolves each
+  specification. It never evaluates the form. It adds the package
+  specifications after the package groups and <code>software.extra-packages</code>, in
+  list order. Relative paths are resolved from the installer's working
+  directory, not the answer file's directory. The generated declaration
+  contains the specifications, including any version and output suffixes,
+  and does not depend on this file after installation.
+  Arbitrary Scheme manifests are not accepted.</li>
+<li><code>network.kind</code> distinguishes an Ethernet connection from a wireless one,
+  taking <code>ethernet</code>, <code>wireless</code>, <code>bond</code> or <code>bridge</code> — the kinds the page's
+  detection reports. It defaults to <code>ethernet</code> when omitted. <code>network.security</code>
+  selects <code>none</code>,
+  <code>wpa-psk</code> or <code>wpa-eap</code>; a wireless connection with security needs an SSID.
+  A WPA-PSK passphrase and an EAP password are secret answer values: they are
+  used by the live installer but are never put in <code>/etc/config.scm</code>, the Guix
+  store, a command line or the installation transcript.</li>
+<li><code>network.name-servers</code> belongs to static addressing. A headless target on
+  DHCP gets its resolver from the lease and the generated
+  <code>dhcpcd-service-type</code> has no DNS setting, so a server list on a DHCP
+  connection is refused rather than read and dropped.</li>
+<li><code>network.persist-credentials</code> defaults to <code>#f</code>. With <code>#f</code>, credentials are
+  live-only and are discarded after the installation; a target profile that
+  needs to exist contains no secret and asks for it again. With explicit <code>#t</code>,
+  Gradus writes the selected NetworkManager connection profile beneath
+  <code>/etc/NetworkManager/system-connections/</code>, owned by root and mode <code>0600</code>,
+  so the target can reconnect without prompting. The review shows which
+  policy was chosen, but never shows the secret itself. Persisting requires a
+  desktop profile, because NetworkManager is what reads that profile; a
+  headless target serves its connection through <code>dhcpcd</code> or
+  <code>static-networking</code> and refuses <code>#t</code> rather than leaving behind a file no
+  service reads.</li>
+<li>For <code>wpa-eap</code>, <code>network.eap</code> carries the EAP method, identity, optional
+  anonymous identity, password or client certificate and the CA certificate
+  choice. A CA value of <code>#f</code> is allowed only with the explicit warning that
+  the authentication server's identity is not verified. The same persistence
+  policy applies to the EAP password; certificate paths are written only as
+  NetworkManager keyfile references and are not copied into the declaration.</li>
 <li><code>desktop.environments</code> names the environments the official Guix installer
   offers: <code>gnome</code>, <code>xfce</code>, <code>mate</code> and <code>plasma</code> arrive as system services,
   <code>icewm</code>, <code>openbox</code>, <code>awesome</code>, <code>i3</code>, <code>ratpoison</code>, <code>exwm</code> and <code>sway</code> as
@@ -1125,12 +1167,23 @@ a 1 MiB BIOS boot partition, on msdos it embeds GRUB in the gap after the MBR.</
 <li><code>erase</code> defaults to <code>#f</code>. A data volume is never formatted implicitly; each
   volume carries its own <code>erase?</code> flag, and each disk in <code>storage.mounts</code>
   carries its own <code>erase</code> — one consent never covers two disks.</li>
-<li><code>bootloader</code> may be <code>none</code>. In that case no bootloader is installed and the
-  existing one is left untouched; the renderer omits the field and the review
-  stage states plainly that the machine will not boot unaided.</li>
+<li><code>boot.timeout</code> defaults to 5 seconds. Zero boots immediately; -1 waits
+  indefinitely. In older answers <code>boot.stop-at-menu</code> set to <code>#t</code> overrides
+  the timeout with -1. A missing or false flag leaves the timeout unchanged.</li>
+<li>Gradus accepts <code>boot.keep-generations</code> in older answers and warns that the
+  count has no effect. It neither limits the menu nor enables automatic
+  upgrades or deletion of system generations.</li>
+<li>With <code>bootloader</code> set to <code>none</code>, the declaration includes <code>(bootloader #f)</code>
+  because the field has no default. Gradus passes <code>--no-bootloader</code> to
+  <code>guix system init</code>, leaving the existing bootloader untouched. The review
+  warns that the machine will not boot unaided.</li>
 <li>A substitute service's <code>kind</code> decides whether a key is required. <code>mirror</code>
   serves official store paths signed by their original builders and needs no new
   key; <code>builder</code> signs its own artefacts and must carry one.</li>
+<li><code>network.interface</code> is a kernel interface name: at most 15 characters, no
+  whitespace and no <code>/</code> or <code>:</code>. It is written verbatim into a NetworkManager
+  keyfile and onto the <code>wpa_supplicant</code> command line, so a name that could carry
+  a newline would inject a keyfile setting rather than name a device.</li>
 <li>Values not written by the installer are not read back: the answer file is the
   operator's, and the installer never rewrites it to match.</li>
 <li>The renderer is deterministic: the same answer file and the same profile at

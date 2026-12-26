@@ -983,6 +983,11 @@ system, while Gradus leaves a system <strong>and</strong> the declaration that d
   pending actions; ours is a file the operator can read, copy and install again.</li>
 </ul>
 <h3 id="finishing-the-target">Finishing the target<a class="headerlink" href="#finishing-the-target" title="Permanent link">&para;</a></h3>
+<p>Before target preparation, the installer validates and resolves the optional
+<code>software.manifest</code> as data. Only after that succeeds does it run the
+pre-install script, so a bad package list cannot leave the live environment
+partly changed. The resolved package specifications are carried into the
+declaration; the installer does not need to reopen the manifest later.</p>
 <p>Stage 10 does not end when the last file is written. The target is unmounted
 and then settled with the tool its file system type names — ext2/3/4 run
 <code>e2fsck -fy</code>, btrfs and xfs are done by the clean unmount alone — and only
@@ -1182,8 +1187,8 @@ mount-addressing rule decided above.</p>
 catch a mistake before it is written to disk. Ours adds two lines they cannot
 show:</p>
 <ol>
-<li>The full <code>config.scm</code>, editable, with a diff against the profile it started
-   from.</li>
+<li>The full <code>config.scm</code>, editable, so a hand edit is part of what gets
+   installed rather than a change made behind the review's back.</li>
 <li>The exact sources that will be used — channels, substitute servers, proxy —
    because those are the decisions that are hardest to notice after the fact.</li>
 </ol>

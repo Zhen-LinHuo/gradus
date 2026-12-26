@@ -1462,7 +1462,7 @@
 <tr>
 <td style="text-align: left;">↳</td>
 <td style="text-align: left;">引导</td>
-<td style="text-align: left;">引导器（含 <code>none</code>）、目标、内核、额外内核参数、菜单策略、串口控制台、NVRAM 策略、保留代数</td>
+<td style="text-align: left;">引导器（含 <code>none</code>）、目标、内核、额外内核参数、菜单策略、串口控制台、NVRAM 策略</td>
 <td style="text-align: left;">ESP 上的 GRUB EFI、超时 5、无串口控制台、更新 NVRAM</td>
 </tr>
 <tr>
@@ -1612,6 +1612,10 @@
 <p>桌面会通过 <code>%desktop-services</code> 带来 NetworkManager，于是安装器自己的 DHCP
 与静态网络服务不在这台主机上运行，而 Xorg 的键盘来自本地化页面。
 桌面还带来覆盖世界各文字的字体，与官方安装器一致。</p>
+<p><strong>虚拟终端</strong>拿到的是一个该 locale 能读的字体：<code>%base-services</code> 把每个 tty 都设为
+Guix 的默认控制台字体，而它不含西里尔文，于是为俄语、希腊语、乌克兰语及其邻国
+语言安装的机器，开机后 tty1 上是一片方框。对于这些语言，声明里写
+<code>LatGrkCyr-8x16</code>——与官方安装器选择的同一款字体；其余 locale 保持默认字体不变。</p>
 <h3 id="4">4. 存储<a class="headerlink" href="#4" title="Permanent link">&para;</a></h3>
 <p>磁盘选择、分区、文件系统、挂载点、加密、交换与数据卷。这是决定最多的一页，
 也是错误会损失数据的一页，因此它把常被混为一谈的三件事分开：
@@ -1734,15 +1738,14 @@
 </ul>
 <p>本页面产出的一切都按 UUID 寻址，而不是按内核设备名，因为声明比枚举顺序活得更久。</p>
 <h3 id="5">5. 引导<a class="headerlink" href="#5" title="Permanent link">&para;</a></h3>
-<p>引导器家族、目标与策略、内核包、额外内核参数、菜单行为、串口控制台，
-以及保留多少个先前的代。</p>
+<p>引导器家族、目标与策略、内核包、额外内核参数、菜单行为、串口控制台。</p>
 <p>不可妥协的行为：</p>
 <ul>
 <li><strong><code>none</code> 是一个值。</strong> 选中它就不安装引导器，既有的保持不动。页面会说明
   这台机器不会自行启动；它不拒绝这个选择。</li>
 <li><strong>额外内核参数是逐条列出的，不是被静默拼接的。</strong> 无头机器需要 <code>console=ttyS0</code>；
   一个变通办法可能再需要一个参数。完整的最终行显示在审阅页面上。</li>
-<li><strong>菜单行为是显式的</strong>：等待时间、停在菜单（等价于无限期等待）、以及默认项。</li>
+<li><strong>菜单行为是显式的</strong>：可立即启动、倒计时后启动（默认 5 秒），或无限期等待手动选择。</li>
 <li><strong>内核包在这里选择。</strong> <code>linux-libre</code> 是默认；来自所选频道的另一个内核
   改变信任边界，页面会这样说，而不是把它呈现为一个驱动选择。</li>
 </ul>
@@ -1759,7 +1762,10 @@
 比从不提供它更糟。设置引导器密码是在安装之后、在声明里、手工完成的。</p>
 <p>官方安装器这些都不问，这就是为什么无头机器在安装时无法被赋予串口控制台。</p>
 <h3 id="6">6. 软件<a class="headerlink" href="#6" title="Permanent link">&para;</a></h3>
-<p>包组选择、自由格式的包名，以及可选的清单。它刻意<strong>不是</strong>一个目录浏览器：Guix 有
+<p>包组选择、自由格式的包名，以及可选的声明式包清单，形式为
+<code>(specifications-&gt;manifest (list "hello" "git"))</code>。清单只作为数据读取，不会执行；
+任意 Scheme manifest 不受支持。相对路径以安装器当前工作目录为基准。安装后的声明
+直接包含所选包的规格，不再依赖该文件。它刻意<strong>不是</strong>一个目录浏览器：Guix 有
 数万个包，一个假装能给它们排名的选择器，比一个带补全的文本框更糟。<strong>安装某个具体包
 是装完之后的事</strong>，在声明里做，那里已经有完整的查找工具链。</p>
 <p><strong>包组（package-groups）不是 patterns，这个差别要写出来。</strong> openSUSE 的 pattern 是
@@ -1810,8 +1816,7 @@
 </ul>
 <p>其余由包组覆盖：一个桌面组携带它的环境所期望的合成器、终端与启动器，所以选 "sway"
 得到的是一个可用的 Wayland 会话，而不是一个光秃秃的合成器。</p>
-<p>选择一个配置档是选择一个起始配置，而不是进入一条代码路径。结果的
-<code>operating-system</code> 显示在审阅页面上，而一个无法表达为配置的配置文件，
+<p>结果的 <code>operating-system</code> 显示在审阅页面上，而一个无法表达为配置的配置文件，
 是配置文件本身的缺陷。</p>
 <h3 id="7">7. 网络<a class="headerlink" href="#7" title="Permanent link">&para;</a></h3>
 <p>该页从机器<strong>实际拥有的东西</strong>出发，而不是从"接口通常叫什么"出发。<strong>先探测，再呈现</strong>：</p>
@@ -1843,7 +1848,7 @@
 <tbody>
 <tr>
 <td style="text-align: left;">连接</td>
-<td style="text-align: left;"><code>Interface</code>、<code>Kind</code>（<code>ethernet</code>/<code>wireless</code>）、<code>Method</code>（<code>auto</code>/<code>static</code>/<code>disabled</code>）、<code>Security</code>（<code>none</code>/<code>wpa-psk</code>/<code>wpa-eap</code>）、<code>SSID</code>、<code>Address</code>、<code>Gateway</code>、<code>DNS</code></td>
+<td style="text-align: left;"><code>Interface</code>、<code>Kind</code>（<code>ethernet</code>/<code>wireless</code>）、<code>Method</code>（<code>auto</code>/<code>static</code>/<code>disabled</code>）、<code>Security</code>（<code>none</code>/<code>wpa-psk</code>/<code>wpa-eap</code>）、<code>SSID</code>、<code>Passphrase</code>、<code>Remember credentials</code>、<code>Address</code>、<code>Gateway</code>、<code>DNS</code></td>
 <td style="text-align: left;"><code>add</code>、<code>remove</code>、<code>up</code>、<code>down</code>、<code>test</code></td>
 </tr>
 </tbody>
@@ -1853,13 +1858,18 @@
   —— 它们是租约给的，不是用来手填的字段。</li>
 <li><code>Method = static</code> 要求 CIDR 形式的地址与网关；单元格可编辑，且不一致时<strong>在那一行</strong>
   被拒绝（控件一节的逐行规则）。</li>
+<li><code>DNS</code> 同样属于 <code>Method = static</code>：目标机的 <code>dhcpcd</code> 从它自己的租约取得解析器，
+  因此在 DHCP 行收集的服务器列表是本机的答案，不是目标机的。DHCP 行只读显示
+  租约给出的值，不向答案贡献任何 name server。</li>
 <li><code>Method = disabled</code> 使该接口不出现在目标配置中。</li>
 <li>其中一个连接被标为<strong>管理连接</strong>（安装器自己的 Web UI 可达的那条）；会话依赖它时
   不可删除，页面会明说。</li>
 <li><code>test</code> 对那一行重跑检测并就地报告结果。</li>
 </ul>
-<p><strong>无线</strong>是一组列，而不是单独一页：<code>Wireless SSID</code>，口令是 <code>secret</code> 单元格，仅在操作者
-要求时才写入目标；否则只存活于 live 会话并被丢弃。未关联的无线接口，在
+<p><strong>无线</strong>是一组列，而不是单独一页：<code>Wireless SSID</code>、<code>secret</code> 类型的口令单元格，
+以及 <code>Remember credentials</code> 复选框。复选框默认关闭。关闭时口令只存活于 live
+会话并被丢弃；打开时目标机收到一个 root-only、模式为 <code>0600</code> 的 NetworkManager
+配置。未关联的无线接口，在
 内核能枚举到的情况下，把可用网络作为 <code>SSID</code> 单元格的菜单选项。</p>
 <h4 id="_15">认证方式不止口令的网络<a class="headerlink" href="#_15" title="Permanent link">&para;</a></h4>
 <p>只要一个个人口令的网络是最简单的情形，而它并不是唯一的一种。另外三类必须覆盖，
@@ -1894,7 +1904,7 @@
 </tr>
 <tr>
 <td style="text-align: left;">口令或客户端证书</td>
-<td style="text-align: left;">一个 <code>secret</code>，或从源页 TLS 表中选择的证书——绝不让同一路径输两遍</td>
+<td style="text-align: left;">一个 <code>secret</code>，或从源页 TLS 表中选择的证书——绝不让同一路径输两遍；口令遵循 <code>Remember credentials</code></td>
 </tr>
 <tr>
 <td style="text-align: left;">CA 证书</td>
@@ -1992,9 +2002,9 @@
 此后更改任何设置都会重新渲染该文件，从而丢弃手工编辑 —— 存在手工编辑时
 该屏会这样说。一份不再能被读作系统声明的文件，会在这里报告、并在安装确认时
 再次报告，且无法被安装。</p>
-<p>完整的声明也可以与产生它的答案一起保存到可移动介质，
-而与起始配置的差异则显示答案改了什么 —— 即 <code>contract.md</code> §5 所列的产物，
-写入操作者选择的介质。</p>
+<p>完整的声明也可以与产生它的答案一起保存到可移动介质——即 <code>contract.md</code> §5 所列的产物，
+写入操作者选择的介质。控制台在其审阅页提供同样的动作；两者都按字节原样
+写出 <code>config.scm</code>，答案则写成一份本安装器能读回的答案文件。</p>
 <h3 id="10">10. 安装<a class="headerlink" href="#10" title="Permanent link">&para;</a></h3>
 <p>第二次显式确认 —— 默认回答是"否" —— 最后一次点名那块盘。此后页面归安装日志：
 声明被构建并安装，页面报告 <strong>stage</strong>、<strong>percent</strong>（可知时）、<strong>transcript</strong>
