@@ -284,14 +284,15 @@ each channel resolved to in provenance.
       other way to say it: `--target` replaces the disk and moves the bootloader
       with it, `--erase` grants the consent, and `--yes` answers the
       confirmation a machine nobody is sitting at cannot.
-- [ ] v0.7 — arm64 and RISC-V targets, and Secure Boot, after the pattern of
-      adopting an upstream proposal before it lands: the signing tools come into
-      the channel from the patch stream (bug#68524 adds `pesign`, `ukify` and
-      `systemd-stub` as plain packages) and are dropped when upstream merges
-      them; the key story is a design decision; a proof of concept in the
-      install rig answers whether the route works. The bootloader wiring waits
-      on upstream — three proposals are open, and signing has to survive every
-      `guix system reconfigure`, which is upstream's code path.
+- [ ] v0.7 — arm64 and RISC-V targets.
+- [ ] Later — Secure Boot, when upstream lands it. Signing has to live in
+      Guix's bootloader installer and survive `guix system reconfigure` and
+      `guix system rollback`, which are upstream's code paths; three proposals
+      are open (bug#68524, bug#72457, the 2025 systemd-boot RFC), and the
+      current schema cannot describe a unified kernel image. The tools exist in
+      the patch stream and the approach is settled — the wiring is not ours to
+      build. Until then the medium and the installed system require Secure Boot
+      disabled, which the download page says plainly.
 - [ ] Future — programmable Guix manifests, including user-defined packages
       and manifest logic, with a design that keeps the installed declaration
       usable after the source manifest or installation medium is gone. The
