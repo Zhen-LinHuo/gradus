@@ -89,4 +89,27 @@
     (map (lambda (name) (fs-capability-declaration (fs-lookup name)))
          (fs-names)))
 
+  ;; The initrd has to carry the driver of whatever holds the store, or the
+  ;; machine stops before it can read its own store.  ext4 is built into the
+  ;; kernel Guix ships, so it names nothing; the two that are modules do.
+  (test-equal "the table names the modules each row needs at boot"
+    '(() ("btrfs") ("xfs"))
+    (map (lambda (name) (fs-capability-kernel-modules (fs-lookup name)))
+         (fs-names)))
+
+  (test-assert "a row with a module names it through fs-driver-modules"
+    (equal? '("btrfs") (fs-driver-modules "btrfs")))
+
+  (test-assert "a built-in driver is the empty list, not #f"
+    (null? (fs-driver-modules "ext4")))
+
+  ;; A type no table knows is the case this exists for: Guix's own table
+  ;; answers '() for an unknown name just as it does for a built-in driver,
+  ;; so a caller that asked only Guix would read zfs as "no modules needed".
+  (test-assert "a type no table names is #f, not an empty list"
+    (not (fs-driver-modules "zfs")))
+
+  (test-assert "a type only Guix's table knows still gets its modules"
+    (pair? (fs-driver-modules "f2fs")))
+
 (exit (if (zero? (test-runner-fail-count runner)) 0 1))

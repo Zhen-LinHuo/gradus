@@ -48,8 +48,17 @@
      (kernel-args . "额外内核参数（空格分隔）")
      (packages . "额外软件包（空格分隔，可留空）")
      (hostname . "主机名") (management . "网络管理方式")
+     (net-kind . "连接类型 (ethernet/wireless)")
+     (net-security . "安全方式 (none/wpa-psk/wpa-eap)")
+     (net-ssid . "无线网络名称 (SSID)")
+     (net-passphrase . "无线口令")
+     (net-remember . "安装后保留凭据？")
+     (net-bands . "加密口令与 EAP 口令默认只用于本次安装")
      (back . "[b] 返回上一步")
      (review . "确认") (confirm . "开始安装？(y/n)")
+     (save-config . "保存配置到目录")
+     (save-where . "目录")
+     (saved . "已保存")
      (installing . "正在安装，请勿关机……") (done . "安装完成")
      (choose . "输入序号后回车")
      (simple . "标准分区") (lvm . "LVM"))
@@ -71,8 +80,17 @@
      (kernel-args . "Extra kernel arguments (space separated)")
      (packages . "Extra packages (space separated, may be empty)")
      (hostname . "Host name") (management . "Network management")
+     (net-kind . "Connection kind (ethernet/wireless)")
+     (net-security . "Security (none/wpa-psk/wpa-eap)")
+     (net-ssid . "Wireless network name (SSID)")
+     (net-passphrase . "Wireless passphrase")
+     (net-remember . "Keep credentials after installation?")
+     (net-bands . "The passphrase and EAP password are live-only by default")
      (back . "[b] back")
      (review . "Review") (confirm . "Start the installation? (y/n)")
+     (save-config . "Save the configuration to a directory")
+     (save-where . "Directory")
+     (saved . "Saved")
      (installing . "Installing; do not power off…")
      (done . "Installation finished")
      (choose . "Type a number and press Enter")
@@ -262,9 +280,16 @@ also quits.  The default is pre-filled so it can be edited rather than retyped."
     (unless (null? fs)
       (let* ((f (car fs))
              (mark (if (= i selected) ">" " "))
-             (val (if (eq? (field-kind f) 'action)
+             (kind (field-kind f))
+             (val (if (eq? kind 'action)
                       ""
-                      (format #f ": ~a" (show-value (field-value f))))))
+                      (if (eq? kind 'secret)
+                          ;; A secret is shown as stars, never in clear: the
+                          ;; form is redrawn on every keystroke and the screen
+                          ;; is what a serial console records.
+                          (let ((v (show-value (field-value f))))
+                            (format #f ": ~a" (make-string (string-length v) #\*)))
+                          (format #f ": ~a" (show-value (field-value f)))))))
         (put win row 2 (format #f "~a ~a~a" mark (field-label f) val)))
       (loop (cdr fs) (+ row 1) (+ i 1))))
   (put win (+ 4 (length fields) 2) 2 "j/k or arrows move   Enter choose   Esc back   Ctrl-C quit")
@@ -303,6 +328,27 @@ on the form itself."
          (put win 3 2 "Type a value; Enter accepts.")
          (let ((typed (read-line* win 5 2 "> " (show-value (field-value field)) #t)))
            (if (string? typed) typed (field-value field))))
+        ((eq? kind 'secret)
+         ;; A secret is never echoed: docs/pages.md, controls.  The value the
+         ;; form keeps is the typed text; the page decides what it becomes.
+         (clear win)
+         (box win (acs-vline) (acs-hline))
+         (put win 0 2 (format #f " ~a " (field-label field)))
+         (put win 3 2 "Type a value; it is not shown. Enter accepts.")
+         (let ((typed (read-line* win 5 2 "> " "" #f)))
+           (if (string? typed) typed (field-value field))))
+        ((eq? kind 'check)
+         ;; A check is a two-state choice; the form's value keeps the
+         ;; "yes"/"no" spelling the rest of the pages use.
+         (clear win)
+         (box win (acs-vline) (acs-hline))
+         (put win 0 2 (format #f " ~a " (field-label field)))
+         (let ((picked (choose win 3 (field-label field)
+                               (list "no" "yes")
+                               (if (equal? (show-value (field-value field)) "yes")
+                                   1 0))))
+           (if (integer? picked) (list-ref '("no" "yes") picked)
+               (field-value field))))
         (else (field-value field)))))))
 
 (define (form win title fields)
@@ -653,14 +699,14 @@ them, so that a list typed on one line becomes a list of servers."
          (fields (list (make-field "Bootloader" 'menu
                                    (if (= default-index 1) "grub-efi" "grub-bios")
                                    (list "grub-bios" "grub-efi"))
-                       (make-field "Menu timeout (s)" 'menu 5 (list 0 3 5 10 30))
+                       (boot-timeout-field)
                        (make-field "Kernel arguments" 'menu "quiet"
                                    (list "quiet" "none" "console=ttyS0 quiet"))
                        (make-field "Serial console" 'menu "no" (list "no" "yes (ttyS0)"))
                        (make-field "Continue" 'action #f '())))
          (r (form win "Boot loader" fields))
          (bootloader (string->symbol (field-value (list-ref r 0))))
-         (timeout (field-value (list-ref r 1)))
+         (timeout (boot-timeout-value (field-value (list-ref r 1))))
          (args (field-value (list-ref r 2)))
          (serial (equal? "yes (ttyS0)" (field-value (list-ref r 3))))
          (arguments (cond ((equal? args "quiet") (list "quiet"))
@@ -862,15 +908,29 @@ none keeps the headless profile."
               (else (loop selected cursor)))))))
 
 (define (%interfaces)
-  "Names of the network interfaces on this machine."
-  (let ((dir (opendir "/sys/class/net")))
-    (let loop ((found '()))
-      (let ((entry (readdir dir)))
-        (cond ((eof-object? entry) (closedir dir) (reverse found))
-              ((member entry '("." ".." "lo")) (loop found))
-              (else (loop (cons entry found))))))))
+  "The interfaces an operator could install through.
+
+`physical-interfaces' is the same list the web page offers, and the console
+must not offer veth or tap devices the live environment made for itself."
+  (physical-interfaces))
+
+(define (%yes? value)
+  "A checkbox value: the wire says \"yes\"/\"no\", the console may say #t/#f."
+  (cond ((boolean? value) value)
+        ((string? value) (equal? value "yes"))
+        (else (and value #t))))
 
 (define (page-network win wizard)
+  "The network page (docs/pages.md, page 7).
+
+  The console asks the same questions the web connection row does, in the
+  same order, so an answer file written on one front end is what the other
+  would write.  `kind' is not a question: it is what the kernel says about
+  the interface, read through `interface-kind' the way the web page reads it.
+
+  The passphrase and the EAP password are `secret' fields: the form masks
+  them, and the answer carries them for the live install only unless the
+  operator asks to keep them."
   (let* ((fields (list (make-field "Host name" 'text "gradus" '())
                        (make-field "Address" 'menu "Automatic (DHCP)"
                                    (list "Automatic (DHCP)" "Static"))
@@ -878,26 +938,120 @@ none keeps the headless profile."
          (r (form win "Network" fields))
          (host (field-value (list-ref r 0)))
          (static? (equal? "Static" (field-value (list-ref r 1)))))
-    (if (not static?)
-        (wizard-next (wizard-set (wizard-set wizard 'host-name host)
-                                 'network (list (cons 'management 'dhcp))))
-        (let* ((ifs (%interfaces))
-               (r2 (form win "Static address"
-                         (list (make-field "Interface" 'menu
-                                           (if (pair? ifs) (car ifs) "eth0")
-                                           (if (pair? ifs) ifs (list "eth0")))
-                               (make-field "Address/prefix" 'text "192.168.1.10/24" '())
-                               (make-field "Gateway" 'text "192.168.1.1" '())
-                               (make-field "DNS" 'text "1.1.1.1" '())
-                               (make-field "Continue" 'action #f '())))))
+    (page-network-detail win wizard host static?)))
+
+(define (page-network-detail win wizard host static?)
+  "Pick the interface, then ask what that interface needs."
+  (let* ((ifs (%interfaces))
+         (options (if (pair? ifs) ifs (list "eth0")))
+         ;; The address fields exist only for static addressing: a DHCP row
+         ;; has nothing to type, and a row of empty "Note"s is noise on a
+         ;; serial console.
+         (r (form win "Connection"
+                  (append
+                   (list (make-field "Interface" 'menu (car options) options))
+                   (if static?
+                       (list (make-field "Address/prefix" 'text "192.168.1.10/24" '())
+                             (make-field "Gateway" 'text "192.168.1.1" '())
+                             (make-field "DNS" 'text "1.1.1.1" '()))
+                       '())
+                   (list (make-field "Continue" 'action #f '())))))
+         (interface (field-value (list-ref r 0)))
+         (kind (interface-kind interface)))
+    (if (eq? kind 'wireless)
+        (page-network-wireless win wizard host static? interface r)
+        (wizard-next
+         (wizard-set
+          (wizard-set wizard 'host-name host)
+          'network
+          (append
+           (list (cons 'management (if static? 'static 'dhcp))
+                 (cons 'kind kind)
+                 (cons 'interface interface))
+           (if static?
+               (list (cons 'address (field-value (list-ref r 1)))
+                     (cons 'gateway (field-value (list-ref r 2)))
+                     (cons 'name-servers (list (field-value (list-ref r 3)))))
+               '())))))))
+
+(define (page-network-wireless win wizard host static? interface wired)
+  "The wireless questions for INTERFACE, whose address fields came from WIRED."
+  (let* ((s (form win "Wireless security"
+                  (list (make-field "Security" 'menu "wpa-psk"
+                                    '("none" "wpa-psk" "wpa-eap"))
+                        (make-field "Continue" 'action #f '()))))
+         (security (field-value (list-ref s 0)))
+         (w (form win "Wireless"
+                  (list (make-field "Wireless SSID" 'text "" '())
+                        (if (equal? security "wpa-psk")
+                            (make-field "Passphrase" 'secret "" '())
+                            (make-field "Passphrase" 'note
+                                        "used by the EAP form below" '()))
+                        (make-field "Keep credentials after installation?"
+                                    'check "no" '())
+                        (make-field "Continue" 'action #f '()))))
+         (ssid (field-value (list-ref w 0)))
+         (passphrase (field-value (list-ref w 1)))
+         (remember (%yes? (field-value (list-ref w 2))))
+         (base (append
+                (list (cons 'management (if static? 'static 'dhcp))
+                      (cons 'kind 'wireless)
+                      (cons 'interface interface))
+                (if static?
+                    (list (cons 'address (field-value (list-ref wired 1)))
+                          (cons 'gateway (field-value (list-ref wired 2)))
+                          (cons 'name-servers
+                                (list (field-value (list-ref wired 3)))))
+                    '())
+                (if (equal? security "none")
+                    (list (cons 'security 'none) (cons 'ssid ssid))
+                    (append
+                     (list (cons 'security (string->symbol security))
+                           (cons 'ssid ssid))
+                     (if (and (equal? security "wpa-psk")
+                              (string? passphrase)
+                              (not (string-null? passphrase)))
+                         (list (cons 'passphrase passphrase))
+                         '())))
+                (if remember (list (cons 'persist-credentials #t)) '()))))
+    (if (equal? security "wpa-eap")
+        (let* ((e (form win "802.1X"
+                        (list (make-field "EAP method" 'menu "PEAP"
+                                          '("PEAP" "TTLS" "TLS" "PWD"))
+                              (make-field "Inner method" 'menu "MSCHAPv2"
+                                          '("MSCHAPv2" "GTC" "PAP"))
+                              (make-field "Identity" 'text "" '())
+                              (make-field "Anonymous identity" 'text "" '())
+                              (make-field "Password" 'secret "" '())
+                              (make-field "Client certificate" 'text "" '())
+                              (make-field "CA certificate" 'text "" '())
+                              (make-field "Continue" 'action #f '()))))
+               (method (string->symbol (field-value (list-ref e 0))))
+               (inner (string->symbol (field-value (list-ref e 1))))
+               (identity (field-value (list-ref e 2)))
+               (anonymous (field-value (list-ref e 3)))
+               (password (field-value (list-ref e 4)))
+               (client-cert (field-value (list-ref e 5)))
+               (ca (field-value (list-ref e 6)))
+               (eap (append
+                     (list (cons 'eap-method method)
+                           (cons 'eap-inner inner)
+                           (cons 'identity identity))
+                     (if (string-null? anonymous) '()
+                         (list (cons 'anonymous-identity anonymous)))
+                     (if (string-null? password) '()
+                         (list (cons 'password password)))
+                     (if (string-null? client-cert) '()
+                         (list (cons 'client-certificate client-cert)))
+                     ;; An empty CA means the server is not verified; the
+                     ;; page said so and the value travels.
+                     (list (cons 'ca-certificate
+                                 (if (string-null? ca) #f ca))))))
           (wizard-next
            (wizard-set (wizard-set wizard 'host-name host)
-                       'network (list (cons 'management 'static)
-                                      (cons 'interface (field-value (list-ref r2 0)))
-                                      (cons 'address (field-value (list-ref r2 1)))
-                                      (cons 'gateway (field-value (list-ref r2 2)))
-                                      (cons 'name-servers
-                                            (list (field-value (list-ref r2 3)))))))))))
+                       'network (append base (list (cons 'eap eap))))))
+        (wizard-next
+         (wizard-set (wizard-set wizard 'host-name host) 'network base)))))
 
 (define (page-users win wizard)
   (let* ((name (ask wizard win 3 (tr wizard 'username) "user"))
@@ -1129,6 +1283,39 @@ a script that failed."
                         (append (or (assq-ref answers 'scripts) '())
                                 named)))))))
 
+(define (%show-message win title text)
+  "A box the operator dismisses with a key: what an action reports when it
+cannot report it through a form."
+  (clear win)
+  (box win (acs-vline) (acs-hline))
+  (put win 0 2 title)
+  (put win 2 2 (format #f "~a" text))
+  (put win 4 2 "Press any key to return to the review.")
+  (refresh win)
+  (key-code (getch win)))
+
+(define (%save-configuration win wizard)
+  "Ask for a directory and write the declaration and the answers there.
+docs/contract.md §5: saving is how a reviewed configuration leaves the
+installer and reaches a repository, so a front end has to offer it."
+  (let* ((state %review-state))
+    (if (not (and state (review-prepared? state)))
+        (%show-message win " Save the configuration "
+                       "Nothing has been prepared yet.")
+        (let* ((f (form win "Save the configuration"
+                        (list (make-field "Directory" 'text "/mnt" '())
+                              (make-field "Continue" 'action #f '()))))
+               (directory (field-value (list-ref f 0))))
+          (catch #t
+            (lambda ()
+              (let ((written (review-save state directory)))
+                (%show-message win " Saved "
+                               (format #f "~a and ~a" (car written) (cadr written)))))
+            (lambda (key . args)
+              (%show-message win " Cannot save "
+                             (format #f "~a" args))))))
+    wizard))
+
 (define (page-review win wizard)
   ;; A summary a human can check, with a way back into each page that feeds
   ;; it.  Before the target is prepared the summary comes from the answers;
@@ -1157,6 +1344,7 @@ a script that failed."
         (draw (cdr items) (+ row 1))))
     (let* ((menu (if prepared?
                      (list "install" "view declaration" "edit declaration"
+                           "save the configuration"
                            "change localisation" "change storage"
                            "change boot loader" "change software"
                            "change network" "change users"
@@ -1169,7 +1357,9 @@ a script that failed."
            ;; the box whatever the menu's length is.
            (choice (choose win (- 20 (length menu)) "What next?" menu 0))
            (jumps (list 'locale 'storage 'boot 'software 'network 'users))
-           (jump-offset (if prepared? 3 1)))
+           ;; Saving exists only once there is something to save, so it sits
+           ;; with the other prepared-only entries.
+           (jump-offset (if prepared? 4 1)))
       (cond
        ;; The two additions sit after every jump, so they are matched before
        ;; the index arithmetic that maps the rest onto `jumps'.
@@ -1186,6 +1376,9 @@ a script that failed."
         wizard)
        ((and prepared? (= choice 2))
         (%edit-declaration win)
+        wizard)
+       ((and prepared? (= choice 3))
+        (%save-configuration win wizard)
         wizard)
        (else
         (wizard-goto wizard (list-ref jumps (- choice jump-offset))))))))

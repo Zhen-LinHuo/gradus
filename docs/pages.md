@@ -238,7 +238,7 @@ work is over.
 | ↳ | Source | channels file, substitute services (name, URL, kind, key), proxy and `no_proxy`, TLS certificates to trust | official channels, official substitutes, no proxy, system certificates only |
 | ↳ | Desktop | desktop environments (multi-select) | none — headless |
 | ↳ | Storage | system disk, partition table type, scheme, sizes, root file system and mount options, encryption, swap; additional disks with their own consent and partitions; data volumes | no disk selected; erase off; GPT; `/` on ext4 |
-| ↳ | Boot | bootloader (including `none`), target, kernel, extra kernel arguments, menu policy, serial console, NVRAM policy, generations kept | GRUB EFI on the ESP, timeout 5, no serial console, NVRAM updated |
+| ↳ | Boot | bootloader (including `none`), target, kernel, extra kernel arguments, menu policy, serial console, NVRAM policy | GRUB EFI on the ESP, timeout 5, no serial console, NVRAM updated |
 | ↳ | Software | profile (derived), package groups, extra packages, manifest file | headless base |
 | ↳ | Network | host name, the connections table (interface, DHCP or static addressing, wireless, 802.1X, role), proxy and `no_proxy` | every interface with carrier probed by DHCP; the detected lease becomes the default |
 | ↳ | Users | root policy including SSH login, user accounts, groups, SSH keys | one administrative user, root login disabled |
@@ -365,6 +365,13 @@ A desktop brings NetworkManager with `%desktop-services`, so the installer's
 own DHCP and static networking services stay off the host, and the Xorg
 keyboard comes from the localisation page. The desktop also adds the fonts
 covering the world's scripts, as the official installer does.
+
+The **virtual terminals** get a font their locale can read: `%base-services`
+sets every tty to Guix's default console font, which carries no Cyrillic, so a
+machine installed for Russian, Greek, Ukrainian and their neighbours boots to
+tofu on tty1. For those languages the declaration names `LatGrkCyr-8x16`, the
+same font the official installer chooses; every other locale keeps the default
+font untouched.
 
 ### 4. Storage
 
@@ -500,8 +507,7 @@ because the declaration outlives the enumeration order.
 ### 5. Boot
 
 Bootloader family, target and policy, the kernel package, extra kernel
-arguments, menu behaviour, the serial console, and how many previous
-generations to keep.
+arguments, menu behaviour and the serial console.
 
 Non-negotiable behaviours:
 
@@ -511,8 +517,8 @@ Non-negotiable behaviours:
 - **Extra kernel arguments are listed, not concatenated silently.** A headless
   machine needs `console=ttyS0`; a workaround may need one more parameter. The
   full resulting line is shown on the review page.
-- **Menu behaviour is explicit**: wait time, stop-at-menu (the equivalent of an
-  indefinite wait), and default entry.
+- **Menu behaviour is explicit**: boot immediately, count down (5 seconds by
+  default), or wait indefinitely for a selection.
 - **The kernel package is chosen here.** `linux-libre` is the default; another
   kernel from a selected channel changes the trust boundary, and the page says
   so rather than presenting it as a driver choice.
@@ -543,7 +549,12 @@ cannot be given a serial console at install time.
 ### 6. Software
 
 A package-group selection plus free-form package names plus an optional
-manifest. It is deliberately **not** a catalogue browser: Guix has tens of
+declarative package-list manifest in the form
+`(specifications->manifest (list "hello" "git"))`. The file is read as data,
+not evaluated; arbitrary Scheme manifests are not accepted. Relative paths are
+relative to the installer's working directory. The installed declaration
+contains the selected package specifications and no longer needs the file.
+It is deliberately **not** a catalogue browser: Guix has tens of
 thousands of packages, and a picker that pretends to rank them is worse than
 a text field with completion. Installing a specific package is a job for
 after the installation, in the declaration, where the whole toolchain for
@@ -592,9 +603,8 @@ The groups cover the rest: a desktop group carries the compositor, the
 terminal and the launcher its environment expects, so choosing "sway" gives a
 working Wayland session rather than a bare compositor.
 
-Selecting a profile is choosing a starting configuration, not entering a
-code path. The resulting `operating-system` is shown on the review page, and a
-profile that cannot be expressed as a configuration is a bug in the profile.
+The resulting `operating-system` is shown on the review page, and a profile
+that cannot be expressed as a configuration is a bug in the profile.
 
 ### 7. Network
 
@@ -629,7 +639,7 @@ one of them. A connection is a table row:
 
 | Output | Columns | Row-actions |
 |:--|:--|:--|
-| Connections | `Interface`, `Kind` (`ethernet`/`wireless`), `Method` (`auto`/`static`/`disabled`), `Security` (`none`/`wpa-psk`/`wpa-eap`), `SSID`, `Address`, `Gateway`, `DNS` | `add`, `remove`, `up`, `down`, `test` |
+| Connections | `Interface`, `Kind` (`ethernet`/`wireless`), `Method` (`auto`/`static`/`disabled`), `Security` (`none`/`wpa-psk`/`wpa-eap`), `SSID`, `Passphrase`, `Remember credentials`, `Address`, `Gateway`, `DNS` | `add`, `remove`, `up`, `down`, `test` |
 
 - `Method = auto` is DHCP, and its `Address`/`Gateway`/`DNS` cells are
   **filled from the detection** and are read-only — they are what the lease
@@ -637,6 +647,10 @@ one of them. A connection is a table row:
 - `Method = static` requires an address in CIDR form and a gateway; its cells
   are editable and refused **on that row** when inconsistent (the per-row rule
   from Controls).
+- `DNS` belongs to `Method = static` for the same reason: the target's `dhcpcd`
+  takes its resolver from its own lease, so a server list collected on a DHCP
+  row would be this machine's answer, not the target's. A DHCP row shows what
+  the lease gave, read-only, and contributes no name servers to the answer.
 - `Method = disabled` keeps the interface out of the target's configuration.
 - One connection is marked as **the management connection** (the one the
   installer's own web UI is reachable on); it cannot be removed while the
@@ -644,9 +658,10 @@ one of them. A connection is a table row:
 - `test` re-runs the detection for that row and reports the result there.
 
 **Wireless** is a column set rather than a separate page: `Wireless SSID`,
-and the passphrase as a `secret` cell that is written to the target only when
-the operator asks for it; otherwise it lives for the live session and is
-discarded. A wireless interface with no association is shown with its
+the passphrase as a `secret` cell, and a `Remember credentials` check. The
+check is off by default. When it is off, the passphrase lives for the live
+session and is discarded; when it is on, the target receives a root-only
+NetworkManager profile with mode `0600`. A wireless interface with no association is shown with its
 available networks as the `SSID` cell's menu options when the kernel exposes
 them.
 
@@ -668,7 +683,7 @@ opens a sub-table of its own:
 | Inner method (PEAP/TTLS) | `MSCHAPv2`, `GTC`, `PAP` |
 | Identity | the outer identity the server sees |
 | Anonymous identity | optional, when the realm must not learn the user |
-| Password or client certificate | a `secret`, or a certificate chosen from the TLS table on the Source page — never a path typed twice |
+| Password or client certificate | a `secret`, or a certificate chosen from the TLS table on the Source page — never a path typed twice; the password follows `Remember credentials` |
 | CA certificate | from the same table, or **`none` — with the page stating plainly that the server's identity is then unverified** |
 
 The last row is the one that matters. An operator on a network with a
@@ -790,9 +805,10 @@ reads as a system declaration is reported here and again at the install
 confirmation, and cannot be installed.
 
 The complete declaration may also be saved to removable media, together with
-the answers that produced it, and a diff against the profile it started from
-shows what the answers changed — the artefacts listed in `contract.md` §5,
-written to a medium the operator chooses.
+the answers that produced it — the artefacts listed in `contract.md` §5,
+written to a medium the operator chooses. The console offers the same action
+from its review page; both write `config.scm` byte for byte and the answers as
+a file this installer reads back.
 
 ### 10. Install
 

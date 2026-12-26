@@ -11,7 +11,8 @@
   #:export (package-group-ids
             package-group-tree
             package-group-description
-            package-group-packages))
+            package-group-packages
+            read-package-manifest))
 
 ;; The package groups are plain Guix manifest files under
 ;; manifests/package-groups; this
@@ -72,15 +73,40 @@ within a category.  The directory is the category; the identifier stays flat."
                           (symbol->string id) ".scm"))
           (else (loop (cdr tree))))))
 
-(define (read-package-group id)
-  "The manifest form of group ID: (specifications->manifest (list ...))."
-  (let ((form (call-with-input-file (package-group-file id) read)))
-    (match form
-      (('specifications->manifest ('list . names))
-       (unless (every string? names)
-         (error "group manifest holds a non-string specification" id))
-       names)
-      (_ (error "not a group manifest" id)))))
+(define* (read-package-manifest file #:optional (fail error))
+  "Read exactly one declarative package list from FILE, in order.  Report
+invalid data to FAIL without running Scheme or any reader extensions."
+  (define (refuse reason)
+    (fail (format #f "~a: ~a" file reason)))
+  (define (read-forms port)
+    (with-fluids ((read-eval? #f))
+      (parameterize ((read-hash-procedures '()))
+        (let ((form (read port)))
+          (values form (eof-object? (read port)))))))
+  (call-with-values
+      (lambda ()
+        (catch #t
+          (lambda () (call-with-input-file file read-forms))
+          (lambda (key . args)
+            (refuse (if (eq? key 'system-error)
+                        (strerror (system-error-errno (cons key args)))
+                        "The manifest could not be read as Scheme data.")))))
+    (lambda (form end?)
+      (unless end?
+        (refuse "The manifest must contain only one form."))
+      (match form
+        (('specifications->manifest ('list . specs))
+         (unless (and (list? specs) (every string? specs))
+           (refuse "Package specifications must be a list of strings."))
+         (for-each
+          (lambda (spec)
+            (when (or (string-null? spec) (string-any char-whitespace? spec)
+                      (string-suffix? "@" spec) (string-contains spec "@:")
+                      (string-suffix? ":" spec))
+              (refuse (format #f "Invalid package specification: ~s." spec))))
+          specs)
+         specs)
+        (_ (refuse "Expected (specifications->manifest (list ...))."))))))
 
 (define (package-group-description id)
   "The first comment line of the group's manifest file: the summary the
@@ -92,4 +118,4 @@ pattern carried over from openSUSE."
 
 (define (package-group-packages id)
   "The package specifications of group ID, in manifest order."
-  (read-package-group id))
+  (read-package-manifest (package-group-file id)))

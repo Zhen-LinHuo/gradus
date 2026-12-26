@@ -71,26 +71,36 @@ EOF
     cp "$KEY.pub" "$DIR/cache.pub"
 
     mkdir -p "$DIR/cache"
+    # 9>&- : the cell holds the matrix lock on fd 9, and a daemon that inherits
+    # it keeps the lock alive after the cell ends -- the next cell then finds
+    # it held and skips itself.
     setsid guix publish --port="$BEHIND" --listen=127.0.0.1 \
       --cache="$DIR/cache" --private-key="$KEY.sec" --public-key="$KEY.pub" \
-      >"$DIR/publish.log" 2>&1 &
+      >"$DIR/publish.log" 2>&1 9>&- &
     echo $! > "$DIR/publish.pid"
 
     setsid guix shell -q socat -- \
       socat -v "OPENSSL-LISTEN:$PORT,bind=0.0.0.0,reuseaddr,fork,verify=0,cert=$DIR/srv.pem,key=$DIR/srv.key" \
-      TCP:127.0.0.1:"$BEHIND" >"$DIR/socat.log" 2>&1 &
+      TCP:127.0.0.1:"$BEHIND" >"$DIR/socat.log" 2>&1 9>&- &
     echo $! > "$DIR/socat.pid"
+
+    # `--cacert' does not win over the CA bundle the environment names: a
+    # shell that exports CURL_CA_BUNDLE (or SSL_CERT_FILE / SSL_CERT_DIR)
+    # makes curl verify the test CA against the system bundle instead, and
+    # the probe fails on a server that is up and serving.  Clear all three
+    # for the probe so the certificate this script made is the one trusted.
+    probe() {
+      env -u CURL_CA_BUNDLE -u SSL_CERT_FILE -u SSL_CERT_DIR \
+        curl -s --max-time "$1" --cacert "$DIR/ca.pem" \
+          "https://127.0.0.1:$PORT/nix-cache-info" >/dev/null 2>&1
+    }
 
     i=0
     while [ $i -lt 40 ]; do
-      if curl -s --max-time 3 --cacert "$DIR/ca.pem" \
-           "https://127.0.0.1:$PORT/nix-cache-info" >/dev/null 2>&1; then
-        break
-      fi
+      probe 3 && break
       i=$((i + 1)); sleep 2
     done
-    curl -s --max-time 5 --cacert "$DIR/ca.pem" \
-      "https://127.0.0.1:$PORT/nix-cache-info" >/dev/null 2>&1 \
+    probe 5 \
       || { echo "the substitute server did not answer on $PORT" >&2; exit 1; }
     echo "substitute server up on $PORT (CA $DIR/ca.pem)"
     ;;

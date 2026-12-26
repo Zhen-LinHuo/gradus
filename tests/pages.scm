@@ -160,6 +160,12 @@
             (page-apply 'users w (list "alice" "a" "b" "r" "r" "disabled" "")))
 
 ;;; The boot page writes the whole bootloader answer, not only its name.
+(test-assert "the timeout menu offers an indefinite wait"
+  (member "Wait indefinitely" (field-options (list-ref (page-fields 'boot w) 3))))
+(test-equal "the web choice becomes an integer timeout" -1
+  (let ((result (page-apply 'boot w '("grub-efi" "linux-libre" ""
+                                      "Wait indefinitely" "no" "yes"))))
+    (assq-ref (assq-ref (wizard-answers result) 'boot) 'timeout)))
 
 (let* ((w1 (page-apply 'boot w (map field-value (page-fields 'boot w))))
        (boot (assq-ref (wizard-answers w1) 'boot)))
@@ -169,8 +175,10 @@
   (test-equal "boot holds a timeout" 5 (assq-ref boot 'timeout))
   (test-equal "the kernel package lives inside the boot answer" 'linux-libre
     (assq-ref boot 'kernel))
-  (test-equal "generations live inside the boot answer" 5
-    (assq-ref boot 'keep-generations))
+  (test-assert "the boot page does not offer generation retention"
+    (not (member "Keep N generations" (map field-label (page-fields 'boot w)))))
+  (test-assert "the boot answer omits generation retention"
+    (not (assq 'keep-generations boot)))
   (test-assert "nothing boot-related leaks to a top-level key"
     (not (assq 'kernel (wizard-answers w1)))))
 
@@ -250,16 +258,17 @@
 
 (define* (network-row interface method
                       #:key (role "management") (security "none") (ssid "")
+                      (passphrase "") (remember #f) (kind "ethernet")
                       (address "") (gateway "") (dns "")
                       (eap-method "PEAP") (eap-inner "MSCHAPv2")
                       (identity "") (anonymous "") (password "")
                       (client-cert "") (ca ""))
   "A connections-table row, in the layout the page produces: the summary
 cells the table shows (interface, kind, method, role) followed by the detail
-cells the row's own page collects (security, SSID, address, gateway, DNS,
-then the row's 802.1X settings)."
-  (list interface "ethernet" method role
-        security ssid address gateway dns
+cells the row's own page collects (security, SSID, passphrase, remember,
+address, gateway, DNS, then the row's 802.1X settings)."
+  (list interface kind method role
+        security ssid passphrase remember address gateway dns
         eap-method eap-inner identity anonymous password client-cert ca))
 
 (define (apply-network rows)
@@ -286,6 +295,15 @@ then the row's 802.1X settings)."
   (test-equal "the marked row wins, not the first one" "wlp1"
     (assq-ref network 'interface))
   (test-equal "and dhcp carries no address" #f (assq-ref network 'address)))
+
+;; A DHCP row's DNS cell holds what the live environment's lease gave, which
+;; is this machine's resolver and not the target's: dhcpcd in the target takes
+;; its own.  Writing it into the answer produced a file the validator refuses.
+(let* ((w1 (apply-network
+            (list (network-row "eno1" "dhcp" #:dns "10.0.0.53 1.1.1.1"))))
+       (network (assq-ref (wizard-answers w1) 'network)))
+  (test-equal "a dhcp row carries no name-servers"
+    #f (assq-ref network 'name-servers)))
 
 ;; 802.1X: security and the eap section travel with the answer.
 (let* ((w1 (apply-network

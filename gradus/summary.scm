@@ -22,6 +22,8 @@
             summary-software
             summary-network
             summary-users
+            summary-files
+            summary-scripts
             summary-blocks))
 
 (define (shown value fallback)
@@ -87,19 +89,26 @@
          (tab (and storage (assq-ref storage 'table-type)))
          (size (and storage (assq-ref storage 'root-size)))
          (swap (and storage (assq-ref storage 'swap-size)))
-         (erase (and storage (assq-ref storage 'erase))))
-    (list (cons "Disk" (shown disk "not set"))
-          (cons "Root"
-                (format #f "~a~@[ · ~a~]"
-                        (shown fs "ext4")
-                        (if (and size (number? size) (positive? size))
-                            (format #f "~a MiB" size)
-                            "rest of disk")))
-          (cons "Table" (shown tab "gpt"))
-          (cons "Swap" (if (and swap (number? swap) (positive? swap))
-                           (format #f "~a MiB" swap)
-                           "none"))
-          (cons "Erase target" (if erase "yes" "no")))))
+         (erase (and storage (assq-ref storage 'erase)))
+         ;; The block describes the layout, so the one thing about the layout
+         ;; that can silently stop the machine belongs here rather than in the
+         ;; boot block: the fix is a different storage answer, and the operator
+         ;; should meet it next to the setting they would change.
+         (warning (store-driver-warning answers)))
+    (append
+     (list (cons "Disk" (shown disk "not set"))
+           (cons "Root"
+                 (format #f "~a~@[ · ~a~]"
+                         (shown fs "ext4")
+                         (if (and size (number? size) (positive? size))
+                             (format #f "~a MiB" size)
+                             "rest of disk")))
+           (cons "Table" (shown tab "gpt"))
+           (cons "Swap" (if (and swap (number? swap) (positive? swap))
+                            (format #f "~a MiB" swap)
+                            "none"))
+           (cons "Erase target" (if erase "yes" "no")))
+     (if warning (list (cons "Warning" warning)) '()))))
 
 (define (summary-boot answers)
   (let* ((boot (answers? answers 'boot))
@@ -108,9 +117,9 @@
      (list (cons "Bootloader" (shown kind "not set"))
            (cons "Kernel" (shown (and boot (assq-ref boot 'kernel)) "linux-libre"))
            (cons "Menu timeout"
-                 (format #f "~a s" (or (and boot (assq-ref boot 'timeout)) 5)))
-           (cons "Keep generations"
-                 (format #f "~a" (or (and boot (assq-ref boot 'keep-generations)) 5))))
+                 (let ((seconds (boot-menu-timeout boot)))
+                   (if (= seconds -1) "Wait indefinitely"
+                       (format #f "~a s" seconds)))))
      ;; A system with no bootloader does not start on its own.  The operator
      ;; confirms the settings screen, so the warning belongs there and not only
      ;; in a transcript (docs/testing.md, T8).
@@ -134,14 +143,23 @@
          (management (and network (assq-ref network 'management)))
          (interface (and network (assq-ref network 'interface)))
          (address (and network (assq-ref network 'address)))
-         (security (and network (assq-ref network 'security))))
+         (security (and network (assq-ref network 'security)))
+         (kind (and network (assq-ref network 'kind)))
+         (ssid (and network (assq-ref network 'ssid)))
+         (persist (and network (assq-ref network 'persist-credentials))))
     (list (cons "Host name" (shown (answers? answers 'host-name) "not set"))
           (cons "Interface" (shown interface "not set"))
+          (cons "Kind" (if kind (symbol->string kind) "ethernet"))
           (cons "Addressing"
                 (if (eq? management 'static)
                     (shown address "static")
                     "DHCP"))
-          (cons "Security" (if security (shown security "none") "none")))))
+          (cons "Network" (if ssid (shown ssid "not set") "not set"))
+          (cons "Security" (if security (shown security "none") "none"))
+          ;; The policy is shown; the secret itself is never shown
+          ;; (docs/contract.md).
+          (cons "Remember credentials"
+                (if persist "yes (target keyfile)" "no (live session only)")))))
 
 (define (summary-users answers)
   (let* ((users (answers? answers 'users))
@@ -152,6 +170,38 @@
           (cons "Root over SSH" (shown root-ssh "disabled"))
           (cons "Authorised keys"
                 (if (pair? keys) (format #f "~a" (length keys)) "none")))))
+
+(define (summary-files answers)
+  "The files that will be placed in the target, one row per file.  The desti-
+nation is the identity; the source is where the content comes from.  Both are
+shown, because a file whose destination the operator cannot see is a file they
+cannot consent to.
+
+The mode, when given, is shown as it will be applied: octal, three or four
+digits."
+  (let ((files (answers? answers 'files)))
+    (if (and files (list? files) (pair? files))
+        (map (lambda (file)
+               (let ((destination (assq-ref file 'destination))
+                     (source (assq-ref file 'source))
+                     (owner (assq-ref file 'owner))
+                     (mode (assq-ref file 'mode)))
+                 (cons (shown destination "?")
+                       (string-append (shown source "?")
+                                      (if owner (string-append " · " owner) "")
+                                      (if mode (string-append " · " mode) "")))))
+             files)
+        (list (cons "Files" "none")))))
+
+(define (summary-scripts answers)
+  "The pre- and post-install scripts, each with the path that will run.
+A script that will run is a script the operator must be able to see before
+pressing Install, so an absent one says so rather than staying silent."
+  (let ((scripts (answers? answers 'scripts)))
+    (list (cons "Pre-install"
+                (shown (and scripts (assq-ref scripts 'pre-install)) "none"))
+          (cons "Post-install"
+                (shown (and scripts (assq-ref scripts 'post-install)) "none")))))
 
 (define (summary-blocks answers language-index)
   "Every block the settings screen shows, in the order it shows them.
@@ -164,4 +214,10 @@ the empty string means the block is not openable."
         (list "Boot" "boot" (summary-boot answers))
         (list "Software" "software" (summary-software answers))
         (list "Network" "network" (summary-network answers))
-        (list "Users" "users" (summary-users answers))))
+        (list "Users" "users" (summary-users answers))
+        ;; docs/pages.md, "The settings screen": these two are edited from
+        ;; there rather than on a page of their own, because they are not
+        ;; decisions about the machine's shape.  The empty page name says
+        ;; exactly that -- there is nowhere to jump to.
+        (list "Additional files" "" (summary-files answers))
+        (list "Scripts" "" (summary-scripts answers))))

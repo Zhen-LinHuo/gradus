@@ -12,11 +12,13 @@
              (gnu system uuid)
              (gnu system shadow)
              (gnu bootloader)
+             (gnu bootloader grub)
              (gnu services)
              (gnu services base)
              (gnu services desktop)
              (gnu services networking)
              (gradus render)
+             (gradus config)
              (gradus wizard))
 
 (define runner (test-runner-simple))
@@ -49,6 +51,30 @@
   (test-equal "the account named in the answers is rendered, plus root"
     2
     (length (operating-system-users os)))
+
+  (define (boot-config boot)
+    (operating-system-bootloader (render-answers (with-key 'boot boot))))
+
+  (test-equal "a false stop flag preserves immediate boot" 0
+    (bootloader-configuration-timeout
+     (boot-config '((bootloader . grub-efi) (timeout . 0) (stop-at-menu . #f)))))
+  (test-equal "the first menu entry is the default" 0
+    (bootloader-configuration-default-entry (operating-system-bootloader os)))
+  (test-equal "the requested default entry reaches GRUB" 3
+    (bootloader-configuration-default-entry
+     (boot-config '((bootloader . grub-efi) (default-entry . 3)))))
+  (test-eq "EFI updates NVRAM by default" grub-efi-bootloader
+    (bootloader-configuration-bootloader (operating-system-bootloader os)))
+  (test-eq "EFI with NVRAM updates enabled uses ordinary GRUB" grub-efi-bootloader
+    (bootloader-configuration-bootloader
+     (boot-config '((bootloader . grub-efi) (update-nvram . #t)))))
+  (test-eq "EFI without NVRAM updates uses the removable loader"
+    grub-efi-removable-bootloader
+    (bootloader-configuration-bootloader
+     (boot-config '((bootloader . grub-efi) (update-nvram . #f)))))
+  (test-eq "BIOS ignores the NVRAM choice" grub-bootloader
+    (bootloader-configuration-bootloader
+     (boot-config '((bootloader . grub-bios) (update-nvram . #f)))))
 
   (test-equal "a BIOS bootloader refuses a mount point and uses the disk"
     '("/dev/vdb")
@@ -113,6 +139,49 @@
       (and (member "/dev/pts" points)
            (member "/dev/shm" points)
            (member "/sys/kernel/debug" points))))
+
+    ;; %base-services gives every tty %default-console-font, which across
+    ;; Guix's Unifont-APL8x16 subset carries no Cyrillic at all: a machine
+    ;; installed for Russian boots to tofu on tty1.  The official installer
+    ;; names LatGrkCyr-8x16 for those locales (gnu/installer/services.scm), and
+    ;; so does this one.
+    (test-equal "a Russian locale gets a console font with Cyrillic"
+      "LatGrkCyr-8x16" (console-font-for '((locale . "ru_RU.utf8"))))
+    (test-equal "a Greek locale gets the same font"
+      "LatGrkCyr-8x16" (console-font-for '((locale . "el_GR.utf8"))))
+    (test-equal "a Ukrainian locale gets it too"
+      "LatGrkCyr-8x16" (console-font-for '((locale . "uk_UA.utf8"))))
+    (test-assert "a Latin locale keeps the default console font"
+      (not (console-font-for '((locale . "en_US.utf8")))))
+    (test-assert "a CJK locale keeps it as well"
+      (not (console-font-for '((locale . "zh_CN.utf8")))))
+
+    (test-assert "the rendered services carry the locale's console font"
+      (let ((services (operating-system-services
+                       (render-answers (with-key 'locale "ru_RU.utf8")))))
+        (any (lambda (entry)
+               (and (eq? (service-kind entry) console-font-service-type)
+                    (every (lambda (pair)
+                             (equal? (cdr pair) "LatGrkCyr-8x16"))
+                           (service-value entry))))
+             services)))
+
+    (test-assert "and a Latin locale still renders exactly one font per tty"
+      (let ((fonts (filter (lambda (entry)
+                             (eq? (service-kind entry) console-font-service-type))
+                           (operating-system-services os))))
+        (and (= 1 (length fonts))
+             (= 6 (length (service-value (car fonts)))))))
+
+  ;; The mount plan has to carry the flags, because a flag decides HOW to
+  ;; mount: %base-file-systems carries /gnu/store as a bind of the live store,
+  ;; and `mount -t none /gnu/store …' would ask for a driver called none.
+  (test-assert "the mount plan keeps the bind flag of /gnu/store"
+    (let* ((plan (configuration-plan os))
+           (fs (find (lambda (entry)
+                       (string=? "/gnu/store" (assq-ref entry 'mount-point)))
+                     (assq-ref plan 'file-systems))))
+      (and fs (memq 'bind-mount (assq-ref fs 'flags)))))
 
   ;; A data volume may legitimately declare /gnu/store itself; the bind mount
   ;; from %base-file-systems then stays out (#108).

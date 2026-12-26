@@ -9,15 +9,20 @@
   #:use-module (ice-9 match)
   #:use-module (gradus fs)
   #:use-module (gradus package-groups)
+  #:use-module ((gnu packages) #:select (specification->package+output))
+  #:use-module ((guix diagnostics) #:select (guix-warning-port))
   #:use-module (ice-9 regex)
   #:use-module (ice-9 string-fun)
   #:use-module (srfi srfi-1)
   #:use-module (srfi srfi-13)
   #:use-module (srfi srfi-35)
-  #:export (read-answers non-empty-string?
+  #:export (read-answers non-empty-string? boot-menu-timeout
             validate-answers
+            expand-package-manifest
             answers-error
             answers-error?
+            store-file-system
+            store-driver-warning
             non-empty-string?
             %known-environments
             %known-keys))
@@ -102,12 +107,34 @@ whose first form is not a pair is an answers error."
     gfxterm vga_text mda_text morse spkmodem
     at_keyboard usb_keyboard))
 
+(define (boot-menu-timeout boot)
+  "Return the GRUB timeout, including the legacy indefinite wait override."
+  (if (and boot (assq-ref boot 'stop-at-menu))
+      -1
+      (or (and boot (assq-ref boot 'timeout)) 5)))
+
 (define (check-boot answers)
   "Refuse terminal and serial settings GRUB could not honour.  A typo here
 would leave a headless machine with no console at boot, which is not something
 the operator can repair without physical access."
   (let ((boot (answer-ref answers 'boot)))
     (when boot
+      (unless (boolean? (assq-ref boot 'stop-at-menu))
+        (answers-error "boot.stop-at-menu must be a boolean"))
+      (when (assq 'keep-generations boot)
+        (format (current-error-port)
+                "warning: boot.keep-generations has no effect; no generations will be removed.~%"))
+      (let ((entry (assq 'default-entry boot)))
+        (when (and entry (not (and (exact-integer? (cdr entry))
+                                   (>= (cdr entry) 0))))
+          (answers-error "boot.default-entry must be a non-negative integer")))
+      (let ((update (assq 'update-nvram boot)))
+        (when (and update (not (boolean? (cdr update))))
+          (answers-error "boot.update-nvram must be a boolean")))
+      (let ((timeout (assq 'timeout boot)))
+        (when (and timeout (not (and (exact-integer? (cdr timeout))
+                                     (>= (cdr timeout) -1))))
+          (answers-error "boot.timeout must be -1 or a non-negative integer")))
       (for-each
        (lambda (key)
          (let ((terminals (answer-ref boot key)))
@@ -126,7 +153,7 @@ the operator can repair without physical access."
            (when value
              (unless (and (integer? value) (>= value 0))
                (answers-error (format #f "~a must be a non-negative integer" key))))))
-       '(serial-unit serial-speed timeout))
+       '(serial-unit serial-speed))
       ;; The kernel is emitted by name into the declaration, whose imports
       ;; bind (gnu packages linux) and nothing else that carries kernels
       ;; (docs/contract.md, boot.kernel): a symbol that module does not
@@ -202,7 +229,8 @@ on its default sources — the silent degradation the contract forbids."
              (unless (and (list? service) (pair? service))
                (answers-error "each substitute service must be an association list"))
              (let ((url (assq-ref service 'url))
-                   (kind (assq-ref service 'kind)))
+                   (kind (assq-ref service 'kind))
+                   (key (assq-ref service 'key)))
                (unless (non-empty-string? url)
                  (answers-error "a substitute service needs a non-empty url"))
                (when kind
@@ -211,7 +239,14 @@ on its default sources — the silent degradation the contract forbids."
                     (format #f "unknown substitute kind: ~a (expected one of: ~a)"
                             kind
                             (string-join (map symbol->string %substitute-kinds)
-                                         ", ")))))))
+                                         ", ")))))
+               ;; docs/contract.md: `mirror' serves official store paths signed
+               ;; by their original builders and needs no new key; `builder'
+               ;; signs its own artefacts and must carry one, or the target
+               ;; would refuse every substitute it serves with no warning.
+               (when (and (eq? kind 'builder) (not (non-empty-string? key)))
+                 (answers-error
+                  "a builder substitute service needs a signing key"))))
            services))))))
 
 (define (check-proxy answers)
@@ -277,14 +312,55 @@ result would be a plaintext disk or an unbootable declaration is too late."
        (loop (cons k seen) rest))
       (_ (answers-error "the answer form is not an association list")))))
 
+(define (manifest-specifications file)
+  "Read FILE as data and check each specification against Guix.  Keep the
+original strings, not the names of the packages they currently resolve to."
+  (define (refuse reason)
+    (answers-error (format #f "software.manifest: ~a" reason)))
+  (unless (non-empty-string? file)
+    (refuse "Expected a non-empty file name."))
+  (let ((specs (read-package-manifest file refuse)))
+    ;; Guix reports an unknown package, version or output with `leave',
+    ;; which exits.  Turn that into the same answer error as a bad form.
+    (for-each
+     (lambda (spec)
+       (unless (catch 'quit
+                 (lambda ()
+                   (parameterize ((guix-warning-port (open-output-string)))
+                     (specification->package+output spec)))
+                 (lambda args #f))
+         (refuse (format #f "~a: Cannot resolve package specification ~s."
+                         file spec))))
+     specs)
+    specs))
+
+(define (expand-package-manifest answers)
+  "Return ANSWERS with the manifest folded into extra-packages.  The installer
+must not reopen a possibly changed file after preparing the target.  The
+wizard uses #f for an unselected manifest."
+  (let* ((software (assq-ref answers 'software))
+         (file (assq-ref software 'manifest)))
+    (if file
+        (let ((extra (or (assq-ref software 'extra-packages) '())))
+          (unless (and (list? extra) (every string? extra))
+            (answers-error "software.extra-packages must be a list of strings"))
+          (acons 'software
+                 (acons 'extra-packages
+                        (append extra (manifest-specifications file))
+                        (alist-delete 'manifest (alist-delete 'extra-packages software)))
+                 (alist-delete 'software answers)))
+        answers)))
+
 (define (check-software answers)
   "Refuse software selections the installer cannot carry out: unknown keys,
 and package group names the bundled manifests do not define.  A typo in an
 unattended file would otherwise silently install nothing extra."
   (let ((software (answer-ref answers 'software)))
     (when software
-      (unless (and (list? software) (or (null? software) (pair? (car software))))
+      (unless (answer-alist? software)
         (answers-error "software must be an association list"))
+      (when (> (count (lambda (entry) (eq? (car entry) 'manifest)) software) 1)
+        (answers-error "software.manifest may only be specified once."))
       (for-each
        (lambda (entry)
          (unless (member (car entry) '(package-groups extra-packages manifest))
@@ -348,7 +424,8 @@ the profile agrees with whether any are chosen."
 (define %v2-top-level '(files scripts root-ssh root-ssh-keys))
 (define %v2-source '(tls-certificates))
 (define %v2-storage '(table-type options mounts))
-(define %v2-network '(address gateway name-servers security ssid eap))
+(define %v2-network '(address gateway name-servers security ssid eap
+                      kind passphrase persist-credentials))
 
 (define (answer-alist? value)
   "True when VALUE has the shape of an answer section: a list of pairs."
@@ -451,19 +528,75 @@ rather than dropped."
            "address and gateway belong to static networking; set (management . static) or drop them"))
         (when servers
           (unless (and (list? servers) (every non-empty-string? servers))
-            (answers-error "network name-servers must be a list of host names")))
+            (answers-error "network name-servers must be a list of host names"))
+          ;; dhcpcd-service-type takes no DNS parameter, so on a DHCP
+          ;; interface the servers would be read and silently dropped.  The
+          ;; operator would install a machine with DNS they did not get.
+          (unless (eq? management 'static)
+            (answers-error
+             "name-servers belong to static networking; dhcp takes DNS from the lease")))
+        ;; The interface name is written verbatim into a NetworkManager
+        ;; keyfile and onto the wpa_supplicant command line, so it must be
+        ;; one the kernel would accept: a non-empty name of at most 15
+        ;; characters (IFNAMSIZ - 1) with no whitespace or newline, which
+        ;; would otherwise inject a keyfile setting.
+        (let ((interface (assq-ref network 'interface)))
+          (when (and (assq 'interface network)
+                     (not (and (non-empty-string? interface)
+                               (<= (string-length interface) 15)
+                               (string-every (lambda (c)
+                                               (and (> (char->integer c) 32)
+                                                    (not (char=? c #\/))
+                                                    (not (char=? c #\:))))
+                                             interface))))
+            (answers-error
+             (format #f "network interface is not a valid interface name: ~a"
+                     interface))))
 
-        ;; 802.1X: the page collects it, the answer carries it.  An EAP
-        ;; connection without an identity cannot authenticate, and `TLS'
-        ;; without a client certificate cannot either — refused here rather
-        ;; than discovered at boot.
-        (let ((security (assq-ref network 'security))
+        ;; docs/contract.md: kind distinguishes a wired from a wireless
+        ;; connection, and a wireless connection that authenticates needs an
+        ;; SSID.  The defaults are the ones an answer file written before
+        ;; these keys existed already meant.
+        (let ((kind (assq-ref network 'kind))
+              (security (assq-ref network 'security))
+              (ssid (assq-ref network 'ssid))
+              (passphrase (assq-ref network 'passphrase))
+              (persist (assq-ref network 'persist-credentials))
               (eap (assq-ref network 'eap)))
-          (when security
-            (unless (memq security '(none wpa-psk wpa-eap))
-              (answers-error
-               (format #f "unknown network security: ~a (expected none, wpa-psk or wpa-eap)"
-                       security))))
+          (when (and kind (not (memq kind '(ethernet wireless bond bridge))))
+            (answers-error
+             (format #f "unknown network kind: ~a (expected ethernet, wireless, bond or bridge)"
+                     kind)))
+          (when (and (assq 'persist-credentials network)
+                     (not (boolean? persist)))
+            (answers-error "network.persist-credentials must be a boolean"))
+          ;; docs/contract.md: NetworkManager reads the keyfile, so persisting
+          ;; on a headless target would write a file nothing consumes.  The
+          ;; condition is the same one `desktop-environment?' uses — an
+          ;; environment choice — because that is what brings NetworkManager.
+          (when (and (eq? persist #t)
+                     (not (pair? (assq-ref (assq-ref answers 'desktop)
+                                           'environments))))
+            (answers-error
+             "network.persist-credentials needs a desktop environment: NetworkManager is what reads the profile"))
+          (when (and security (not (memq security '(none wpa-psk wpa-eap))))
+            (answers-error
+             (format #f "unknown network security: ~a (expected none, wpa-psk or wpa-eap)"
+                     security)))
+          ;; A secure wireless connection with no SSID cannot join anything:
+          ;; the field is required, not a cosmetic label on the page.
+          (when (and (memq security '(wpa-psk wpa-eap))
+                     (not (non-empty-string? ssid)))
+            (answers-error "wireless security needs an SSID"))
+          (when (and (eq? security 'wpa-psk)
+                     (not (non-empty-string? passphrase)))
+            (answers-error "wpa-psk needs a passphrase"))
+          ;; A passphrase with nothing to authenticate is a value the
+          ;; declaration cannot express; refuse rather than drop the secret.
+          (when (and (non-empty-string? passphrase)
+                     (not (eq? security 'wpa-psk)))
+            (answers-error
+             "network.passphrase belongs to wpa-psk; set (security . wpa-psk) or drop it"))
           (when (eq? security 'wpa-eap)
             (unless (and (list? eap) (pair? eap))
               (answers-error "wpa-eap networking needs an (eap …) section"))
@@ -579,6 +712,75 @@ partition mounted at ANCESTOR would hide one declared at PATH."
                     (string-append ancestor "/"))))
     (and (string-prefix? prefix path)
          (not (string=? prefix (string-append path "/"))))))
+
+(define (mount-holds? mount-point path)
+  "True when a file system mounted at MOUNT-POINT holds PATH: the mount point
+is PATH itself or one of its directory ancestors.  Both are given a trailing
+slash before the comparison so the test falls on component boundaries -- /gn
+must not pass for an ancestor of /gnu/store, which a bare string prefix would
+allow."
+  (let ((mount (if (string-suffix? "/" mount-point)
+                   mount-point
+                   (string-append mount-point "/"))))
+    (string-prefix? mount (string-append path "/"))))
+
+(define %store-path "/gnu/store")
+
+(define (store-file-system answers)
+  "The (mount-point . type) of the file system that holds the store, as the
+storage section declares it.  The longest mount point covering /gnu/store wins,
+because that is the file system the initrd has to mount before the store is
+reachable; the root file system is the candidate of last resort, since /gnu is
+a directory on it unless something else claims the path.  #f when the answers
+declare no storage at all.
+
+Subvolumes are candidates of their own: a btrfs subvolume mounted at /gnu holds
+the store even though its partition is mounted somewhere else entirely."
+  (let ((storage (answer-ref answers 'storage)))
+    (and storage
+         (let ((candidates
+                (append
+                 (list (cons "/" (or (answer-ref storage 'filesystem)
+                                     (fs-default))))
+                 (append-map
+                  (lambda (entry)
+                    (append-map
+                     (lambda (partition)
+                       (let ((type (or (answer-ref partition 'filesystem)
+                                       (fs-default))))
+                         (cons (cons (answer-ref partition 'mount-point) type)
+                               (map (lambda (sub)
+                                      (cons (answer-ref sub 'mount-point) type))
+                                    (or (answer-ref partition 'subvolumes)
+                                        '())))))
+                     (or (answer-ref entry 'partitions) '())))
+                  (or (answer-ref storage 'mounts) '()))
+                 (map (lambda (volume)
+                        (cons (answer-ref volume 'mount-point)
+                              (answer-ref volume 'type)))
+                      (or (answer-ref storage 'data-volumes) '())))))
+           (let loop ((rest candidates) (best #f))
+             (cond ((null? rest) best)
+                   ((not (mount-holds? (caar rest) %store-path))
+                    (loop (cdr rest) best))
+                   ((and best (> (string-length (car best))
+                                 (string-length (caar rest))))
+                    (loop (cdr rest) best))
+                   (else (loop (cdr rest) (car rest)))))))))
+
+(define (store-driver-warning answers)
+  "The warning to show when no table names a kernel driver for the file system
+holding the store, or #f when one does.  A #f from `fs-driver-modules' means
+the initrd would be built with nothing to mount that file system: the machine
+would stop with the store unreachable, which no amount of waiting fixes.  This
+is a warning rather than a refusal because the operator may know something the
+tables do not -- an out-of-tree module from a channel this installer has not
+seen -- and taking the choice away would be a worse failure than a slow one."
+  (let ((file-system (store-file-system answers)))
+    (and file-system
+         (not (fs-driver-modules (cdr file-system)))
+         (format #f "the store is on ~a at ~a, and no table names a kernel driver for it; the machine will not boot from it"
+                 (cdr file-system) (car file-system)))))
 
 (define (check-mounts answers)
   "Every mount point is absolute, unique, and not nested inside another
@@ -775,15 +977,25 @@ partition carries its core image — so only the UEFI side is refused."
       (answers-error
        "an LVM target is prepared with a GPT table; set table-type to gpt"))))
 
+(define (check-store-driver answers)
+  "Print, rather than raise, the store driver warning.  The unattended path
+never draws the settings screen, so this is where its operator learns the
+machine will not boot; raising would be wrong for the operator who knows about
+a channel this installer has not seen and means to install anyway."
+  (let ((warning (store-driver-warning answers)))
+    (when warning
+      (format (current-error-port) "warning: ~a~%" warning))))
+
 (define (validate-answers answers)
-  "Validate an answer form.  Return the form unchanged, or raise an
-answers error listing the first problem found."
+  "Validate ANSWERS and expand any manifest before disk preparation.
+Raise an answers error listing the first problem found."
   (check-duplicates answers)
   (check-known-keys answers)
   (check-required-keys answers)
   (check-values answers)
   (check-storage answers)
   (check-boot answers)
+  (check-store-driver answers)
   (check-firmware-and-table answers)
   (check-source answers)
   (check-proxy answers)
@@ -797,4 +1009,4 @@ answers error listing the first problem found."
   (check-mounts answers)
   (check-files answers)
   (check-scripts answers)
-  answers)
+  (expand-package-manifest answers))

@@ -151,19 +151,21 @@ silently partly applied.
   (kernel . linux-libre)
   (extra-kernel-arguments . ("console=ttyS0,115200"))
   (timeout . 5)                     ; -1 waits indefinitely
-  (stop-at-menu . #f)
-  (default-entry . 0)
-  (update-nvram . #t)
+  (default-entry . 0)                ; non-negative menu index
+  (update-nvram . #t)                ; EFI: #f uses the removable path; BIOS ignores it
+  (terminal-outputs . (console serial))
+  (terminal-inputs . (serial))
   (serial-unit . 0)                 ; ttyS0; both are needed before GRUB talks
-  (serial-speed . 115200)
-  (keep-generations . 5))
+  (serial-speed . 115200))
 
  (network
-  (management . static)             ; dhcp | static
-  (interface . "eno1")
-  (address . "192.0.2.10/24")
-  (gateway . "192.0.2.1")
-  (name-servers . ("192.0.2.53" "1.1.1.1")))
+  (management . dhcp)               ; dhcp | static
+  (kind . wireless)                 ; ethernet | wireless
+  (interface . "wlp1s0")
+  (security . wpa-psk)              ; none | wpa-psk | wpa-eap
+  (ssid . "ExampleNet")
+  (passphrase . "[REDACTED]")       ; used during installation only by default
+  (persist-credentials . #f))       ; explicit #t stores a root-only keyfile
 
  (users
   ((name . "alice")
@@ -207,6 +209,46 @@ Rules:
   its own with `guix package -m <file>`; an unknown name is an error, and the
   group's packages are added to the named packages in
   `software.extra-packages`.
+- `software.manifest` is an optional path to a declarative package list in
+  Guix manifest form: `(specifications->manifest (list "hello" "git"))`.
+  Specify the key at most once. Before running a pre-install script or
+  preparing the target, Gradus reads the list as data and resolves each
+  specification. It never evaluates the form. It adds the package
+  specifications after the package groups and `software.extra-packages`, in
+  list order. Relative paths are resolved from the installer's working
+  directory, not the answer file's directory. The generated declaration
+  contains the specifications, including any version and output suffixes,
+  and does not depend on this file after installation.
+  Arbitrary Scheme manifests are not accepted.
+- `network.kind` distinguishes an Ethernet connection from a wireless one,
+  taking `ethernet`, `wireless`, `bond` or `bridge` — the kinds the page's
+  detection reports. It defaults to `ethernet` when omitted. `network.security`
+  selects `none`,
+  `wpa-psk` or `wpa-eap`; a wireless connection with security needs an SSID.
+  A WPA-PSK passphrase and an EAP password are secret answer values: they are
+  used by the live installer but are never put in `/etc/config.scm`, the Guix
+  store, a command line or the installation transcript.
+- `network.name-servers` belongs to static addressing. A headless target on
+  DHCP gets its resolver from the lease and the generated
+  `dhcpcd-service-type` has no DNS setting, so a server list on a DHCP
+  connection is refused rather than read and dropped.
+- `network.persist-credentials` defaults to `#f`. With `#f`, credentials are
+  live-only and are discarded after the installation; a target profile that
+  needs to exist contains no secret and asks for it again. With explicit `#t`,
+  Gradus writes the selected NetworkManager connection profile beneath
+  `/etc/NetworkManager/system-connections/`, owned by root and mode `0600`,
+  so the target can reconnect without prompting. The review shows which
+  policy was chosen, but never shows the secret itself. Persisting requires a
+  desktop profile, because NetworkManager is what reads that profile; a
+  headless target serves its connection through `dhcpcd` or
+  `static-networking` and refuses `#t` rather than leaving behind a file no
+  service reads.
+- For `wpa-eap`, `network.eap` carries the EAP method, identity, optional
+  anonymous identity, password or client certificate and the CA certificate
+  choice. A CA value of `#f` is allowed only with the explicit warning that
+  the authentication server's identity is not verified. The same persistence
+  policy applies to the EAP password; certificate paths are written only as
+  NetworkManager keyfile references and are not copied into the declaration.
 - `desktop.environments` names the environments the official Guix installer
   offers: `gnome`, `xfce`, `mate` and `plasma` arrive as system services,
   `icewm`, `openbox`, `awesome`, `i3`, `ratpoison`, `exwm` and `sway` as
@@ -218,12 +260,23 @@ Rules:
 - `erase` defaults to `#f`. A data volume is never formatted implicitly; each
   volume carries its own `erase?` flag, and each disk in `storage.mounts`
   carries its own `erase` — one consent never covers two disks.
-- `bootloader` may be `none`. In that case no bootloader is installed and the
-  existing one is left untouched; the renderer omits the field and the review
-  stage states plainly that the machine will not boot unaided.
+- `boot.timeout` defaults to 5 seconds. Zero boots immediately; -1 waits
+  indefinitely. In older answers `boot.stop-at-menu` set to `#t` overrides
+  the timeout with -1. A missing or false flag leaves the timeout unchanged.
+- Gradus accepts `boot.keep-generations` in older answers and warns that the
+  count has no effect. It neither limits the menu nor enables automatic
+  upgrades or deletion of system generations.
+- With `bootloader` set to `none`, the declaration includes `(bootloader #f)`
+  because the field has no default. Gradus passes `--no-bootloader` to
+  `guix system init`, leaving the existing bootloader untouched. The review
+  warns that the machine will not boot unaided.
 - A substitute service's `kind` decides whether a key is required. `mirror`
   serves official store paths signed by their original builders and needs no new
   key; `builder` signs its own artefacts and must carry one.
+- `network.interface` is a kernel interface name: at most 15 characters, no
+  whitespace and no `/` or `:`. It is written verbatim into a NetworkManager
+  keyfile and onto the `wpa_supplicant` command line, so a name that could carry
+  a newline would inject a keyfile setting rather than name a device.
 - Values not written by the installer are not read back: the answer file is the
   operator's, and the installer never rewrites it to match.
 - The renderer is deterministic: the same answer file and the same profile at

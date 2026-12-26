@@ -139,19 +139,21 @@
   (kernel . linux-libre)
   (extra-kernel-arguments . ("console=ttyS0,115200"))
   (timeout . 5)                     ; -1 无限期等待
-  (stop-at-menu . #f)
-  (default-entry . 0)
-  (update-nvram . #t)
+  (default-entry . 0)                ; 非负菜单索引
+  (update-nvram . #t)                ; EFI 下 #f 使用可移动介质路径；BIOS 忽略此项
+  (terminal-outputs . (console serial))
+  (terminal-inputs . (serial))
   (serial-unit . 0)                 ; ttyS0；GRUB 开口前两者都需要
-  (serial-speed . 115200)
-  (keep-generations . 5))
+  (serial-speed . 115200))
 
  (network
-  (management . static)             ; dhcp | static
-  (interface . "eno1")
-  (address . "192.0.2.10/24")
-  (gateway . "192.0.2.1")
-  (name-servers . ("192.0.2.53" "1.1.1.1")))
+  (management . dhcp)               ; dhcp | static
+  (kind . wireless)                 ; ethernet | wireless
+  (interface . "wlp1s0")
+  (security . wpa-psk)              ; none | wpa-psk | wpa-eap
+  (ssid . "ExampleNet")
+  (passphrase . "[REDACTED]")       ; 默认只在安装期间使用
+  (persist-credentials . #f))       ; 明确为 #t 才写入 root-only 配置
 
  (users
   ((name . "alice")
@@ -191,6 +193,34 @@ BIOS 启动分区，msdos 上把 GRUB 嵌入 MBR 之后的间隙。
 - `software.package-groups` 命名安装器自带的包组。每个包组都是一个 Guix manifest
   文件，机器也可以单独用 `guix package -m <file>` 消费它；未知名称是错误，
   该组的包会加入 `software.extra-packages` 中列出的具名包。
+- `software.manifest` 是可选的声明式包清单文件路径，格式为 Guix manifest
+  形式，例如 `(specifications->manifest (list "hello" "git"))`。该键最多出现一次。
+  Gradus 在运行安装前脚本或准备目标磁盘之前读取清单，逐项解析包规格，不执行
+  清单中的代码。Gradus 按清单顺序将包规格追加到包组和
+  `software.extra-packages` 之后。相对路径以安装器的当前工作目录为基准，
+  而非答案文件所在目录。生成的声明直接包含包规格，保留版本和输出后缀，
+  安装后不依赖该文件。任意 Scheme manifest 不受支持。
+- `network.kind` 区分有线连接与无线连接，取 `ethernet`、`wireless`、`bond` 或
+  `bridge`——即页面检测所能报告的种类；省略时默认为 `ethernet`。
+  `network.security` 选择 `none`、`wpa-psk` 或 `wpa-eap`；带安全认证的
+  无线连接必须有 SSID。WPA-PSK 口令和 EAP 口令都是答案中的秘密值：
+  它们可供 live 安装器使用，但绝不写入 `/etc/config.scm`、Guix Store、
+  命令行或安装记录。
+- `network.name-servers` 属于静态寻址。使用 DHCP 的无头目标从租约取得
+  解析器，而生成的 `dhcpcd-service-type` 没有 DNS 设置，因此 DHCP 连接上的
+  服务器列表会被拒绝，而不是读取后丢弃。
+- `network.persist-credentials` 默认为 `#f`。为 `#f` 时，凭据只存在于
+  live 安装会话，安装完成后丢弃；目标若需要连接配置，只保留不含秘密的
+  配置并在需要时重新索取。明确设为 `#t` 时，Gradus 将所选的
+  NetworkManager 连接配置写入 `/etc/NetworkManager/system-connections/`，
+  文件由 root 拥有且模式为 `0600`，使目标机能够自动重连。审阅页显示
+  所选策略，但绝不显示秘密本身。持久化要求桌面 profile，因为读取该配置的
+  是 NetworkManager；无头目标通过 `dhcpcd` 或 `static-networking` 提供连接，
+  遇到 `#t` 会明确拒绝，而不是留下一个没有服务读取的文件。
+- `wpa-eap` 的 `network.eap` 携带 EAP 方法、身份、可选匿名身份、口令或
+  客户端证书以及 CA 证书选择。CA 为 `#f` 时允许继续，但必须明确警告
+  认证服务器身份不会被校验。同一持久化策略适用于 EAP 口令；证书路径
+  只作为 NetworkManager keyfile 的引用写入，不进入系统声明。
 - `desktop.environments` 命名官方 Guix 安装器提供的环境：`gnome`、`xfce`、`mate`
   与 `plasma` 作为系统服务到来，`icewm`、`openbox`、`awesome`、`i3`、`ratpoison`、
   `exwm` 与 `sway` 作为包集合到来。未知名称是错误，`desktop` 内部的未知键同样是错误。
@@ -199,10 +229,18 @@ BIOS 启动分区，msdos 上把 GRUB 嵌入 MBR 之后的间隙。
   省略的键取文档化的默认值。
 - `erase` 默认为 `#f`。数据卷绝不被隐式格式化；每个卷携带自己的 `erase?` 标志，
   `storage.mounts` 中的每块盘携带自己的 `erase` —— 一份同意绝不覆盖两块盘。
-- `bootloader` 可以是 `none`。此时不安装任何引导器，既有的引导器保持不动；
-  渲染器省略该字段，审阅阶段直陈这台机器不会自行启动。
+- `boot.timeout` 默认为 5 秒，0 表示立即启动，-1 表示无限期等待。
+  旧答案中的 `boot.stop-at-menu` 为 `#t` 时优先使用 -1；为 `#f` 或省略时按 `timeout` 执行。
+- Gradus 读取旧答案中的 `boot.keep-generations` 时提示该数量不生效。
+  它不限制引导菜单中的历史代，也不启用自动升级或删除系统代。
+- 当 `bootloader` 为 `none` 时，声明中仍须写入 `(bootloader #f)`，因为该字段没有默认值。
+  Gradus 向 `guix system init` 传入 `--no-bootloader`，保留现有引导器不变。
+  审阅阶段会提醒操作者，这台机器无法自行启动。
 - 替代服务的 `kind` 决定是否需要密钥。`mirror` 提供由原构建者签名的官方 store
   路径，不需要新密钥；`builder` 为自己的产物签名，必须携带一个。
+- `network.interface` 是内核接口名：不超过 15 个字符，不含空白，也不含 `/` 与 `:`。
+  它被原样写入 NetworkManager 的 keyfile 与 `wpa_supplicant` 命令行，因此一个能
+  携带换行的名字注入的是一条 keyfile 设置，而不是指名一个设备。
 - 安装器不写的值就不读回：答案文件是操作者的，安装器绝不改写它以求一致。
 - 渲染器是确定性的：同一版本下，同一份答案文件与同一配置产生同一份声明。
 - 加密在安装器无法兑现之处、在任何写盘之前被拒绝：`lvm` 存储下，以及与交换分区

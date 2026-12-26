@@ -6,6 +6,7 @@
 (use-modules (srfi srfi-64)
              (srfi srfi-13)
              (srfi srfi-35)
+             ((guix utils) #:select (call-with-temporary-directory))
              (gradus answers))
 
 (define (with-key key value alist)
@@ -201,6 +202,103 @@
         #f)
       (lambda args #t))))
 
+;; docs/contract.md: a `builder' substitute service signs its own artefacts
+;; and must carry a key; a `mirror' serves official store paths and needs
+;; none.  Without the check the target silently refuses its substitutes.
+(test-with-runner runner
+  (test-assert "a builder substitute service needs a signing key"
+    (catch #t
+      (lambda ()
+        (validate-answers
+         (with-key 'source
+                   '((substitute-services
+                      ((url . "https://cache.example.net") (kind . builder))))
+                   base-minimal))
+        #f)
+      (lambda args #t))))
+
+(test-with-runner runner
+  (test-assert "a builder substitute service with a key validates"
+    (begin
+      (validate-answers
+       (with-key 'source
+                 '((substitute-services
+                    ((url . "https://cache.example.net") (kind . builder)
+                     (key . "cache.example.net.pub"))))
+                 base-minimal))
+      #t)))
+
+(test-with-runner runner
+  (test-assert "a mirror substitute service needs no key"
+    (begin
+      (validate-answers
+       (with-key 'source
+                 '((substitute-services
+                    ((url . "https://ci.guix.gnu.org") (kind . mirror))))
+                 base-minimal))
+      #t)))
+
+;; The interface name is written into a NetworkManager keyfile and onto the
+;; wpa_supplicant command line: a newline there would inject a setting.
+(test-with-runner runner
+  (test-assert "a network interface name with a newline is rejected"
+    (catch #t
+      (lambda ()
+        (validate-answers
+         (with-key 'network '((management . dhcp)
+                              (interface . "eth0\nid=evil"))
+                   base-minimal))
+        #f)
+      (lambda args #t))))
+
+(test-with-runner runner
+  (test-assert "a network interface name longer than 15 characters is rejected"
+    (catch #t
+      (lambda ()
+        (validate-answers
+         (with-key 'network '((management . dhcp)
+                              (interface . "averylonginterfacename"))
+                   base-minimal))
+        #f)
+      (lambda args #t))))
+
+(test-with-runner runner
+  (test-assert "an empty network interface name is rejected"
+    (catch #t
+      (lambda ()
+        (validate-answers
+         (with-key 'network '((management . dhcp) (interface . ""))
+                   base-minimal))
+        #f)
+      (lambda args #t))))
+
+;; dhcpcd-service-type takes no DNS parameter: a name-server list on a DHCP
+;; interface would be read and silently dropped, so the machine would install
+;; with DNS the operator asked for and did not get.
+(test-with-runner runner
+  (test-assert "name-servers on a DHCP interface are refused, not dropped"
+    (catch #t
+      (lambda ()
+        (validate-answers
+         (with-key 'network '((management . dhcp)
+                              (name-servers "192.0.2.53"))
+                   base-minimal))
+        #f)
+      (lambda args #t))))
+
+(test-with-runner runner
+  (test-assert "name-servers on a static interface are accepted"
+    (begin
+      (validate-answers
+       (cons (cons 'schema-version 2)
+             (with-key 'network '((management . static)
+                                  (address . "192.0.2.10/24")
+                                  (gateway . "192.0.2.1")
+                                  (name-servers "192.0.2.53"))
+                       (filter (lambda (pair) (not (eq? (car pair) 'schema-version)))
+                               base-minimal))))
+      #t)))
+
 (test-with-runner runner
   (test-assert "an unknown filesystem is rejected"
     (catch #t
@@ -225,6 +323,56 @@
   (test-assert "a bundled group validates"
     (validate-answers
      (with-key 'software '((package-groups . (gateway_server console))) base-minimal))))
+
+(test-with-runner runner
+  (define (manifest-refused? path)
+    (with-exception-handler
+     (lambda (problem)
+       (and (answers-error? problem)
+            (string-contains (condition-message problem) "software.manifest")))
+     (lambda ()
+       (validate-answers
+        (with-key 'software `((manifest . ,path)) base-minimal))
+       #f)
+     #:unwind? #t))
+
+  (call-with-temporary-directory
+   (lambda (directory)
+     (define file (string-append directory "/selection.scm"))
+     (define marker (string-append directory "/evaluated"))
+     (define (refused? text)
+       (call-with-output-file file (lambda (port) (display text port)))
+       (manifest-refused? file))
+
+     (test-assert "a missing manifest is refused" (manifest-refused? file))
+     (test-assert "a directory is not a manifest" (manifest-refused? directory))
+     (test-assert "an empty manifest path is refused" (manifest-refused? ""))
+     (test-assert "the manifest path must be a string" (manifest-refused? 42))
+     (test-assert "an empty file is refused" (refused? ""))
+     (test-assert "a malformed manifest is refused"
+       (refused? "(specifications->manifest (list \"hello\")"))
+     (test-assert "a second manifest form is refused"
+       (refused? "(specifications->manifest (list \"hello\"))\n(list)"))
+     (test-assert "the argument must be a literal list form"
+       (refused? "(specifications->manifest packages)"))
+     (test-assert "a non-string item is refused"
+       (refused? "(specifications->manifest (list \"hello\" 1))"))
+     (test-assert "a computed item is refused"
+       (refused? "(specifications->manifest (list (if #t \"hello\" \"git\")))"))
+     (for-each
+      (lambda (spec)
+        (test-assert (format #f "invalid specification ~s is refused" spec)
+          (refused? (format #f "(specifications->manifest (list ~s))" spec))))
+      '("" "  " "hello@" "hello@:out" "hello:" "hello@99999" "hello:missing"))
+     (let ((effect (format #f "(call-with-output-file ~s close-port)" marker)))
+       (test-assert "a Scheme program is refused"
+         (refused? (format #f "(begin ~a (specifications->manifest (list)))"
+                           effect)))
+       (test-assert "even an enabled reader cannot run manifest code"
+         (with-fluids ((read-eval? #t))
+           (refused? (string-append "(specifications->manifest (list)) #."
+                                    effect))))
+       (test-assert "no manifest form ran" (not (file-exists? marker)))))))
 
 (test-with-runner runner
   (test-assert "an unknown software key is rejected"
@@ -385,6 +533,67 @@ PARTITIONS.  DEVICE may be #f to build an entry that names no disk."
   (test-assert "an unknown network key is refused"
     (rejected (v2 '((network (management . dhcp) (interface . "eno1")
                              (mtu . 1500))))))
+
+  ;; --- wireless and 802.1X (C2-2) -------------------------------------
+
+  (test-assert "a secure wireless connection without an SSID is refused"
+    (rejected (v2 '((network (management . dhcp) (kind . wireless)
+                             (interface . "wlp1s0") (security . wpa-psk)
+                             (passphrase . "s3cret"))))))
+
+  (test-assert "a WPA-PSK connection without a passphrase is refused"
+    (rejected (v2 '((network (management . dhcp) (kind . wireless)
+                             (interface . "wlp1s0") (security . wpa-psk)
+                             (ssid . "ExampleNet"))))))
+
+  (test-assert "a passphrase outside wpa-psk is refused rather than dropped"
+    (rejected (v2 '((network (management . dhcp) (interface . "eno1")
+                             (security . none) (passphrase . "s3cret"))))))
+
+  (test-assert "a complete WPA-PSK connection validates"
+    (validate-answers
+     (v2 '((network (management . dhcp) (kind . wireless)
+                    (interface . "wlp1s0") (security . wpa-psk)
+                    (ssid . "ExampleNet") (passphrase . "s3cret"))))))
+
+  (test-assert "an unknown network kind is refused"
+    (rejected (v2 '((network (management . dhcp) (kind . carrier-pigeon)
+                             (interface . "eno1"))))))
+
+  (test-assert "a detected interface kind validates"
+    (validate-answers
+     (v2 '((network (management . dhcp) (kind . bridge)
+                    (interface . "br0"))))))
+
+  (test-assert "a non-boolean persist-credentials is refused"
+    (rejected (v2 '((network (management . dhcp) (interface . "eno1")
+                             (persist-credentials . "yes"))))))
+
+  (test-assert "persisting credentials on a headless target is refused"
+    (rejected (v2 '((network (management . dhcp) (kind . wireless)
+                             (interface . "wlp1s0") (security . wpa-psk)
+                             (ssid . "ExampleNet") (passphrase . "s3cret")
+                             (persist-credentials . #t))))))
+
+  (test-assert "persisting credentials on a desktop validates"
+    (validate-answers
+     (append `((schema-version . 2)
+               (profile . "desktop")
+               (storage (mode . simple) (disk . "/dev/vda"))
+               (users ((name . "tester") (group . "users")))
+               (desktop (environments . (gnome)))
+               (network (management . dhcp) (kind . wireless)
+                        (interface . "wlp1s0")
+                        (security . wpa-psk)
+                        (ssid . "ExampleNet")
+                        (passphrase . "s3cret")
+                        (persist-credentials . #t)))
+             '())))
+
+  (test-assert "wpa-eap still needs its section and identity"
+    (rejected (v2 '((network (management . dhcp) (kind . wireless)
+                             (interface . "wlp1s0") (security . wpa-eap)
+                             (ssid . "CorpWifi"))))))
 
   (test-assert "root-ssh key-only without a key is refused"
     (rejected (v2 '((root-ssh . key-only)))))
@@ -661,6 +870,32 @@ document is wrong, not the software."
   ;; (gnu packages linux): a kernel that module does not resolve is refused
   ;; while the answers are read, before a disk is written (docs/contract.md,
   ;; boot.kernel).
+  (define (boot-option key value)
+    (v2 `((boot (bootloader . grub-efi) (,key . ,value)))))
+
+  (test-assert "a non-boolean menu flag is refused"
+    (rejected (boot-option 'stop-at-menu 'yes)))
+  (test-equal "released boot defaults warn without preventing installation"
+    "warning: boot.keep-generations has no effect; no generations will be removed.\n"
+    (let ((port (open-output-string)))
+      (parameterize ((current-error-port port))
+        (validate-answers
+         (v2 '((boot (bootloader . grub-efi) (timeout . 5)
+                     (stop-at-menu . #f) (keep-generations . 5))))))
+      (get-output-string port)))
+  (test-assert "a timeout of -1 waits indefinitely"
+    (validate-answers (boot-option 'timeout -1)))
+  (test-assert "a timeout below -1 is refused"
+    (rejected (boot-option 'timeout -2)))
+  (test-assert "a negative default entry is refused"
+    (rejected (boot-option 'default-entry -1)))
+  (test-assert "a fractional default entry is refused"
+    (rejected (boot-option 'default-entry 1/2)))
+  (test-assert "a false default entry is not an omitted entry"
+    (rejected (boot-option 'default-entry #f)))
+  (test-assert "update-nvram requires a boolean"
+    (rejected (boot-option 'update-nvram 'no)))
+
   (test-assert "an unknown boot.kernel is refused"
     (rejected (v2 '((boot (bootloader . grub-efi)
                           (kernel . not-a-kernel))))))
@@ -669,5 +904,78 @@ document is wrong, not the software."
     (validate-answers
      (v2 '((boot (bootloader . grub-efi) (kernel . linux-libre))))))
 )
+
+;; The store's file system is the one the initrd must be able to mount before
+;; anything else runs.  Which file system that is follows from the mount
+;; points, and the longest one covering /gnu/store is the one that answers:
+;; a /gnu partition outranks the root, and a /gnu/store volume outranks both.
+(test-with-runner runner
+
+  (define (answers-with storage)
+    `((schema-version . 2) (profile . "headless") (storage . ,storage)))
+
+  (test-equal "the root file system holds the store when nothing else claims it"
+    '("/" . "ext4")
+    (store-file-system
+     (answers-with '((mode . simple) (disk . "/dev/vda") (filesystem . "ext4")))))
+
+  (test-equal "a /gnu partition outranks the root"
+    '("/gnu" . "btrfs")
+    (store-file-system
+     (answers-with
+      '((mode . simple) (disk . "/dev/vda") (filesystem . "ext4")
+        (mounts ((device . "/dev/vdb") (erase . #t) (table-type . gpt)
+                 (partitions ((mount-point . "/gnu") (size . 0)
+                              (filesystem . "btrfs")))))))))
+
+  (test-equal "a /gnu/store volume outranks a /gnu partition"
+    '("/gnu/store" . "btrfs")
+    (store-file-system
+     (answers-with
+      '((mode . simple) (disk . "/dev/vda") (filesystem . "ext4")
+        (mounts ((device . "/dev/vdb") (erase . #t) (table-type . gpt)
+                 (partitions ((mount-point . "/gnu") (size . 0)
+                              (filesystem . "ext4")))))
+        (data-volumes ((mount-point . "/gnu/store")
+                       (device . "uuid:1454237d-7923-4816-827a-3064eba2b19d")
+                       (type . "btrfs")))))))
+
+  ;; /gn must not pass for an ancestor of /gnu/store: a prefix test on raw
+  ;; strings would let it, and the driver lookup would then answer for a file
+  ;; system that holds nothing.
+  (test-equal "a mount point that is only a string prefix does not hold the store"
+    '("/" . "ext4")
+    (store-file-system
+     (answers-with
+      '((mode . simple) (disk . "/dev/vda") (filesystem . "ext4")
+        (data-volumes ((mount-point . "/gn")
+                       (device . "uuid:1454237d-7923-4816-827a-3064eba2b19d")
+                       (type . "zfs")))))))
+
+  (test-assert "a volume that does not hold the store stays silent"
+    (let ((answers
+           (answers-with
+            '((mode . simple) (disk . "/dev/vda") (filesystem . "ext4")
+              (data-volumes ((mount-point . "/srv/data")
+                             (device . "uuid:1454237d-7923-4816-827a-3064eba2b19d")
+                             (type . "zfs")))))))
+      (and (equal? '("/" . "ext4") (store-file-system answers))
+           (not (store-driver-warning answers)))))
+
+  (test-assert "a type no table names warns, naming the type and the mount point"
+    (let ((warning
+           (store-driver-warning
+            (answers-with
+             '((mode . simple) (disk . "/dev/vda") (filesystem . "ext4")
+               (data-volumes ((mount-point . "/gnu/store")
+                              (device . "uuid:1454237d-7923-4816-827a-3064eba2b19d")
+                              (type . "zfs"))))))))
+      (and warning
+           (string-contains warning "zfs")
+           (string-contains warning "/gnu/store"))))
+
+  (test-assert "a type the table names raises no warning"
+    (not (store-driver-warning
+          (answers-with '((mode . simple) (disk . "/dev/vda") (filesystem . "btrfs")))))))
 
 (exit (if (zero? (test-runner-fail-count runner)) 0 1))

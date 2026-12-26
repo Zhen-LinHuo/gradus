@@ -129,7 +129,7 @@ sleep 15
   (packages (append (map specification->package
                          '("parted" "cryptsetup" "dosfstools" "e2fsprogs"
                            "util-linux" "lvm2" "tmux" "guile" "guile-ncurses"
-                           "gnutls"
+                           "gnutls" "wpa-supplicant"
                            "btrfs-progs" "xfsprogs" "nano"))
                     %base-packages))
   (services live-services))

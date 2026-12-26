@@ -5,6 +5,8 @@
 
 (define-module (gradus fs)
   #:use-module (guix records)
+  #:use-module (gnu system file-systems)
+  #:use-module (gnu system linux-initrd)
   #:use-module (ice-9 match)
   #:use-module (srfi srfi-1)
   #:use-module (srfi srfi-11)
@@ -19,6 +21,8 @@
             fs-capability-settle
             fs-capability-declaration
             fs-capability-boot-notes
+            fs-capability-kernel-modules
+            fs-driver-modules
             fs-capabilities
             fs-lookup
             fs-names
@@ -45,7 +49,12 @@
   (mount-source   fs-capability-mount-source) ;'label-then-uuid
   (settle         fs-capability-settle)       ;command list after the last write, or #f
   (declaration    fs-capability-declaration)  ;the type a Guix file-system carries
-  (boot-notes     fs-capability-boot-notes))  ;what the bootloader needs, or #f
+  (boot-notes     fs-capability-boot-notes)   ;what the bootloader needs, or #f
+  ;; The kernel modules that mount this file system at boot, or the empty list
+  ;; when the driver is built into the kernel.  The initrd has to have them
+  ;; before the store is reachable, and a type this table does not name is one
+  ;; this installer cannot vouch for -- see `fs-driver-modules'.
+  (kernel-modules fs-capability-kernel-modules))
 
 ;; The label flag and its argument are the same for every row: mkfs tools all
 ;; take -L LABEL immediately before the device.
@@ -58,7 +67,10 @@
    (mount-source 'label-then-uuid)
    (settle '("e2fsck" "-fy"))
    (declaration "ext4")
-   (boot-notes #f)))
+   (boot-notes #f)
+   ;; ext4 ships as built-in code in every kernel Guix offers, so the initrd
+   ;; needs nothing named for it.
+   (kernel-modules '())))
 
 (define %btrfs
   (fs-capability
@@ -69,7 +81,8 @@
    (mount-source 'label-then-uuid)
    (settle #f)
    (declaration "btrfs")
-   (boot-notes #f)))
+   (boot-notes #f)
+   (kernel-modules '("btrfs"))))
 
 (define %xfs
   (fs-capability
@@ -80,7 +93,8 @@
    (mount-source 'label-then-uuid)
    (settle #f)
    (declaration "xfs")
-   (boot-notes #f)))
+   (boot-notes #f)
+   (kernel-modules '("xfs"))))
 
 ;; The capability table, in menu order.
 (define fs-capabilities
@@ -98,6 +112,30 @@
 (define (fs-default)
   "The file system an unconfigured answer form asks for."
   (fs-capability-name %ext4))
+
+(define (guix-file-system-modules type)
+  "The modules Guix's own table maps TYPE to.  The table is reached through
+`file-system-modules', which takes file-system records rather than names, so
+this builds one purely to carry the type."
+  (file-system-modules
+   (list (file-system (mount-point "/probe") (device "/dev/sda1") (type type)))))
+
+(define (fs-driver-modules type)
+  "The kernel modules that mount file system TYPE at boot: this table's answer
+when it has a row, Guix's own table when it does not, the empty list when the
+driver is built into the kernel, or #f when neither table can name one.
+
+A type neither table names is one this installer cannot vouch for.  The initrd
+would be built with no driver for it, so the machine would stop with the store
+unreachable -- which is a different failure from a slow disk, and the only one
+the operator can fix before installing.  Guix's table returns the empty list
+both for a built-in driver and for an unknown type, which is why this table is
+asked first: ext4 and zfs would otherwise look alike."
+  (let ((row (fs-lookup type)))
+    (if row
+        (fs-capability-kernel-modules row)
+        (let ((modules (guix-file-system-modules type)))
+          (if (null? modules) #f modules)))))
 
 (define (fs-mkfs-command row label device)
   "The full mkfs command for ROW: its tool and arguments, then the uniform

@@ -26,7 +26,7 @@ Allow 10.0.2.0/24
 Allow 127.0.0.1
 EOF
     setsid guix shell -q tinyproxy -- \
-      tinyproxy -d -c "$DIR/tinyproxy.conf" >"$DIR/proxy.out" 2>&1 &
+      tinyproxy -d -c "$DIR/tinyproxy.conf" >"$DIR/proxy.out" 2>&1 9>&- &
     echo $! > "$DIR/proxy.pid"
     # Wait for the port rather than sleeping blindly.
     i=0
