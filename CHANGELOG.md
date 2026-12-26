@@ -6,6 +6,156 @@ numbering is [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- **Wireless and 802.1X**: `network.kind` takes `ethernet`, `wireless`, `bond`
+  or `bridge` (defaulting to `ethernet`), and `network.security` selects
+  `none`, `wpa-psk` or `wpa-eap`; a connection with security needs an SSID.
+  The installer joins the live network from a secret file rather than an
+  argument, so a passphrase never reaches a command line or the transcript.
+  `network.persist-credentials` defaults to `#f`: credentials are live-only
+  and are discarded after the installation, and a target that needs to exist
+  contains no secret and asks for it again. With an explicit `#t`, Gradus
+  writes a NetworkManager keyfile beneath
+  `/etc/NetworkManager/system-connections/`, owned by root and mode `0600`.
+  Persisting requires a desktop profile, because NetworkManager is what reads
+  that file — a headless target serves its connection through `dhcpcd` or
+  `static-networking` and refuses `#t` rather than leaving behind a file no
+  service reads. For `wpa-eap`, `network.eap` carries the EAP method,
+  identity, optional anonymous identity, password or client certificate, and
+  the CA certificate choice; a `#f` CA is allowed only with the explicit
+  warning that the authentication server's identity is not verified. The
+  console asks the same questions the browser does, and a secret is masked
+  in the form as well as while it is typed.
+
+- **Declarative package manifests**: `software.manifest` names a Guix
+  manifest file — `(specifications->manifest (list "hello" "git"))` — which
+  Gradus reads **as data** and never evaluates. Each specification is resolved
+  before a pre-install script runs or the target is prepared, and the
+  generated declaration carries the specifications, including any version and
+  output suffixes, so it does not depend on that file after installation.
+  Relative paths resolve from the installer's working directory, not the
+  answer file's directory. Arbitrary Scheme manifests are refused.
+
+- **Boot menu policy**: `boot.timeout` defaults to 5 seconds — zero boots
+  immediately, `-1` waits indefinitely — and `boot.default-entry` names a
+  non-negative menu index. Both reach the declaration and the review. Older
+  answers that saved `boot.stop-at-menu` still override the timeout with `-1`,
+  and an older `boot.keep-generations` is accepted with a warning that the
+  count has no effect: it neither limits the menu nor enables automatic
+  upgrades or deletion of system generations.
+
+- **Files and scripts on the settings screen**: the additional files to place
+  in the target and the pre- and post-install scripts now have a block on the
+  settings screen, so a script that is about to run and a file that is about
+  to be written can be read before Install is pressed.
+
+- **The reviewed declaration saved to the medium**: the declaration and the
+  answers may be written to removable media from the review page.
+  `config.scm` goes out byte for byte and `answers.scm` as a file
+  `read-answers` reads back, both refused before anything is prepared. The
+  browser reaches it through `POST /api/review/save`; the console asks for a
+  directory. Saving is how a reviewed configuration leaves the installer and
+  reaches a repository.
+
+### Fixed
+
+- **A store the initrd cannot mount**: a machine whose store sits on a file
+  system the initrd does not carry stops before it can read its own store —
+  the boot ends with no login prompt and nothing in the log names the cause.
+  Guix's own `file-system-modules` table answers the empty list for a type it
+  does not know, exactly as it does for a driver built into the kernel, so a
+  declaration naming zfs or ntfs reads as "no modules needed". The capability
+  table now names the modules each row needs, `fs-driver-modules` asks that
+  table and falls back to Guix's for anything else, and `store-file-system`
+  finds which file system holds `/gnu/store` by longest mount point. When
+  neither can name a driver, `store-driver-warning` says so before the disk is
+  written.
+
+- **File-system fields dropped from the declaration**: `emit-file-system`
+  wrote only mount point, device, type, flags and options, so `mount-may-fail?`
+  on efivarfs, `check?` on the pseudo file systems and `create-mount-point?`
+  were lost. On a BIOS machine with no EFI runtime the lost `mount-may-fail?`
+  made efivarfs a fatal mount and the installed system stopped at four
+  seconds, the shepherd stuck after `Service loopback has been started` and
+  udev never completing. Every non-default field is written now.
+
+- **The whole declaration mounted while the target is written**:
+  `mount-plan` mounted everything in the declaration, including the immutable
+  store's self-bind and the pseudo file systems, and `guix system init` then
+  failed trying to delete files from a read-only store. Only a real file
+  system holding the target's own files is mounted now, and one the
+  declaration marks may-fail logs instead of failing.
+
+- **The initrd module list spelled two ways**: the generated declaration
+  named a function the medium's older guix does not export, and a `/gnu` cell
+  failed with `base-initrd-modules: unbound variable`. The file the installer
+  reads now names the form both spellings have.
+
+- **DNS beside DHCP read and dropped**: `dhcpcd-service-type` takes no DNS
+  parameter, so a name-server list on a DHCP connection was accepted and
+  quietly ignored — the operator would install a machine with resolvers they
+  had not asked for and did not get. It is refused instead, and the network
+  page writes `name-servers` only for a static row.
+
+- **A review that disagreed with the answers**: a builder substitute service
+  must carry a signing key, as the contract already said; `network.interface`
+  must be a kernel interface name, since it is written verbatim into a keyfile
+  and onto a command line; the review row names the NTP policy and its servers
+  rather than just on or off, and shows the keyboard layout, which read the
+  field as an association list while the contract makes it a string and so
+  always showed a question mark.
+
+- **Mount options not applied**: a file system is mounted the way its flags
+  say, rather than the way the installer guessed.
+
+- **A font the locale cannot read**: the virtual terminals get a font their
+  locale can read, so a non-Latin console is not unreadable after the first
+  prompt.
+
+- **Seven faults a real installation found** (#104–#112): a bare
+  keyboard-layout string where the field takes a record, so the declaration
+  died on evaluation; a duplicate `ntp-service-type` on a desktop, so the
+  install aborted; SSH keys collected on the users page and dropped, leaving
+  `authorized-keys` empty; the emitted file systems replacing Guix's
+  defaults, so `/dev/shm` stayed 64 MB and a browser aborted; a desktop user
+  falling back to `wheel` alone; the channels file written only where no
+  `guix` command reads it, so the first reconfigure needed the network; and
+  `herd stop` aborting the install on a host with no shepherd.
+
+- **`ntp.policy` off or once ignored on a desktop**: `%desktop-services`
+  provides `ntp-service-type` unconditionally, so the policy was honoured only
+  on headless paths. The service is filtered out of the base list itself when
+  the policy is `off` or `once`, in both emitters.
+
+- **Eight ways an answer file's own words were dropped** (the answer-key
+  audit): the system disk written with no consent check; `storage.swap-size`
+  under LVM creating no swap volume while the declaration declared one;
+  `bootloader = none` failing to serialize; a desktop's static address
+  reviewed then lost because the keyfile writer had no production caller;
+  `scripts.pre-install` running only on the unattended path; `boot.kernel`
+  collected and displayed then ignored by both emitters; and the LVM branch
+  ignoring `storage.filesystem`, `storage.options`, `storage.esp-size` and
+  `storage.root-size`.
+
+### Changed
+
+- The contract gains optional keys for the features above: `network.kind`,
+  `network.security`, `network.ssid`, `network.passphrase`,
+  `network.persist-credentials`, `network.eap`, `software.manifest`,
+  `boot.timeout`, `boot.default-entry`. Every one is optional with a
+  documented default, so the contract version is unchanged and existing
+  answers remain readable.
+
+### Notes
+
+- The coverage matrix runs as fourteen cells — firmware, partition table,
+  storage layout, egress and substitutes — each an install followed by a real
+  boot of the installed system. The rig's own faults found on the way (a
+  held lock recorded as a pass, a missing tool, a certificate probe defeated
+  by an environment variable) are fixed too: a cell that cannot run is
+  recorded as skipped, never as passed.
+
 ## [0.6.0] — 2026-12-04
 
 ### Added
