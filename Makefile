@@ -38,10 +38,15 @@ check: check-parens
 	@echo 'checking that the front-end loads'
 	guix shell --pure -q guix guile guile-ncurses -- guile -L . -c '(use-modules (gradus tui))'
 
-# The wizard under a pty, in validation mode: every page, every check,
-# nothing written.  Safe to run on any host.
+# The console wizard end to end: every page in order, a plan printed, and
+# nothing written.  The two wireless walks need a wireless interface; where
+# the host has none they say so and pass, because a page that cannot be
+# reached on this machine is not a page this machine can test.
+# `--eap` walks the 802.1X form the wireless page opens under wpa-eap.
 walkthrough:
 	python3 scripts/rig/pty-walk.py
+	python3 scripts/rig/pty-walk.py --wireless
+	python3 scripts/rig/pty-walk.py --eap
 
 # The web front end over real sockets: what the console prints, what the
 # loopback listener serves, and what the LAN listener refuses until paired.

@@ -251,9 +251,15 @@ engine every other test exercises — owns everything after the plan.
 **What the console half owes.**  Every page renders, accepts the operator's
 keys, and the run ends by printing the plan it would carry out.  `make
 walkthrough` asserts exactly that: it drives the real console wizard under a
-pty, walks the pages in order, and fails if the plan is not printed.  The
-console's pages are separate code from the web front end's, so this half is not
-implied by any web test.
+pty, walks the pages in order, and fails if the plan is not printed.  It walks
+three connections, because a page reached only under DHCP has not been walked
+under anything else: the wired default, `--wireless` (WPA-PSK), and `--eap`
+(the 802.1X form the wireless page opens under `wpa-eap`, whose identity,
+anonymous identity and masked password it asserts on).  Where the host has no
+wireless interface the two wireless walks say so and pass — that host cannot
+test those pages, and a page that cannot be reached here is not a page this
+machine can claim.  The console's pages are separate code from the web front
+end's, so this half is not implied by any web test.
 
 **What the engine half owes.**  A plan, once given, is carried out and the
 machine starts: that is the whole coverage matrix (T2, T8, T9, T11–T14 and the

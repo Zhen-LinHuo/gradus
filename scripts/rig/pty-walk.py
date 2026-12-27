@@ -42,6 +42,14 @@ STEPS = [
     (["dry run: nothing was written"], None),  # validation mode did its work
 ]
 
+# The secrets the walks type.  Each is asserted never to reach the console
+# output, because a secret field that echoes is a secret field that a serial
+# transcript records (docs/pages.md, controls).
+PSK_PASSPHRASE = "A1b2c3d4e5"
+EAP_IDENTITY = "alice"
+EAP_ANONYMOUS = "anon@example.org"
+EAP_PASSWORD = "EapPass123"
+
 
 def interfaces():
     """The interfaces the wizard offers, in the order its menu lists them."""
@@ -58,12 +66,17 @@ def wireless_interface():
     return None
 
 
-def wireless_steps(name):
+def wireless_steps(name, security="wpa-psk"):
     """The same page sequence, with the connection pages answered for NAME.
 
     The interface menu is walked with `j` rather than jumped to, because the
     menu is a list of interfaces and the walk must exercise the real
     selection.  The wireless page then takes security, SSID and passphrase.
+
+    SECURITY picks which connection is built: `wpa-psk` fills the passphrase
+    row, `wpa-eap` leaves it — under EAP that row is a note pointing at the
+    802.1X form that follows — and walks that form instead.  Both end on the
+    same Continue, so the pages after the network page are shared.
     """
     rows = interfaces()
     down = "j" * rows.index(name)
@@ -80,16 +93,48 @@ def wireless_steps(name):
         out.append((["Interface"], down + "\r"))    # pick NAME inside it
         out.append((["Continue"], "c"))             # leave the connection page
         out.append((["Wireless security"], "\r"))   # open the security menu
-        out.append((["Security", "wpa-psk"], "2\r"))
+        # `choose` takes a digit as the option's one-based number, so 2 is
+        # wpa-psk and 3 is wpa-eap — the order of the menu in tui.scm.
+        out.append((["Security", security],
+                    "3\r" if security == "wpa-eap" else "2\r"))
         out.append((["Wireless security"], "c"))    # accept the page
         # The wireless form: every field is a row of the form, so each one is
         # opened with Enter, edited, and the form returns; then `c' accepts.
         out.append((["Wireless SSID"], "\r"))
         out.append((["Type a value"], "ExampleNet\r"))
-        out.append((["Passphrase"], "j\r"))  # move to the next row, open it
-        out.append((["not shown"], "A1b2c3d4e5\r"))
-        out.append((["Keep credentials"], "c"))     # accept page: remember = no
+        if security == "wpa-eap":
+            out.append((["Keep credentials"], "c"))
+            out.extend(EAP_STEPS)
+        else:
+            out.append((["Passphrase"], "j\r"))  # move to the next row, open it
+            out.append((["not shown"], PSK_PASSPHRASE + "\r"))
+            out.append((["Keep credentials"], "c"))   # accept page: remember = no
     return out
+
+
+# The 802.1X form, in the order tui.scm declares it: EAP method, inner
+# method, identity, anonymous identity, password, client certificate, CA
+# certificate, Continue.  Two of the first four are menus whose default is
+# already the value the walk wants, so Enter accepts them where it opens them.
+#
+# On a form, a digit jumps straight to that row (`1' is row zero), which is
+# how each field below is selected; Enter then opens it.  The markers are
+# chosen so no editor screen can satisfy the next step's wait: the form's
+# own redraw carries every row label, an open menu carries the `choose'
+# hint, and the two editors carry their own prompt text.
+EAP_STEPS = [
+    (["802.1X"], "\r"),                     # open EAP method (row 1)
+    (["(up/down, Enter"], "\r"),            # accept the default PEAP
+    (["Inner method"], "2\r"),              # jump to row 2, open it
+    (["(up/down, Enter"], "\r"),            # accept the default MSCHAPv2
+    (["Identity"], "3\r"),                  # row 3
+    (["Type a value"], EAP_IDENTITY + "\r"),
+    (["Anonymous identity"], "4\r"),        # row 4
+    (["Type a value"], EAP_ANONYMOUS + "\r"),
+    (["Password"], "5\r"),                  # row 5, a secret field
+    (["not shown"], EAP_PASSWORD + "\r"),
+    (["Continue"], "c"),                    # accept the 802.1X page
+]
 
 
 def spawn():
@@ -126,13 +171,19 @@ def read_until(fd, markers, timeout):
 
 def main():
     steps = STEPS
-    if "--wireless" in sys.argv:
+    # `security` is the value wireless_steps takes, so the walk and the
+    # assertions read the same string: passing "eap" where the walker tests
+    # for "wpa-eap" silently runs the wpa-psk walk instead, which is exactly
+    # how a green EAP run once proved nothing.
+    security = None
+    if "--wireless" in sys.argv or "--eap" in sys.argv:
         name = wireless_interface()
         if name is None:
             print("walkthrough OK: no wireless interface on this host; "
                   "the wireless page needs one")
             return 0
-        steps = wireless_steps(name)
+        security = "wpa-eap" if "--eap" in sys.argv else "wpa-psk"
+        steps = wireless_steps(name, security)
     pid, fd = spawn()
     seen = b""
     for i, (markers, keys) in enumerate(steps):
@@ -157,13 +208,36 @@ def main():
         sys.stderr.write("FAIL: the console front end printed no plan\n")
         sys.stderr.write(text[-800:] + "\n")
         return 1
-    if "--wireless" in sys.argv and "wireless" not in text.lower():
+    # The plan lists file systems and nothing else, so the connection has to
+    # be asserted where it is actually shown — the form rows.  `Security:
+    # wpa-eap' is the row the security page comes back with; the menu's own
+    # option list also prints `wpa-eap', which is why a bare substring test
+    # proves nothing.
+    if security is not None and "wireless" not in text.lower():
         sys.stderr.write("FAIL: the plan does not name a wireless connection\n")
         sys.stderr.write(text[-800:] + "\n")
         return 1
-    if "A1b2c3d4e5" in text:
-        sys.stderr.write("FAIL: the passphrase appears in the console output\n")
-        return 1
+    if security == "wpa-eap":
+        for shown in ("Security: wpa-eap", "Identity: " + EAP_IDENTITY,
+                      "Anonymous identity: " + EAP_ANONYMOUS):
+            if shown not in text:
+                sys.stderr.write(f"FAIL: the console never showed {shown!r}\n")
+                sys.stderr.write(text[-800:] + "\n")
+                return 1
+        # The password row must be stars: a secret field that renders its
+        # value is a secret field a serial transcript records.
+        if "Password: " + "*" not in text:
+            sys.stderr.write("FAIL: the EAP password row was not masked\n")
+            sys.stderr.write(text[-800:] + "\n")
+            return 1
+    # Every secret the walk typed, asserted absent from everything the
+    # console produced — the form masks them, so a leak is a regression in
+    # the mask rather than in the plan.
+    for secret in (PSK_PASSPHRASE, EAP_PASSWORD):
+        if secret in text:
+            sys.stderr.write(f"FAIL: the secret {secret!r} appears in the "
+                             "console output\n")
+            return 1
     print("walkthrough OK: all pages reached, a plan printed, nothing written")
     return 0
 
