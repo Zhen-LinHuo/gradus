@@ -369,7 +369,8 @@ Every release candidate is installed at least once per row.
 | Firmware | BIOS, UEFI |
 | Partition table | GPT (both firmwares), msdos (BIOS only — UEFI is refused) |
 | Bootloader | installed, `none` |
-| Storage | single disk, LVM, LUKS, separate `/home`, second disk mounted at `/gnu` with options, an adopted data volume mounted at `/data`, adopted volume at `/data` |
+| Storage | single disk, LVM, LUKS, separate `/home`, an adopted data volume mounted at `/data` |
+| Where the store sits | on the system disk — every plain cell, `/gnu` is part of root and nothing is declared; on a second disk's partition mounted at `/gnu` with options; on an adopted data volume mounted at `/gnu` |
 | Console | graphical, serial (`console=ttyS0`) |
 | Network | DHCP wired, static wired, wireless |
 | Egress | direct, HTTP proxy (a logging proxy asserts the traffic), proxy with a `no_proxy` exception, a self-hosted substitute server behind a private CA |

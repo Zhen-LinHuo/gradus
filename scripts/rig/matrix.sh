@@ -58,6 +58,12 @@ cache-bios|SMP=8 CACHE=1|ext4|bios
 # loader through a GPT entry, so answers.scm refuses the combination and the
 # unit test covers it.  BIOS is the side that may use either table.
 v2-bios|SMP=8 GEN=@ROOT@/scripts/rig/gen-answers-v2.sh FIXTURE=@ROOT@/scripts/rig/gen-v2-fixture.sh DISK2=6G|ext4|bios
+# The three layouts the store can sit on (docs/testing.md, Coverage matrix).
+# Every plain cell above is the first: /gnu is part of root and nothing is
+# declared.  These two are the other two, one variable each -- where /gnu
+# comes from, with the root disk left ordinary.
+gnu-bios|SMP=8 GEN=@ROOT@/scripts/rig/gen-answers-gnu.sh DISK2=6G|ext4|bios
+gnuvol-bios|SMP=8 GEN=@ROOT@/scripts/rig/gen-answers-gnu.sh GNUBACKING=volume ADOPT=1|ext4|bios
 '
 CELLS=$(printf '%s\n' "$CELLS" | sed "s|@ROOT@|$ROOT|g")
 
@@ -82,9 +88,9 @@ printf '%s\n' "$CELLS" | while IFS='|' read -r name envv fs fw; do
   if [ "$fw" = uefi ]; then
     images=$(ovmf)
     OVMF=${images% *} OVMF_VARS=${images#* } \
-      env $envv sh "$ROOT/scripts/rig/vm-install.sh" "$fs" "$fw" > "$log" 2>&1
+      env CELL="$name" $envv sh "$ROOT/scripts/rig/vm-install.sh" "$fs" "$fw" > "$log" 2>&1
   else
-    env $envv sh "$ROOT/scripts/rig/vm-install.sh" "$fs" "$fw" > "$log" 2>&1
+    env CELL="$name" $envv sh "$ROOT/scripts/rig/vm-install.sh" "$fs" "$fw" > "$log" 2>&1
   fi
   status=$?
   set -e
