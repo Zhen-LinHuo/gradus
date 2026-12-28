@@ -1214,9 +1214,20 @@ engine every other test exercises — owns everything after the plan.</p>
 <p><strong>What the console half owes.</strong>  Every page renders, accepts the operator's
 keys, and the run ends by printing the plan it would carry out.  <code>make
 walkthrough</code> asserts exactly that: it drives the real console wizard under a
-pty, walks the pages in order, and fails if the plan is not printed.  The
-console's pages are separate code from the web front end's, so this half is not
-implied by any web test.</p>
+pty, walks the pages in order, and fails if the plan is not printed.  It walks
+three connections, because a page reached only under DHCP has not been walked
+under anything else: the wired default, <code>--wireless</code> (WPA-PSK), and <code>--eap</code>
+(the 802.1X form the wireless page opens under <code>wpa-eap</code>, whose identity,
+anonymous identity and masked password it asserts on).  Where the host has no
+wireless interface the two wireless walks say so and pass — that host cannot
+test those pages, and a page that cannot be reached here is not a page this
+machine can claim.  The last line captures the review page's pane in tmux and
+asserts on it: the pty transcript is a byte stream, and two strings adjacent
+in it are not adjacent on screen, so the summary-against-menu overlap is only
+provable by looking at the screen.  Where there is no tmux it says so and
+passes, on the same terms as the wireless walks.  The console's pages are
+separate code from the web front end's, so this half is not implied by any
+web test.</p>
 <p><strong>What the engine half owes.</strong>  A plan, once given, is carried out and the
 machine starts: that is the whole coverage matrix (T2, T8, T9, T11–T14 and the
 firmware/storage cells).</p>
@@ -1325,7 +1336,11 @@ marker into the target.</p>
 </tr>
 <tr>
 <td style="text-align: left;">Storage</td>
-<td style="text-align: left;">single disk, LVM, LUKS, separate <code>/home</code>, second disk mounted at <code>/gnu</code> with options, an adopted data volume mounted at <code>/data</code>, adopted volume at <code>/data</code></td>
+<td style="text-align: left;">single disk, LVM, LUKS, separate <code>/home</code>, an adopted data volume mounted at <code>/data</code></td>
+</tr>
+<tr>
+<td style="text-align: left;">Where the store sits</td>
+<td style="text-align: left;">on the system disk — every plain cell, <code>/gnu</code> is part of root and nothing is declared; on a second disk's partition mounted at <code>/gnu</code> with options; on an adopted data volume mounted at <code>/gnu</code></td>
 </tr>
 <tr>
 <td style="text-align: left;">Console</td>
