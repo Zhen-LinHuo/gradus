@@ -33,16 +33,23 @@ DISK2=${DISK2:-}
 # The cell's directory carries what makes it a different cell: the storage
 # shape, the partition table, and the answer set.  Two cells that differ in
 # any of those must not overwrite each other's transcript and disk.
-if [ "$MODE" = simple ]; then CELL="$FS-$FW"; else CELL="$FS-$FW-$MODE"; fi
-[ "$TABLE" = gpt ] || CELL="$CELL-$TABLE"
-# The proxy and the adopted disk change what the cell proves, and a cell that
-# shares a directory with another overwrites its transcript.
-[ -n "${PROXY:-}" ] && CELL="$CELL-proxy"
-[ -n "${CACHE:-}" ] && CELL="$CELL-cache"
-case "$GEN" in
-  */gen-answers.sh) : ;;
-  *) CELL="$CELL-$(basename "$GEN" .sh)" ;;
-esac
+# The matrix knows this cell's name, and the directory must be the cell's
+# own: two cells that differ only in their answers would otherwise share one
+# and destroy each other's transcript after the first reported PASS.  An
+# explicit CELL wins; the derivation below is for a hand-run cell with no
+# matrix behind it.
+if [ -z "${CELL:-}" ]; then
+  if [ "$MODE" = simple ]; then CELL="$FS-$FW"; else CELL="$FS-$FW-$MODE"; fi
+  [ "$TABLE" = gpt ] || CELL="$CELL-$TABLE"
+  # The proxy and the adopted disk change what the cell proves, and a cell that
+  # shares a directory with another overwrites its transcript.
+  [ -n "${PROXY:-}" ] && CELL="$CELL-proxy"
+  [ -n "${CACHE:-}" ] && CELL="$CELL-cache"
+  case "$GEN" in
+    */gen-answers.sh) : ;;
+    *) CELL="$CELL-$(basename "$GEN" .sh)" ;;
+  esac
+fi
 B="$ROOT/.build/vm-$CELL"
 mkdir -p "$B"
 RUNLOG="$B/run.log"

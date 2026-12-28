@@ -35,13 +35,23 @@ check: check-parens
 	$(GUILE) -L . tests/review.scm
 	$(GUILE) -L . tests/serialize.scm
 	$(GUILE_TLS) -L . tests/tls.scm
-	@echo 'checking that the front-end loads'
-	guix shell --pure -q guix guile guile-ncurses -- guile -L . -c '(use-modules (gradus tui))'
+	@echo 'checking that the front end compiles clean'
+	guix shell --pure -q guix guile guile-ncurses bash -- sh scripts/check-front-end.sh
 
-# The wizard under a pty, in validation mode: every page, every check,
-# nothing written.  Safe to run on any host.
+# The console wizard end to end: every page in order, a plan printed, and
+# nothing written.  The two wireless walks need a wireless interface; where
+# the host has none they say so and pass, because a page that cannot be
+# reached on this machine is not a page this machine can test.
+# `--eap` walks the 802.1X form the wireless page opens under wpa-eap.
+# The last line captures the review page's pane and asserts on it: the pty
+# transcript is a byte stream, and two strings adjacent in it are not
+# adjacent on screen, so the summary-against-menu overlap is only provable
+# by looking at the screen.  It needs tmux and says so when there is none.
 walkthrough:
 	python3 scripts/rig/pty-walk.py
+	python3 scripts/rig/pty-walk.py --wireless
+	python3 scripts/rig/pty-walk.py --eap
+	python3 scripts/rig/review-screen.py
 
 # The web front end over real sockets: what the console prints, what the
 # loopback listener serves, and what the LAN listener refuses until paired.
