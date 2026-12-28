@@ -208,6 +208,18 @@ def main():
         sys.stderr.write("FAIL: the console front end printed no plan\n")
         sys.stderr.write(text[-800:] + "\n")
         return 1
+    # Validation mode ends by printing the plan and saying nothing was
+    # written.  It used to end by raising inside the wizard loop -- page-review
+    # returns the symbol 'quit, the next iteration read it as a wizard record
+    # and `cadr' threw -- so a run that had succeeded reported
+    # `page error at review: wrong-type-arg' on the way out.  The plan still
+    # printed and the exit status was still 0, which is why nothing else
+    # caught it: the error was noise on a success, and noise on a success is
+    # how a real error later gets ignored.
+    if "page error at" in text:
+        sys.stderr.write("FAIL: the wizard reported a page error\n")
+        sys.stderr.write(text[-800:] + "\n")
+        return 1
     # The plan lists file systems and nothing else, so the connection has to
     # be asserted where it is actually shown — the form rows.  `Security:
     # wpa-eap' is the row the security page comes back with; the menu's own

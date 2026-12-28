@@ -35,8 +35,8 @@ check: check-parens
 	$(GUILE) -L . tests/review.scm
 	$(GUILE) -L . tests/serialize.scm
 	$(GUILE_TLS) -L . tests/tls.scm
-	@echo 'checking that the front-end loads'
-	guix shell --pure -q guix guile guile-ncurses -- guile -L . -c '(use-modules (gradus tui))'
+	@echo 'checking that the front end compiles clean'
+	guix shell --pure -q guix guile guile-ncurses bash -- sh scripts/check-front-end.sh
 
 # The console wizard end to end: every page in order, a plan printed, and
 # nothing written.  The two wireless walks need a wireless interface; where

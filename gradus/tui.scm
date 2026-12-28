@@ -662,7 +662,11 @@ them, so that a list typed on one line becomes a list of servers."
                  certificates)))
        ((= action 1)
         (if (null? services)
-            (loop services)
+            ;; The loop takes the certificates as well as the list: dropping
+            ;; them here threw `wrong number of arguments to loop' the moment
+            ;; the operator removed the last server and asked to remove
+            ;; another, which is the one path that reaches this branch.
+            (loop services certificates)
             (let* ((labels (map (lambda (s) (assq-ref s 'url)) services))
                    (i (choose win row "Remove which server?" labels 0)))
               (loop (append (take services i)
@@ -1462,6 +1466,12 @@ writing anything, per contract §2 (validation mode)."
     (keypad! win #t)
     (let loop ((wizard (make-wizard)))
       (cond
+       ;; Validation mode is over: page-review printed the plan and says so
+       ;; by returning the symbol `quit'.  It is not a wizard, so it has to be
+       ;; matched before anything reads it as one -- `wizard-complete?' calls
+       ;; `cadr' on it, which threw `wrong-type-arg' and made a successful run
+       ;; report a page error on its way out.
+       ((eq? wizard 'quit) 0)
        ((wizard-complete? wizard)
         ((cdr (assoc 'install %pages)) win wizard))
        (else
