@@ -125,9 +125,12 @@ they asked for, which is what the answers hold."
                (security (assq-ref net 'security))
                (ssid (assq-ref net 'ssid))
                (keep? (assq-ref net 'persist-credentials))
+               ;; `security' is one of none, wpa-psk or wpa-eap -- the
+               ;; validator refuses anything else -- so only the two that carry
+               ;; a secret are worth a policy line.  An open network has no
+               ;; secret to keep or discard.
                (secret? (and security
-                             (not (eq? security 'none))
-                             (not (eq? security 'open)))))
+                             (not (eq? security 'none)))))
           (string-join
            (filter (lambda (part) (and (string? part)
                                        (not (string-null? part))))

@@ -7,6 +7,7 @@ necessarily adjacent on screen, and ncurses repaints only what changed.
 Reading an overlap off the transcript is guesswork, so this captures the
 pane instead -- 80x24, which is the size the review page lays out for.
 """
+import shutil
 import subprocess
 import sys
 import time
@@ -52,6 +53,12 @@ def send(keys):
 
 
 def main():
+    if not shutil.which("tmux"):
+        # Same terms as the wireless walks: this host cannot run the test, and
+        # claiming it passed would be the worse failure.
+        print("review screen OK: no tmux on this host; the pane capture "
+              "needs one")
+        return 0
     sh("tmux", "kill-session", "-t", SESSION)
     sh("tmux", "new-session", "-d", "-s", SESSION,
        "-x", str(COLS), "-y", str(ROWS),

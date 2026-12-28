@@ -198,29 +198,42 @@
          (system* "rm" "-rf" root)))))
 
   ;; The review's summary and its menu share one box, and the menu is anchored
-  ;; to its last interior line.  Both real sizes have to fit: a row-start
-  ;; below 1 means the two are drawn over each other, which is how the ninth
-  ;; row used to disappear under the menu's label and read as part of it.
+  ;; to its last interior line.  Both real sizes have to fit: a row-start below
+  ;; 1 means the two are drawn over each other, which is how the ninth row used
+  ;; to disappear under the menu's label and read as part of it.
+  ;;
+  ;; The row count comes from the summary itself rather than a remembered
+  ;; number.  declaration-rows emits the same keys before and after prepare, so
+  ;; the unprepared menu is the smaller of the two and the prepared one is the
+  ;; binding case -- and a row added later has to fail here rather than quietly
+  ;; re-creating the overlap on a 24-line terminal.
+  (define (summary-rows)
+    (length (review-summary (fresh) %answers)))
+
+  (define (fits? prepared?)
+    (let* ((menu (review-menu prepared?))
+           (layout (review-layout 24 (summary-rows) (length menu))))
+      (and (>= (car layout) 1)                       ; nothing overlaps
+           (= (cdr layout) (- 22 (length menu)))     ; menu anchored at the bottom
+           (<= (+ (cdr layout) (length menu)) 22)))) ; last option inside the box
+
   (test-assert "the console review fits a 24-line terminal before prepare"
-    (let ((layout (review-layout 24 9 9)))
-      (and (= (cdr layout) 13)
-           (>= (car layout) 1)
-           ;; the menu's last option is still inside the box
-           (<= (+ (cdr layout) 9) 22))))
+    (fits? #f))
 
   (test-assert "the console review fits a 24-line terminal after prepare"
-    ;; Ten summary rows -- the network row included -- against the
-    ;; eleven-entry menu: the declaration's read and edit share one entry so
-    ;; that this fits.  With the two of them separate the menu is twelve and
-    ;; this returns a row-start of 0, which is the constraint the merge exists
-    ;; to satisfy.
-    (let ((layout (review-layout 24 10 11)))
-      (and (= (cdr layout) 11)
-           (>= (car layout) 1)
-           (<= (+ (cdr layout) 11) 22))))
+    (fits? #t))
+
+  (test-assert "the summary has the rows the review draws"
+    ;; Guards the derivation itself: if declaration-rows stopped emitting a
+    ;; key the layout would still fit and the test would still pass, so the
+    ;; count is pinned here as well.
+    (= (summary-rows) 10))
 
   (test-assert "the two separate declaration entries would not fit"
-    (let ((layout (review-layout 24 10 12)))
+    ;; The constraint the merged entry exists to satisfy: ten summary rows
+    ;; against a twelve-entry menu needs 23 lines of a 24-line box, one more
+    ;; than there is.
+    (let ((layout (review-layout 24 (summary-rows) 12)))
       (< (car layout) 1)))
 
   (define (network-rows network)

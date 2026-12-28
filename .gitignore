@@ -18,6 +18,10 @@ AGENTS.local.md
 *~
 .build/
 
+# Python bytecode — the rig's drivers are run, not shipped
+__pycache__/
+*.pyc
+
 # Internal planning notes, same layer as AGENTS.local.md
 PLAN.md
 

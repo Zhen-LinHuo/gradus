@@ -258,8 +258,13 @@ under anything else: the wired default, `--wireless` (WPA-PSK), and `--eap`
 anonymous identity and masked password it asserts on).  Where the host has no
 wireless interface the two wireless walks say so and pass — that host cannot
 test those pages, and a page that cannot be reached here is not a page this
-machine can claim.  The console's pages are separate code from the web front
-end's, so this half is not implied by any web test.
+machine can claim.  The last line captures the review page's pane in tmux and
+asserts on it: the pty transcript is a byte stream, and two strings adjacent
+in it are not adjacent on screen, so the summary-against-menu overlap is only
+provable by looking at the screen.  Where there is no tmux it says so and
+passes, on the same terms as the wireless walks.  The console's pages are
+separate code from the web front end's, so this half is not implied by any
+web test.
 
 **What the engine half owes.**  A plan, once given, is carried out and the
 machine starts: that is the whole coverage matrix (T2, T8, T9, T11–T14 and the
