@@ -6,6 +6,7 @@
 (use-modules (ice-9 format)
              (ice-9 textual-ports)
              (srfi srfi-1)
+             (srfi srfi-13)
              (srfi srfi-64)
              (gradus review)
              (gradus answers)
@@ -195,5 +196,133 @@
        (lambda ()
          (variable-set! (module-variable utils 'run-command/stream) real)
          (system* "rm" "-rf" root)))))
+
+  ;; The review's summary and its menu share one box, and the menu is anchored
+  ;; to its last interior line.  Both real sizes have to fit: a row-start
+  ;; below 1 means the two are drawn over each other, which is how the ninth
+  ;; row used to disappear under the menu's label and read as part of it.
+  (test-assert "the console review fits a 24-line terminal before prepare"
+    (let ((layout (review-layout 24 9 9)))
+      (and (= (cdr layout) 13)
+           (>= (car layout) 1)
+           ;; the menu's last option is still inside the box
+           (<= (+ (cdr layout) 9) 22))))
+
+  (test-assert "the console review fits a 24-line terminal after prepare"
+    ;; Ten summary rows -- the network row included -- against the
+    ;; eleven-entry menu: the declaration's read and edit share one entry so
+    ;; that this fits.  With the two of them separate the menu is twelve and
+    ;; this returns a row-start of 0, which is the constraint the merge exists
+    ;; to satisfy.
+    (let ((layout (review-layout 24 10 11)))
+      (and (= (cdr layout) 11)
+           (>= (car layout) 1)
+           (<= (+ (cdr layout) 11) 22))))
+
+  (test-assert "the two separate declaration entries would not fit"
+    (let ((layout (review-layout 24 10 12)))
+      (< (car layout) 1)))
+
+  (define (network-rows network)
+    (review-summary (fresh)
+                    (append '((schema-version . 1))
+                            (list (cons 'network network)))))
+
+  (test-equal "a wired connection is named by its interface and addressing"
+    "enp1s0, ethernet, DHCP"
+    (cdr (assq 'network
+               (network-rows '((interface . "enp1s0")
+                              (kind . ethernet)
+                              (management . dhcp))))))
+
+  (test-equal "a static address is shown as the operator set it"
+    "enp1s0, ethernet, static 192.168.1.10/24"
+    (cdr (assq 'network
+               (network-rows '((interface . "enp1s0")
+                              (kind . ethernet)
+                              (management . static)
+                              (address . "192.168.1.10/24"))))))
+
+  (test-equal "a wireless connection shows its security, SSID and policy"
+    "wlp0s20f0u5u2, wireless, DHCP, wpa-eap ExampleNet, \
+credentials live session only"
+    (cdr (assq 'network
+               (network-rows '((interface . "wlp0s20f0u5u2")
+                              (kind . wireless)
+                              (management . dhcp)
+                              (security . wpa-eap)
+                              (ssid . "ExampleNet"))))))
+
+  (test-assert "an explicit keep says the credentials are saved"
+    (string-contains
+     (cdr (assq 'network
+                (network-rows '((interface . "wlp0s20f0u5u2")
+                               (kind . wireless)
+                               (management . dhcp)
+                               (security . wpa-psk)
+                               (ssid . "ExampleNet")
+                               (persist-credentials . #t)))))
+     "credentials saved to the target keyfile"))
+
+  (test-assert "the review names the policy but never the secret"
+    ;; The passphrase is in the answers; it must not reach the summary.  The
+    ;; contract is explicit: the review shows which policy was chosen and
+    ;; never shows the secret itself.
+    (let ((value
+           (cdr (assq 'network
+                      (network-rows '((interface . "wlp0s20f0u5u2")
+                                     (kind . wireless)
+                                     (management . dhcp)
+                                     (security . wpa-psk)
+                                     (ssid . "ExampleNet")
+                                     (passphrase . "supersecret")
+                                     (eap ((identity . "alice")
+                                           (password . "eapsecret")))))))))
+      (and (string-contains value "wpa-psk ExampleNet")
+           (not (string-contains value "supersecret"))
+           (not (string-contains value "eapsecret"))
+           (not (string-contains value "alice")))))
+
+  ;; The review menu's indices are what a change to it silently breaks: an
+  ;; off-by-one does not raise, it opens the wrong page.  Every entry of both
+  ;; menus is checked against what it must do, and the jump offset is derived
+  ;; from the menu rather than counted.
+  (define (menu-actions prepared?)
+    (let ((menu (review-menu prepared?)))
+      (map (lambda (index) (cons index (review-action prepared? index menu)))
+           (iota (length menu)))))
+
+  (test-equal "every entry of the console menu before prepare means what it says"
+    '((0 . prepare) (1 . jump) (2 . jump) (3 . jump) (4 . jump) (5 . jump)
+      (6 . jump) (7 . add-file) (8 . add-script))
+    (menu-actions #f))
+
+  (test-equal "every entry of the console menu after prepare means what it says"
+    '((0 . install) (1 . declaration) (2 . save) (3 . jump) (4 . jump)
+      (5 . jump) (6 . jump) (7 . jump) (8 . jump) (9 . add-file)
+      (10 . add-script))
+    (menu-actions #t))
+
+  (test-equal "the jump offset is where the first change entry sits"
+    '(1 . 3)
+    (cons (review-jump-offset (review-menu #f))
+          (review-jump-offset (review-menu #t))))
+
+  (test-equal "the menu's change entries and the steps they jump to agree"
+    ;; Both come from one table, so they cannot drift apart -- what this pins
+    ;; is the order itself: a page renamed in the table shows up here, and a
+    ;; page added to it appears in both halves at once.
+    (list (filter (lambda (entry) (string-prefix? "change " entry))
+                  (review-menu #t))
+          (review-jumps))
+    '(("change localisation" "change storage" "change boot loader"
+       "change software" "change network" "change users")
+      (locale storage boot software network users)))
+
+  (test-assert "the additions are the last two entries of both menus"
+    (let ((last-two (lambda (menu)
+                      (list-tail menu (- (length menu) 2)))))
+      (and (equal? (last-two (review-menu #f)) '("add a file" "add a script"))
+           (equal? (last-two (review-menu #t)) '("add a file" "add a script")))))
 
 (exit (if (zero? (test-runner-fail-count runner)) 0 1))

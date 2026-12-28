@@ -212,16 +212,26 @@ also quits.  The default is pre-filled so it can be edited rather than retyped."
   (put win y 2 (format #f "~a (~a)" label default))
   (read-line* win (+ y 1) 2 "> " default #t))
 
-(define (choose win y label options default-index)
-  "Pick one of OPTIONS with the arrow keys.  Returns the index."
+(define* (choose win y label options default-index
+                 #:optional (hint-line #t)
+                 (hint "(up/down, Enter; Esc back; q quit)"))
+  "Pick one of OPTIONS with the arrow keys.  Returns the index.
+
+HINT is the help text.  On a line of its own below the options it costs a
+row, which a page carrying a summary above the menu may not have; HINT-LINE
+#f puts the same text on the label's line instead, so the help stays and the
+row comes back.  HINT #f draws neither."
   (let loop ((selected default-index))
-    (put win y 2 label)
+    (put win y 2 (if (and hint (not hint-line))
+                      (format #f "~a  ~a" label hint)
+                      label))
     (let draw ((items options) (row (+ y 1)) (i 0))
       (unless (null? items)
         (put win row 2 (if (= i selected) "> " "  "))
         (put win row 4 (car items))
         (draw (cdr items) (+ row 1) (+ i 1))))
-    (put win (+ y 2 (length options)) 2 "(up/down, Enter; Esc back; q quit)")
+    (when (and hint hint-line)
+      (put win (+ y 2 (length options)) 2 hint))
     (refresh win)
     (let ((k (key-code (getch win))))
       (cond ((or (= k 10) (= k 13)) selected)
@@ -1101,7 +1111,8 @@ must not offer veth or tap devices the live environment made for itself."
 
 (define %review-labels
   '((host-name . "host name") (disk . "disk") (layout . "layout")
-    (bootloader . "bootloader") (substitute-urls . "substitutes")
+    (bootloader . "bootloader") (network . "network")
+    (substitute-urls . "substitutes")
     (packages . "packages") (accounts . "accounts")
     (desktop . "desktop") (system . "system")))
 
@@ -1334,7 +1345,21 @@ installer and reaches a repository, so a front end has to offer it."
          (prepared? (review-prepared? state))
          (problem (and prepared? (review-check state)))
          (edited? (and prepared? (review-hand-edited? state)))
-         (rows (%review-rows state answers)))
+         (rows (%review-rows state answers))
+         (menu (review-menu prepared?))
+         ;; The summary and the menu share this box, and the menu is anchored
+         ;; to its last interior line.  Laid out the other way round -- rows
+         ;; from a fixed line 3, menu wherever its own formula put it -- the
+         ;; ninth row landed on the menu's label and the two were written over
+         ;; each other: `system: UTC, en_US.utf8, ...` came out as
+         ;; `What next?C, en_US.utf8, ...`, with the row's own label gone.
+         ;; So the menu's position is computed first and the rows are placed
+         ;; above it.  The help text rides on the label line here, which is
+         ;; what buys back the row: with it on its own line the prepared menu
+         ;; and a full summary cannot both fit a 24-line terminal.
+         (layout (review-layout (getmaxy win) (length rows) (length menu)))
+         (row-start (max 1 (car layout)))
+         (menu-y (cdr layout)))
     (clear win)
     (box win (acs-vline) (acs-hline))
     (put win 0 2
@@ -1342,50 +1367,33 @@ installer and reaches a repository, so a front end has to offer it."
                  (cond (problem "— declaration has errors")
                        (edited? "— edited by hand")
                        (else ""))))
-    (let draw ((items rows) (row 3))
+    (let draw ((items rows) (row row-start))
       (unless (null? items)
         (put win row 2 (format #f "~a: ~a" (car (car items)) (cdr (car items))))
         (draw (cdr items) (+ row 1))))
-    (let* ((menu (if prepared?
-                     (list "install" "view declaration" "edit declaration"
-                           "save the configuration"
-                           "change localisation" "change storage"
-                           "change boot loader" "change software"
-                           "change network" "change users"
-                           "add a file" "add a script")
-                     (list "install" "change localisation" "change storage"
-                           "change boot loader" "change software"
-                           "change network" "change users"
-                           "add a file" "add a script")))
-           ;; The hint line sits at y + 2 + (length menu); keep it inside
-           ;; the box whatever the menu's length is.
-           (choice (choose win (- 20 (length menu)) "What next?" menu 0))
-           (jumps (list 'locale 'storage 'boot 'software 'network 'users))
-           ;; Saving exists only once there is something to save, so it sits
-           ;; with the other prepared-only entries.
-           (jump-offset (if prepared? 4 1)))
-      (cond
-       ;; The two additions sit after every jump, so they are matched before
-       ;; the index arithmetic that maps the rest onto `jumps'.
-       ((>= choice (- (length menu) 2))
-        (if (= choice (- (length menu) 2))
-            (%ask-file win wizard)
-            (%ask-scripts win wizard)))
-       ((= choice 0)
-        (if prepared?
-            (wizard-next wizard)
-            (%begin-prepare win wizard answers)))
-       ((and prepared? (= choice 1))
-        (page-declaration-view win wizard)
-        wizard)
-       ((and prepared? (= choice 2))
-        (%edit-declaration win)
-        wizard)
-       ((and prepared? (= choice 3))
-        (%save-configuration win wizard)
-        wizard)
-       (else
-        (wizard-goto wizard (list-ref jumps (- choice jump-offset))))))))
+    (let* ((choice (choose win menu-y "What next?" menu 0 #f))
+           (jumps (review-jumps))
+           (jump-offset (review-jump-offset menu)))
+      ;; Which entry this is comes from `review-action', so that the indices
+      ;; are one tested place rather than five conditions that must agree
+      ;; with the menu's own order.
+      (case (review-action prepared? choice menu)
+        ((add-file) (%ask-file win wizard))
+        ((add-script) (%ask-scripts win wizard))
+        ((prepare) (%begin-prepare win wizard answers))
+        ((install) (wizard-next wizard))
+        ((declaration)
+         ;; The same file either way; read is the default because reading is
+         ;; what a review is for.
+         (if (= (choose win 6 "Declaration"
+                        (list "read it" "edit it") 0)
+                1)
+             (%edit-declaration win)
+             (page-declaration-view win wizard))
+         wizard)
+        ((save) (%save-configuration win wizard))
+        (else
+         (wizard-goto wizard (list-ref jumps (- choice jump-offset))))))))
 
 ;; Set by run-tui: when true, the final wizard step checks and prints the
 ;; plan without writing anything (contract §2, validation mode).

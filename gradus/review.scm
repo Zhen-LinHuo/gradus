@@ -32,7 +32,12 @@
             review-declaration-text
             review-save
             review-check
-            review-install))
+            review-install
+            review-layout
+            review-action
+            review-menu
+            review-jump-offset
+            review-jumps))
 
 (define-record-type* <review>
   review make-review review?
@@ -98,11 +103,141 @@ operator edited the file itself."
        (not (equal? (file-content (review-declaration state))
                     (review-last-content state)))))
 
+(define (network-summary answers)
+  "The one-line network summary for the review: interface, kind, how it is
+addressed, its security and SSID when the answers give them, and which
+credentials policy was chosen.
+
+The policy only.  A WPA-PSK passphrase and an EAP password are secret answer
+values: they are used by the live installer and are never put in the
+declaration, the store, a command line or anywhere this summary is shown
+(docs/contract.md, network.persist-credentials).  Like `disk' and `layout',
+this is read from the answers rather than the declaration -- the declaration
+expresses a connection as services, and the review owes the operator what
+they asked for, which is what the answers hold."
+  (let ((net (assq-ref answers 'network)))
+    (if (not net)
+        "not set"
+        (let* ((interface (assq-ref net 'interface))
+               (kind (assq-ref net 'kind))
+               (management (assq-ref net 'management))
+               (address (assq-ref net 'address))
+               (security (assq-ref net 'security))
+               (ssid (assq-ref net 'ssid))
+               (keep? (assq-ref net 'persist-credentials))
+               (secret? (and security
+                             (not (eq? security 'none))
+                             (not (eq? security 'open)))))
+          (string-join
+           (filter (lambda (part) (and (string? part)
+                                       (not (string-null? part))))
+                   (list
+                    (or interface "?")
+                    (symbol->string (or kind 'ethernet))
+                    (if (eq? management 'static)
+                        (string-append "static"
+                                       (if address (string-append " " address) ""))
+                        "DHCP")
+                    (and security
+                         (string-append (symbol->string security)
+                                        (if ssid (string-append " " ssid) "")))
+                    (and secret?
+                         (if keep?
+                             "credentials saved to the target keyfile"
+                             "credentials live session only"))))
+           ", ")))))
+
+;; The review menu's jump entries and the wizard steps they jump to, as one
+;; table: the labels and the steps are the same six decisions in the same
+;; order, and keeping them in two lists is how a page gets added to one and
+;; not the other.  Everything else in the menu is derived from this.
+(define %review-jump-table
+  '(("change localisation" . locale)
+    ("change storage" . storage)
+    ("change boot loader" . boot)
+    ("change software" . software)
+    ("change network" . network)
+    ("change users" . users)))
+
+(define (review-jumps)
+  "The wizard steps the review menu's `change ...' entries jump to, in menu
+order.  See `%review-jump-table'."
+  (map cdr %review-jump-table))
+
+(define (review-menu prepared?)
+  "The console review menu, in the order it appears.  It lives here rather
+than in the front end because its length and its order are what decide the
+layout and what each entry means -- both tested, and both broken silently by
+a hand edit in a drawing routine.
+
+The two additions are always last; everything between them and the opening
+action comes from `%review-jump-table'.
+
+Prepared, the declaration's read and edit share one entry: the summary and
+this menu share a 24-line box, and the tenth summary row (the network) needs
+the row a second entry was costing.  Read and edit are the same file, so the
+entry asks which."
+  (if prepared?
+      (append '("install" "view or edit declaration" "save the configuration")
+              (map car %review-jump-table)
+              '("add a file" "add a script"))
+      (append '("install")
+              (map car %review-jump-table)
+              '("add a file" "add a script"))))
+
+(define (review-jump-offset menu)
+  "The index in MENU of its first `change ...' entry.
+
+Derived rather than counted: the additions are last and the opening action
+is first, so the jumps begin wherever the first `change' does.  Counting by
+hand is what put an off-by-one between the menu and the pages it jumps to."
+  (let loop ((rest menu) (index 0))
+    (cond ((null? rest) index)
+          ((string-prefix? "change " (car rest)) index)
+          (else (loop (cdr rest) (+ index 1))))))
+
+(define (review-action prepared? choice menu)
+  "What CHOICE means on the review MENU, as one of the symbols `prepare',
+`install', `declaration', `save', `add-file', `add-script' or `jump'.
+
+The indices are what a change to the menu silently breaks: an off-by-one
+here does not raise, it opens the wrong page.  They are computed here and
+tested rather than inlined in the drawing, so that adding or merging an entry
+has to update a test to go green.
+
+The last two entries are always the additions, whatever else the menu holds;
+`declaration' and `save' exist only once there is a declaration to act on,
+which is what PREPARED? says."
+  (let ((size (length menu)))
+    (cond ((>= choice (- size 2))
+           (if (= choice (- size 2)) 'add-file 'add-script))
+          ((= choice 0) (if prepared? 'install 'prepare))
+          ((and prepared? (= choice 1)) 'declaration)
+          ((and prepared? (= choice 2)) 'save)
+          (else 'jump))))
+
+(define (review-layout height row-count menu-size)
+  "Where the review page puts its summary and its menu in a box HEIGHT lines
+tall: the menu is anchored to the box's last interior line and the summary
+sits directly above it.  Returns (row-start . menu-y).
+
+The help text rides on the menu's label line, so the menu costs one line per
+option plus its label.  On a line of its own the help would cost one more,
+and the prepared menu with a full summary cannot both fit a 24-line terminal
+at all -- which is why the console's review menu keeps the declaration's read
+and edit behind one entry.
+
+A negative ROW-START means the two do not fit in HEIGHT and the caller is
+drawing over something; the tests assert the real sizes do not produce one."
+  (let* ((bottom (- height 2))                    ; the box's two borders
+         (menu-y (- bottom menu-size)))
+    (cons (- menu-y row-count) menu-y)))
+
 (define (declaration-rows answers declaration)
   "The summary rows as (key . value) pairs, read from the DECLARATION file
 where it carries the fact and taken from ANSWERS where only the answers know
-it.  Keys: host-name, disk, layout, bootloader, substitute-urls, packages,
-accounts, system."
+it.  Keys: host-name, disk, layout, bootloader, network, substitute-urls,
+packages, accounts, desktop, system."
   (let* ((from-file (and declaration (declaration-summary declaration)))
          (file-ref (lambda (key)
                      (let ((cell (and from-file (assq key from-file))))
@@ -132,6 +267,7 @@ accounts, system."
                                   (if (equal? value "none")
                                       " (no bootloader: the machine will not boot unaided)"
                                       "")))))
+     (list (cons 'network (network-summary answers)))
      (let ((urls (file-ref 'substitute-urls)))
        (list (cons 'substitute-urls
                    (or urls

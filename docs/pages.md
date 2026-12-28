@@ -776,9 +776,13 @@ There is no page called "Review": a summary that one must walk nine pages to
 reach is not a summary (see "Steps and pages").
 
 The screen shows what will be installed — host name, target, layout, mount
-table, bootloader, substitutes, packages, accounts and the system identity —
-one block per page, each with a **Change** action that jumps into the page
-owning those values and returns here. Before the target is prepared the
+table, bootloader, the network connection, substitutes, packages, accounts
+and the system identity — one block per page, each with a **Change** action
+that jumps into the page owning those values and returns here. The network
+block names the interface, how it is addressed, its security and SSID when it
+is wireless, and which credentials policy was chosen — **the policy, never
+the secret**: a passphrase or an EAP password is not shown here, or anywhere
+else the answers are displayed. Before the target is prepared the
 blocks come from the answers; afterwards they are read back from the
 declaration, so a hand edit is what the screen shows.
 
