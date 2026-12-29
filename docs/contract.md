@@ -5,7 +5,7 @@ what it produces, and what it promises. Anything that consumes the installer —
 an automated pipeline, a CI job, a human with a USB stick — may rely on this file
 and on nothing else.
 
-Contract version: **1**. Product version: **0.6.0**.
+Contract version: **1**. Product version: **0.6.1**.
 
 Which parts of this contract the software implements today is tracked in the
 roadmap in `README.md`. This file states the contract; it does not narrate
@@ -141,6 +141,7 @@ silently partly applied.
       (size . 0)                    ; MiB; 0 means the rest of the disk
       (filesystem . "btrfs")
       (options . "compress=zstd:3,noatime")
+      (gnu-directory . #f)          ; #t: this partition's gnu/ is the /gnu below
       (subvolumes                   ; btrfs only; created and declared
        ((name . "home") (mount-point . "/home")))))))
   (data-volumes . ()))              ; never formatted unless erase? is #t per volume
@@ -290,6 +291,26 @@ Rules:
 - `storage.mounts` entries name mount points, not partitions. A mount point
   that is not absolute, or that would shadow a parent of another declared mount
   point, is an error.
+- `gnu-directory` marks the one partition or data volume whose `gnu/`
+  subdirectory is the system's `/gnu`. It is how a disk that carries other
+  trees as well — projects, caches, containers — also carries the store,
+  instead of the store taking a whole partition of its own. The mark is the
+  only thing the operator writes: the arrangement it names is derived, and
+  derived the same way every time, because getting the order wrong is an
+  unbootable machine rather than an ugly one. The marked volume is mounted at
+  its own mount point, the same device is then mounted at `/gnu` so the
+  bootloader can find the store, and the device's `gnu/` directory is then
+  bound over `/gnu` — the first two as boot file systems, in that order, and
+  the bind after them. The mark is refused on the entry whose mount point is
+  already `/gnu`: that is the direct layout, and it needs no mark. A second
+  mark is refused too — one system has one `/gnu`. On a partition the
+  installer formats, the mark creates `gnu/`; on an adopted volume it reuses
+  the `gnu/` already there, and creates only that directory if it is missing.
+  An adopted volume is never formatted either way. The partition's root also
+  carries a `store` symlink to `gnu/store`: the bootloader reads the device
+  directly, without the bind, and Guix's GRUB generator strips the `/gnu`
+  mount point from the kernel path — so the file it looks for is `/store/…`
+  on that device, and only the symlink makes that path exist.
 - `scripts` are executed, not interpreted by the installer: `pre-install` runs
   in the live environment before the target is written, `post-install` runs
   inside the target after the declaration is installed and before it is
