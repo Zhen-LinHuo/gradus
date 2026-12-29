@@ -37,6 +37,7 @@
             boot-timeout-field boot-timeout-value
             ;; the field model
             make-field field-label field-kind field-value field-options
+            gnu-directory-hint
             make-table field-columns field-actions field-detail
             make-section make-summary
             summary-rows summary-page summary-read-only?
@@ -276,6 +277,28 @@ the detection docs/pages.md asks for before the page is drawn."
 ;;; options a menu offers.  `kind' is one of menu, text, password, check or
 ;;; action; a list of things is a text field with one entry per line, which
 ;;; is what the multi-line conventions below say in their own labels.
+
+(define (gnu-directory-hint present? checked?)
+  "What the gnu-directory checkbox says about the partition it sits on.
+
+Four states, because two independent facts meet here: what the operator
+decides, and what the partition already holds.  The checkbox is never
+pre-selected -- a directory that happens to be there is information, not
+consent -- so the unchecked state on a partition with no gnu/ directory says
+nothing at all: nothing will happen, and a hint that says so would be noise
+on the one line the page has for it.
+
+PRESENT? is whether gnu/ is already there.  On a partition the installer
+formats it cannot be -- the partition is about to be written empty -- so the
+two states that mention reuse belong to an adopted volume, where the
+directory can genuinely be waiting."
+  (cond ((and checked? present?)
+         "will reuse the existing /gnu directory under this partition")
+        (checked?
+         "will create the /gnu directory and its subdirectories under this partition")
+        (present?
+         "a /gnu directory was found under this partition")
+        (else "")))
 
 (define (make-field label kind value options)
   (vector label kind value options))
@@ -821,6 +844,16 @@ answer does not guess."
                                          (member enc '("yes" "on" "true"))
                                          (and enc #t))
                                      (list (cons 'encrypt #t))
+                                     '()))
+                               ;; The seventh detail cell marks the partition
+                               ;; as the home of the /gnu directory; a fresh
+                               ;; partition earns the mark, an adopted one
+                               ;; keeps whatever gnu/ it already holds.
+                               (let ((gnu (%at row 6 #f)))
+                                 (if (if (string? gnu)
+                                         (member gnu '("yes" "on" "true"))
+                                         (and gnu #t))
+                                     (list (cons 'gnu-directory #t))
                                      '()))))
                             mine)))))
        disks))

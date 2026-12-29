@@ -109,6 +109,55 @@ what made `guix system init' fail with `open-fdes: File exists'."
                  (point (assoc-ref fs 'mount-point)))
              (and (string? source) (string=? source point))))))
 
+(define (store-link-target fs root)
+  "The partition root a gnu-directory bind names, or #f for any other entry.
+
+FS is a bind of `<mount-point>/gnu' to /gnu, with its source spelled the way
+the initrd sees it (`/root/...').  That layout is the gnu-directory mark's,
+and it is the one arrangement where the bootloader needs help: Guix's GRUB
+generator strips the `/gnu' mount point from the kernel path, so the file it
+looks for inside the device is `/store/...' -- a path that exists only if the
+partition's root carries a `store' symlink to `gnu/store'.  Returns that
+partition's root under ROOT so the caller can make the link."
+  (let ((point (assoc-ref fs 'mount-point))
+        (source (assoc-ref fs 'source))
+        (flags (assoc-ref fs 'flags)))
+    (and (equal? point "/gnu")
+         (memq 'bind-mount (or flags '()))
+         (string? source)
+         (string-prefix? "/root/" source)
+         (let ((dir (string-drop source (string-length "/root"))))
+           ;; `/root/data/gnu' -> `/data' -> <ROOT>/data
+           (let ((mount-point (cond ((string-suffix? "/gnu" dir)
+                                     (string-drop-right dir 4))
+                                    (else #f))))
+             (and mount-point
+                  (not (string=? mount-point ""))
+                  (string-append root mount-point)))))))
+
+(define (link-stores plan root)
+  "Give every gnu-directory partition the store symlink its bootloader needs.
+
+Each marked partition gets `<root><mount-point>/store' pointing at `gnu/store'.
+The link is relative so the partition stays readable from anywhere -- an
+absolute one would name a path inside the running system's root, which is not
+where GRUB reads it.  A partition that already carries the link (a hand-built
+one, or a second install over the same data) is left alone."
+  (for-each
+   (lambda (fs)
+     (let ((dir (store-link-target fs root)))
+       ;; The link is made before `guix system init' runs, so `gnu/store' may
+       ;; not exist yet: a dangling link is the point, since init creates the
+       ;; directory it names.  Only the partition root has to be there.
+       (when (and dir (file-exists? dir))
+         (let ((link (string-append dir "/store")))
+           ;; `lstat' rather than `file-exists?': the link is dangling until
+           ;; init writes the store, and a second run must find it either way.
+           (unless (false-if-exception (lstat link))
+             (log-line "linking ~a -> gnu/store for the bootloader" link)
+             (symlink "gnu/store" link))))))
+   (assoc-ref plan 'file-systems)))
+
 (define (mount-plan plan root)
   "Mount every file system in PLAN beneath ROOT, parents first, that has to be
 mounted for the target to be written.  Return #t on success; raise on the
@@ -129,14 +178,37 @@ logged rather than fatal."
            (let* ((target (if (string=? point "/")
                               root
                               (string-append root point)))
-                  (resolved (resolve-source source))
+                  (flags (assoc-ref fs 'flags))
+                  (bind? (memq 'bind-mount (or flags '())))
+                  ;; A bind's source is spelled the way the initrd sees it:
+                  ;; Guix prefixes the target with the initrd root and never
+                  ;; the source (gnu/build/file-systems.scm), so /root/data/gnu
+                  ;; is that directory from the initrd's point of view.  This
+                  ;; mounts under the target root, where the same directory is
+                  ;; under ROOT instead -- passing the initrd's path to mount
+                  ;; here would attach the bind to nothing and leave the target
+                  ;; without a store.
+                  (resolved (resolve-source
+                             (if (and bind?
+                                      (string? source)
+                                      (string-prefix? "/root/" source))
+                                 (string-append root (string-drop source 5))
+                                 source)))
                   (type (assoc-ref fs 'type))
                   (options (assoc-ref fs 'options))
-                  (flags (assoc-ref fs 'flags))
                   (may-fail? (assoc-ref fs 'may-fail?))
-                  (bind? (memq 'bind-mount (or flags '())))
                   (tokens (mount-option-tokens options flags)))
              (mkdir-p target)
+             ;; A bind's source is not its target: on a fresh partition the
+             ;; directory it names is made here, because mount(8) attaches the
+             ;; bind to nothing when the source is missing, and the target
+             ;; would then be an empty directory where the store should be.
+             ;; Only a source inside the target root is the installer's to
+             ;; make -- one outside it is a path of the running system and
+             ;; creating it would reach past the target entirely.
+             (when (and bind? (string? resolved)
+                        (string-prefix? root resolved))
+               (mkdir-p resolved))
              (log-line "mounting ~a on ~a (~a~a)" resolved target type
                        (if bind? ", bind" ""))
              (let ((args (append (list "mount" "-t" (if bind? "none" type))
@@ -155,6 +227,7 @@ logged rather than fatal."
                                resolved target type)
                      (error "mount failed" resolved target))))))))
    (assoc-ref plan 'file-systems))
+  (link-stores plan root)
   #t)
 
 (define (install-config config-file root)

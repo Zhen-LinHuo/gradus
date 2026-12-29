@@ -12,6 +12,11 @@
 #                       before the install, mounted, never prepared.  The cell
 #                       must run with ADOPT=1 so vm-install.sh creates that
 #                       file system with the DATA label the answers name.
+#   directory         the store sits in the gnu/ subdirectory of a partition
+#                       that also holds other data.  The partition is mounted
+#                       at /data and carries the gnu-directory mark; the two
+#                       file systems that bind it over /gnu are derived, not
+#                       written here.
 #
 # The third layout -- /gnu on the system disk -- is every plain cell: there is
 # nothing to declare, and the store is simply part of root.
@@ -44,6 +49,15 @@ case $GNUBACKING in
           ;; what the cell checks afterwards.
           (data-volumes ((device . "label:DATA") (mount-point . "/gnu")
                          (type . "ext4")))' ;;
+  directory) SECOND=';; The decision under test: a second disk holds data at
+          ;; /data and its gnu/ directory is the system store.  The mark is
+          ;; the whole of what the operator writes; the volume mounted at
+          ;; /data, the same device mounted at /gnu and the bind of gnu/ over
+          ;; /gnu are derived in that order.
+          (mounts ((device . "/dev/vdb") (erase . #t) (table-type . gpt)
+                   (partitions ((mount-point . "/data") (size . 0)
+                                (filesystem . "btrfs")
+                                (gnu-directory . #t)))))' ;;
   *) echo "unknown GNUBACKING: $GNUBACKING" >&2; exit 2 ;;
 esac
 

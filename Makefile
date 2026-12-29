@@ -181,11 +181,24 @@ sign-release: release-assets
 	                       gradus-$(VERSION)-channels.scm; do \
 	  gpg --armor --detach-sign "$$f"; done
 
-# The archive follows the *contents* of the tree, not its file list.  Depending
-# on `git ls-files` alone means an edit to a file that already exists never
-# rebuilds the archive — and every ISO after it carries the previous code, so a
-# fix ships silently missing.  The stamp is a hash of the tracked files.
-SRC_STAMP = $(shell git ls-files -z 2>/dev/null | xargs -0 sha1sum 2>/dev/null | sha1sum | cut -c1-16)
+# The archive follows the *contents* of the tree, not its file list.  The stamp
+# is a hash of every file the archive itself will carry: a file edited since
+# the last stamp rebuilds it, and an ISO after it can no longer carry the
+# previous code.  Content, not `git ls-files` — that list changes only when a
+# file is added, committed or removed, so an uncommitted edit (or a tree that
+# was unpacked from an archive and never touched git at all, which is how a
+# test rig reaches another host) would rebuild nothing and every later ISO
+# would silently ship the old code.  The list excludes .build and .git: both
+# are excluded from the tarball too, so what the stamp covers is what the
+# archive holds.
+# The list goes through a file rather than an argument list: the tree is
+# thousands of files long and `sh -c "sha1sum ..."' hits ARG_MAX.
+SRC_FIND = find . -type f \
+  -not -path './.build/*' -not -path './.git/*' \
+  -not -name '*.pyc' -not -path '*/__pycache__/*' \
+  -not -name '.DS_Store' -print0 | sort -z
+
+SRC_STAMP = $(shell $(SRC_FIND) | xargs -0 sha1sum 2>/dev/null | sha1sum | cut -c1-16)
 
 .build/gradus-src.tar.gz: .build/src.stamp
 	@mkdir -p .build

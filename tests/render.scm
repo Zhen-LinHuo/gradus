@@ -530,4 +530,92 @@
                          services)))
       (null? ntps)))
 
+  ;; A marked volume derives the whole arrangement, and the order is what
+  ;; makes it boot: the volume at its own mount point first, so the bind's
+  ;; source exists when the initrd runs; the device at /gnu next, so the
+  ;; bootloader's `search' finds a non-bind mount the store lives under; the
+  ;; bind last, covering it with the directory the store actually lives in.
+  ;; Two ways that order has already been got wrong on a real machine: a boot
+  ;; that dies in GRUB with "initrd.img: not found", and a system whose PAM
+  ;; and D-Bus die at boot because the store's links were written through the
+  ;; view that was later covered.
+  (define (marked-answers mount-point)
+    (with-key 'storage
+              `((mode . simple) (disk . "/dev/vda")
+                (data-volumes ((device . "label:DATA")
+                               (mount-point . ,mount-point)
+                               (type . "ext4")
+                               (gnu-directory . #t))))))
+
+  (define (marked-file-systems mount-point)
+    (operating-system-file-systems
+     (render-answers (marked-answers mount-point))))
+
+  (define (at point file-systems)
+    (filter (lambda (fs) (string=? (file-system-mount-point fs) point))
+            file-systems))
+
+  (test-assert "a marked volume keeps one mount of its own and two of /gnu"
+    ;; One, not two: the normal data-volume path must not also emit the
+    ;; marked entry, or /gnu is declared twice and the second wins by list
+    ;; order without saying so.
+    (let ((fs (marked-file-systems "/data")))
+      (and (= 1 (length (at "/data" fs)))
+           (= 2 (length (at "/gnu" fs))))))
+
+  (test-assert "the plain mount of /gnu comes before the bind that covers it"
+    (let ((gnu (at "/gnu" (marked-file-systems "/data"))))
+      (and (= 2 (length gnu))
+           (null? (file-system-flags (car gnu)))
+           (memq 'bind-mount (file-system-flags (cadr gnu))))))
+
+  (test-assert "the bind's source is spelled the way the initrd sees it"
+    ;; Guix prefixes a bind's target with the initrd root and never its source
+    ;; (gnu/build/file-systems.scm), so a source of /data/gnu is a path the
+    ;; initrd does not have and the boot dies at statfs-raw.  /root/data/gnu
+    ;; is that same directory as the initrd sees it.
+    (let ((bind (find (lambda (fs)
+                        (memq 'bind-mount (file-system-flags fs)))
+                      (at "/gnu" (marked-file-systems "/data")))))
+      (and bind
+           (equal? "/root/data/gnu" (file-system-device bind)))))
+
+  (test-assert "all three are boot file systems, in the order that boots"
+    (let* ((fs (marked-file-systems "/data"))
+           (mine (filter (lambda (f)
+                           (member (file-system-mount-point f)
+                                   '("/data" "/gnu")))
+                         fs)))
+      (and (every file-system-needed-for-boot? mine)
+           (equal? '("/data" "/gnu" "/gnu")
+                   (map file-system-mount-point mine)))))
+
+  (test-assert "the bind carries no dependency clause"
+    ;; Ordering it with (dependencies (list ...)) hung a real machine: the
+    ;; requirement was one shepherd never satisfied at boot, so the file
+    ;; system stayed deferred forever and took user-processes, elogind and
+    ;; sshd down with it.  needed-for-boot? is what orders it instead.
+    (let ((bind (find (lambda (fs)
+                        (memq 'bind-mount (file-system-flags fs)))
+                      (at "/gnu" (marked-file-systems "/data")))))
+      (and bind (null? (file-system-dependencies bind)))))
+
+  (test-assert "a marked partition derives the same three"
+    ;; The mark sits on a partition of an additional disk as readily as on an
+    ;; adopted volume; the arrangement does not depend on which.
+    (let ((fs (operating-system-file-systems
+               (render-answers
+                (with-key 'storage
+                          '((mode . simple) (disk . "/dev/vda")
+                            (mounts ((device . "/dev/vdb") (erase . #t)
+                                     (table-type . gpt)
+                                     (partitions ((mount-point . "/srv")
+                                                  (size . 0)
+                                                  (filesystem . "ext4")
+                                                  (gnu-directory . #t)))))))))))
+      (and (= 1 (length (at "/srv" fs)))
+           (= 2 (length (at "/gnu" fs)))
+           (find (lambda (f) (memq 'bind-mount (file-system-flags f)))
+                 (at "/gnu" fs)))))
+
 (exit (if (zero? (test-runner-fail-count runner)) 0 1))

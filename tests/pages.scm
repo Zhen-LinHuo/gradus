@@ -493,4 +493,48 @@ address, gateway, DNS, then the row's 802.1X settings)."
   (test-equal "the system disk's consent is one boolean" #t
     (assq-ref storage 'erase)))
 
+;; The partition row's seventh detail cell is the gnu-directory mark.  It has
+;; to reach the answer as a boolean, because that is what render.scm reads to
+;; derive the two file systems the mark adds.
+(let* ((fresh (make-wizard))
+       (fields (page-fields 'storage fresh))
+       (values (map field-value fields))
+       (with-tables
+        (append (list-head values 10)
+                (list '(("/dev/sdb" "yes" "gpt")))
+                (list (list-ref values 11))
+                ;; (Disk Mount-point Filesystem Size Options Encrypt Gnu-directory)
+                (list '(("/dev/sdb" "/data" "btrfs" "0" "" "no" "yes")))
+                (list-tail values 13)))
+       (with-consent (append (list-head with-tables 14) (list "yes")))
+       (storage (assq-ref (wizard-answers
+                           (page-apply 'storage fresh with-consent))
+                          'storage))
+       (partition (car (assq-ref (car (assq-ref storage 'mounts))
+                                 'partitions))))
+  (test-assert "a ticked gnu-directory cell reaches the answer"
+    (assq-ref partition 'gnu-directory)))
+
+;;; The gnu-directory hint.  Four states: what the operator decided crossed
+;;; with what the partition already holds.  The box is never pre-selected --
+;;; a directory that happens to be there is information, not consent -- and
+;;; the unchecked state with nothing to report says nothing, rather than
+;;; putting "nothing will happen" on the one line the page has for it.
+
+(test-equal "a ticked box on an empty partition promises a new directory"
+  "will create the /gnu directory and its subdirectories under this partition"
+  (gnu-directory-hint #f #t))
+
+(test-equal "a ticked box on a partition that already has one promises reuse"
+  "will reuse the existing /gnu directory under this partition"
+  (gnu-directory-hint #t #t))
+
+(test-equal "an unticked box reports a directory it found, and decides nothing"
+  "a /gnu directory was found under this partition"
+  (gnu-directory-hint #t #f))
+
+(test-equal "an unticked box with nothing there says nothing at all"
+  ""
+  (gnu-directory-hint #f #f))
+
 (exit (if (zero? (test-runner-fail-count runner)) 0 1))

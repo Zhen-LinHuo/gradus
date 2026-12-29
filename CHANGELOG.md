@@ -4,9 +4,25 @@ All notable changes to Gradus are documented here.
 The format is [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the
 numbering is [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [0.6.1] — 2026-12-29
 
 ### Added
+
+- **A partition's `gnu/` directory can be the system's `/gnu`**: the
+  `gnu-directory` mark on one partition or data volume names a disk that
+  carries other trees as well and holds the store in its `gnu/` subdirectory,
+  so the store needs no partition of its own. The mark is the only thing the
+  operator writes; the arrangement — the volume at its own mount point, the
+  same device mounted at `/gnu` so the bootloader can find the store, and the
+  device's `gnu/` bound over `/gnu` — is derived in that order every time,
+  because the order is what makes the machine boot. The partition's root also
+  carries a `store` symlink to `gnu/store`, since Guix's GRUB generator strips
+  the `/gnu` mount point from the kernel path and looks for `/store/...` on
+  the device. The mark is refused on an entry already mounted at `/gnu` (the
+  direct layout needs no mark) and a second mark is refused: one system has
+  one `/gnu`. The console offers it as a checkbox with a hint that says what
+  will happen, and never pre-selects it — a directory that happens to be
+  there is information, not consent.
 
 - **Wireless and 802.1X**: `network.kind` takes `ethernet`, `wireless`, `bond`
   or `bridge` (defaulting to `ethernet`), and `network.security` selects
@@ -149,9 +165,11 @@ numbering is [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Notes
 
-- The coverage matrix runs as fourteen cells — firmware, partition table,
+- The coverage matrix runs as seventeen cells — firmware, partition table,
   storage layout, egress and substitutes — each an install followed by a real
-  boot of the installed system. The rig's own faults found on the way (a
+  boot of the installed system. Two of them pin down where the store sits:
+  a second disk's partition mounted at `/gnu`, an adopted data volume at
+  `/gnu`, and a `gnu/` directory inside a partition that also holds `/data`. The rig's own faults found on the way (a
   held lock recorded as a pass, a missing tool, a certificate probe defeated
   by an environment variable) are fixed too: a cell that cannot run is
   recorded as skipped, never as passed.
@@ -233,6 +251,7 @@ on it afterwards.
   kernel modules are not included; a channel that provides them can be added
   by the operator afterwards.
 
-[Unreleased]: https://github.com/Zhen-LinHuo/gradus/compare/v0.6.0...development
+[Unreleased]: https://github.com/Zhen-LinHuo/gradus/compare/v0.6.1...development
+[0.6.1]: https://github.com/Zhen-LinHuo/gradus/compare/v0.6.0...v0.6.1
 [0.6.0]: https://github.com/Zhen-LinHuo/gradus/releases/tag/v0.6.0
 [0.5.0]: https://github.com/Zhen-LinHuo/gradus/releases/tag/v0.5.0

@@ -454,6 +454,34 @@ machine cannot be started again**, because the kernel and the boot entry live
 in the store too. The declaration survives on the system disk; rebuilding the
 store restores the machine.
 
+**A mount point other than `/gnu` can hold the store too.** A disk that is
+already going to carry `/data` — projects, caches, containers — need not give a
+partition up to the store as well: its `gnu/` subdirectory can be the system's
+`/gnu`. The partition editor offers this as a checkbox, **"place the `/gnu`
+directory under this partition"**, and it is never pre-selected: what the disk
+already contains is information, not consent.
+
+The hint under the checkbox says what will happen, and it changes with the two
+states the pair can be in:
+
+| Checkbox | The partition already has `gnu/` | The hint reads |
+|:--|:--|:--|
+| off | no | — |
+| off | yes | *a `/gnu` directory was found under this partition* |
+| on | no | *will create the `/gnu` directory and its subdirectories under this partition* |
+| on | yes | *will reuse the existing `/gnu` directory under this partition* |
+
+The same checkbox appears on a data volume, where reusing what is already
+there is the usual answer.
+
+That box is the whole of what the operator writes. Everything else the layout
+needs — the volume mounted at its own mount point, the same device mounted at
+`/gnu` so the bootloader can find the store, and the device's `gnu/` directory
+bound over `/gnu` — is derived, in that order, every time: the order is what
+makes the machine boot, so it is not something an answer file gets to vary. The
+mark is refused where the mount point is already `/gnu` (that is the direct
+layout above), and refused a second time — one system has one `/gnu`.
+
 Each mount point collects a **file system**, a **size** (exact, or the
 remainder), and **mount options** in the same toggle form as the root file
 system. The `/gnu` preset pre-fills `compress=zstd:3,noatime`, because a store
