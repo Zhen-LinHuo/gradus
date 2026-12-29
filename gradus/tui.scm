@@ -293,14 +293,24 @@ row comes back.  HINT #f draws neither."
              (kind (field-kind f))
              (val (if (eq? kind 'action)
                       ""
+                      ;; A note is already a sentence: the label would turn
+                      ;; it into `: will create ...' with nothing before the
+                      ;; colon.  The marker is a blank so the line reads as
+                      ;; prose under the row it explains rather than a field
+                      ;; with an empty name.
+                      (if (eq? kind 'note)
+                          (string-append "  " (show-value (field-value f)))
                       (if (eq? kind 'secret)
                           ;; A secret is shown as stars, never in clear: the
                           ;; form is redrawn on every keystroke and the screen
                           ;; is what a serial console records.
                           (let ((v (show-value (field-value f))))
                             (format #f ": ~a" (make-string (string-length v) #\*)))
-                          (format #f ": ~a" (show-value (field-value f)))))))
-        (put win row 2 (format #f "~a ~a~a" mark (field-label f) val)))
+                          (format #f ": ~a" (show-value (field-value f))))))))
+        (put win row 2
+             (if (eq? kind 'note)
+                 (format #f "~a~a" mark val)
+                 (format #f "~a ~a~a" mark (field-label f) val))))
       (loop (cdr fs) (+ row 1) (+ i 1))))
   (put win (+ 4 (length fields) 2) 2 "j/k or arrows move   Enter choose   Esc back   Ctrl-C quit")
   (refresh win))
@@ -361,10 +371,25 @@ on the form itself."
                (field-value field))))
         (else (field-value field)))))))
 
+(define (refresh-derived-fields fields)
+  "Recompute every note row whose options hold a procedure.
+
+A note is otherwise a constant: `form' carries the field list from one redraw
+to the next and only ever replaces the row that was edited, so a hint that
+depends on another row's value would go stale the moment that value changed.
+A procedure takes the whole field list and returns the text, which is what
+lets a hint say what a checkbox just made true."
+  (map (lambda (field)
+         (if (and (eq? (field-kind field) 'note)
+                  (procedure? (field-options field)))
+             (field-with-value field ((field-options field) fields))
+             field))
+       fields))
+
 (define (form win title fields)
   "A page made of rows: move with the arrows, Enter picks a value.  Returns the
 fields once an `action' row is activated."
-  (let loop ((fields fields) (selected 0))
+  (let loop ((fields (refresh-derived-fields fields)) (selected 0))
     (draw-form win title fields selected)
     (let ((k (key-code (getch win))))
       (cond ((or (= k KEY_UP) (= k 107))       ; k
@@ -385,9 +410,10 @@ fields once an `action' row is activated."
              (let ((f (list-ref fields selected)))
                (if (eq? (field-kind f) 'action)
                    fields
-                   (loop (replace-at fields selected
-                                    (field-with-value f (edit-field win f)))
-                         selected))))
+                   (loop (refresh-derived-fields
+                          (replace-at fields selected
+                                      (field-with-value f (edit-field win f))))
+                        selected))))
             (else (loop fields selected))))))
 
 (define (%disk-mib entry)
@@ -463,6 +489,21 @@ fields once an `action' row is activated."
       free)))
 
 
+(define (gnu-directory-note fields checked)
+  "The derived hint under the gnu-directory checkbox.
+
+FIELDS is the form the note sits in; CHECKED is whether the box is ticked.
+PRESENT is supplied by the caller binding at page build time: a partition the
+installer formats can never already hold gnu/, so the only honest states here
+are the two that speak about what will happen -- and when the box is off, the
+note says nothing at all rather than promising nothing will happen twice.
+
+The note rides the field model as a note whose options is a procedure: form
+recomputes it every redraw, so the text tracks the checkbox instead of the
+moment the page was built."
+  (let ((present? #f))                     ; a formatted partition starts empty
+    (gnu-directory-hint present? (equal? "yes" checked))))
+
 (define (ask-extra-mounts win wizard system-disk)
   "Ask for disks beyond SYSTEM-DISK, one form at a time, until the operator
 picks `none'.  Each becomes a mount point on its own disk, with its own erase
@@ -487,6 +528,18 @@ it belongs to the system disk, and the validator says so."
                            (make-field "Size (MiB, 0 = rest)" 'menu 0
                                        (list 0 1024 8192 32768))
                            (make-field "Filesystem" 'menu "btrfs" (fs-names))
+                           (make-field "Put the /gnu directory under this partition"
+                                       'check "no" '())
+                           ;; The hint is a derived note: it has to say what
+                           ;; the checkbox just decided, on a partition whose
+                           ;; past the installer only knows by looking inside
+                           ;; it (an adopted volume can already carry gnu/).
+                           (make-field "" 'note ""
+                                       (lambda (fs)
+                                         (gnu-directory-note
+                                          fs
+                                          (field-value
+                                           (list-ref fs 5)))))
                            (make-field "Continue" 'action #f '())))
              (r (form win "Additional disk" fields))
              (choice (field-value (list-ref r 0))))
@@ -511,7 +564,11 @@ it belongs to the system disk, and the validator says so."
                               (cons 'partitions
                                     (list (list (cons 'mount-point mount-point)
                                                 (cons 'size size)
-                                                (cons 'filesystem filesystem)))))
+                                                (cons 'filesystem filesystem)
+                                                (cons 'gnu-directory
+                                                      (equal? "yes"
+                                                              (field-value
+                                                               (list-ref r 5))))))))
                         (loop (cons (disk-name entry) taken))))))))))
 
 (define (page-storage win wizard)

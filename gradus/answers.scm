@@ -273,6 +273,51 @@ call `assq-ref' on a string and die during the install."
                    (answers-error (format #f "proxy ~a must be a string" key)))))))
        '(http https no-proxy)))))
 
+(define (gnu-directory-mount-points storage)
+  "The mount points of every partition and data volume carrying the
+gnu-directory mark, in declaration order.
+
+The mark sits below the storage section, so the section-level checks cannot
+see it; what the mark derives is fixed, which leaves validation only which
+entries may carry it."
+  (append
+   (filter-map (lambda (volume)
+                 (and (answer-alist? volume)
+                      (assq-ref volume 'gnu-directory)
+                      (assq-ref volume 'mount-point)))
+               (or (assq-ref storage 'data-volumes) '()))
+   (append-map
+    (lambda (disk)
+      (filter-map (lambda (partition)
+                    (and (answer-alist? partition)
+                         (assq-ref partition 'gnu-directory)
+                         (assq-ref partition 'mount-point)))
+                  (or (assq-ref disk 'partitions) '())))
+    (or (assq-ref storage 'mounts) '()))))
+
+(define (check-gnu-directory storage)
+  "Refuse a gnu-directory mark the derived layout cannot honour.
+
+Three refusals, all of them about which entry may carry the mark rather than
+about what it produces: the arrangement is derived, so there is nothing here
+for an operator to get wrong beyond choosing the wrong disk.  What can go
+wrong is choosing a disk that is not one -- the system's own, or the one that
+is already /gnu -- or choosing two of them, where the second bind would win
+by list order and say nothing about it."
+  (let ((marks (gnu-directory-mount-points storage)))
+    (when (> (length marks) 1)
+      (answers-error
+       "only one partition or data volume may carry gnu-directory: one system has one /gnu"))
+    (for-each
+     (lambda (mount-point)
+       (cond ((string=? mount-point "/gnu")
+              (answers-error
+               "gnu-directory on a mount point of /gnu: that partition is /gnu already, so there is no subdirectory to bind"))
+             ((string=? mount-point "/")
+              (answers-error
+               "gnu-directory on a mount point of /: gnu/ would land on the system disk, which is the layout this mark exists to avoid"))))
+     marks)))
+
 (define (check-storage answers)
   "Refuse storage combinations the installer cannot honour.  The check runs
 before anything is written to a disk: finding out after partitioning that the
@@ -282,6 +327,7 @@ result would be a plaintext disk or an unbootable declaration is too late."
          (filesystem (answer-ref storage 'filesystem))
          (encryption (answer-ref storage 'encryption))
          (swap (or (answer-ref storage 'swap-size) 0)))
+    (check-gnu-directory storage)
     (when filesystem
       (unless (and (string? filesystem) (fs-lookup filesystem))
         (answers-error
@@ -427,6 +473,26 @@ the profile agrees with whether any are chosen."
 (define %v2-network '(address gateway name-servers security ssid eap
                       kind passphrase persist-credentials))
 
+(define (uses-gnu-directory? answers)
+  "True when a partition or a data volume carries the gnu-directory mark.
+
+The mark sits below the storage section -- inside a disk's partitions, or in
+the data volumes -- so the section-level lists above cannot see it.  It is a
+key no released version had, which is what the schema version is for: a file
+carrying it declares 2 rather than claiming a shape schema 1 never had."
+  (let ((storage (assq-ref answers 'storage)))
+    (and (answer-alist? storage)
+         (or (any (lambda (volume)
+                   (and (answer-alist? volume) (assq-ref volume 'gnu-directory)))
+                 (or (assq-ref storage 'data-volumes) '()))
+             (any (lambda (disk)
+                   (and (answer-alist? disk)
+                        (any (lambda (partition)
+                              (and (answer-alist? partition)
+                                   (assq-ref partition 'gnu-directory)))
+                             (or (assq-ref disk 'partitions) '()))))
+                 (or (assq-ref storage 'mounts) '()))))))
+
 (define (answer-alist? value)
   "True when VALUE has the shape of an answer section: a list of pairs."
   (and (list? value) (or (null? value) (every pair? value))))
@@ -442,6 +508,7 @@ the profile agrees with whether any are chosen."
       (any-v2-section? answers %v2-source 'source)
       (any-v2-section? answers %v2-storage 'storage)
       (any-v2-section? answers %v2-network 'network)
+      (uses-gnu-directory? answers)
       (let ((ntp (assq-ref answers 'ntp)))
         (and ntp (pair? ntp)))))
 

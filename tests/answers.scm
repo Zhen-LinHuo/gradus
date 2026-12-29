@@ -978,4 +978,109 @@ document is wrong, not the software."
     (not (store-driver-warning
           (answers-with '((mode . simple) (disk . "/dev/vda") (filesystem . "btrfs")))))))
 
+(test-with-runner runner
+  ;; `gnu-directory` marks the one partition or data volume whose `gnu/`
+  ;; subdirectory is the system's /gnu.  The arrangement the mark names is
+  ;; derived rather than written, so what validation owns is which entries may
+  ;; carry it at all: one system has one /gnu, the direct layout needs no mark,
+  ;; and a mark whose subdirectory would land on the system disk names nothing
+  ;; that is not already there.
+  ;;
+  ;; `with-key` prepends, so it cannot be used for `storage` -- minimal already
+  ;; carries one and the validator refuses a duplicate key.  These build the
+  ;; answers whole instead.
+  (define (marked-answers storage)
+    ;; schema-version 2: the mark is a key schema 1 never had, and a file
+    ;; carrying it says so rather than claiming a shape it does not have.
+    `((schema-version . 2)
+      (profile . "headless")
+      (storage . ,storage)
+      (users ((name . "tester") (group . "users")))))
+
+  (test-assert "a data volume marked as holding /gnu is accepted"
+    (validate-answers
+     (marked-answers
+      '((mode . simple) (disk . "/dev/vda")
+        (data-volumes ((device . "label:DATA")
+                       (mount-point . "/data")
+                       (type . "ext4")
+                       (gnu-directory . #t)))))))
+
+  (test-assert "a partition marked as holding /gnu is accepted"
+    (validate-answers
+     (marked-answers
+      '((mode . simple) (disk . "/dev/vda")
+        (mounts ((device . "/dev/vdb") (erase . #t) (table-type . gpt)
+                 (partitions ((mount-point . "/data")
+                              (size . 0)
+                              (filesystem . "ext4")
+                              (gnu-directory . #t)))))))))
+
+  (test-assert "a mark on the entry already mounted at /gnu is refused"
+    ;; That is the direct layout: the partition is /gnu, there is no subdirectory
+    ;; to bind, and a mark there would derive a bind of /gnu over itself.
+    (catch #t
+      (lambda ()
+        (validate-answers
+         (marked-answers
+          '((mode . simple) (disk . "/dev/vda")
+            (data-volumes ((device . "label:DATA")
+                           (mount-point . "/gnu")
+                           (type . "ext4")
+                           (gnu-directory . #t))))))
+        #f)
+      (lambda args #t)))
+
+  (test-assert "a mark on the system disk's own mount point is refused"
+    ;; mount-point / puts gnu/ on the root file system, which is the layout the
+    ;; mark exists to avoid; deriving it would mount the root disk twice.
+    (catch #t
+      (lambda ()
+        (validate-answers
+         (marked-answers
+          '((mode . simple) (disk . "/dev/vda")
+            (data-volumes ((device . "label:DATA")
+                           (mount-point . "/")
+                           (type . "ext4")
+                           (gnu-directory . #t))))))
+        #f)
+      (lambda args #t)))
+
+  (test-assert "the mark declares schema 2 rather than claiming schema 1"
+    ;; The mark is a key no released version had.  A file that carries it and
+    ;; declares schema 1 is describing a shape schema 1 never had, so the
+    ;; refusal names the version instead of leaving the reader to find the key.
+    (catch #t
+      (lambda ()
+        (validate-answers
+         '((schema-version . 1)
+           (profile . "headless")
+           (storage (mode . simple) (disk . "/dev/vda")
+                    (data-volumes ((device . "label:DATA")
+                                   (mount-point . "/data")
+                                   (type . "ext4")
+                                   (gnu-directory . #t))))
+           (users ((name . "tester") (group . "users")))))
+        #f)
+      (lambda args #t)))
+
+  (test-assert "a second mark is refused"
+    ;; One system has one /gnu.  Two marks would derive two binds of /gnu and
+    ;; the second would win by list order, silently.
+    (catch #t
+      (lambda ()
+        (validate-answers
+         (marked-answers
+          '((mode . simple) (disk . "/dev/vda")
+            (data-volumes ((device . "label:DATA")
+                           (mount-point . "/data")
+                           (type . "ext4")
+                           (gnu-directory . #t))
+                          ((device . "label:OTHER")
+                           (mount-point . "/srv")
+                           (type . "ext4")
+                           (gnu-directory . #t))))))
+        #f)
+      (lambda args #t))))
+
 (exit (if (zero? (test-runner-fail-count runner)) 0 1))

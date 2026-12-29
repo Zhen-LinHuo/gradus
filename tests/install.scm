@@ -630,6 +630,89 @@
              "/tmp/gradus-mount-test-root")))))
     (car calls)))
 
+;; The gnu-directory bind's source is spelled the way the initrd sees it:
+;; Guix prefixes a bind's target with the initrd root and never its source,
+;; so the declaration reads /root/data/gnu -- a path the initrd has and the
+;; running system does not.  The installer mounts under the target root
+;; instead, so the same entry has to be mounted from where the directory is
+;; there, or the bind attaches to nothing and the target has no store.
+(test-assert "the gnu-directory bind is mounted from under the target root"
+  (let ((calls
+         (record-mount-calls
+          (lambda ()
+            (mkdir-p "/tmp/gradus-mount-test-root")
+            (mount-plan
+             (plan-with '((mount-point . "/gnu")
+                          (source . "/root/data/gnu")
+                          (type . "none")
+                          (options . #f)
+                          (flags bind-mount)))
+             "/tmp/gradus-mount-test-root")))))
+    (let ((mount (find (lambda (call) (equal? "mount" (car call))) calls)))
+      (and mount
+           (member "/tmp/gradus-mount-test-root/data/gnu" mount)
+           (not (member "/root/data/gnu" mount))))))
+
+;; A fresh partition the operator marks as the home of the /gnu directory is
+;; formatted empty: its gnu/ directory does not exist until someone makes it.
+;; The bind's target is made by the mkdir above the mount; the bind's source
+;; is not the target, and mount(8) attaches a bind to nothing when the source
+;; is missing -- so the mount plan makes the source too.
+(test-assert "the mount plan makes a bind's source before binding"
+  (let* ((root "/tmp/gradus-bind-source-root")
+         (source (string-append root "/data/gnu"))
+         (calls
+          (record-mount-calls
+           (lambda ()
+             (when (file-exists? root) (delete-file-recursively root))
+             (mkdir-p root)
+             (mount-plan
+              (plan-with '((mount-point . "/gnu")
+                           (source . "/root/data/gnu")
+                           (type . "none")
+                           (options . #f)
+                           (flags bind-mount)))
+              root)))))
+    (file-exists? source)))
+
+;; The bootloader reads the device directly, without the bind, and Guix's GRUB
+;; generator strips the /gnu mount point from the kernel path: the file it
+;; looks for is /store/... on the device's root.  With the store in the gnu/
+;; subdirectory of a partition, that path only exists if the partition's root
+;; holds a `store' symlink -- the same one a hand-built machine carries.
+(test-assert "the mount plan links store to gnu/store on the marked partition"
+  (let* ((root "/tmp/gradus-store-link-root")
+         (link (string-append root "/data/store")))
+    (when (file-exists? root) (delete-file-recursively root))
+    ;; The partition root exists; `gnu/store' does not until init writes it,
+    ;; so the link is made dangling -- which is the order the installer runs in.
+    (mkdir-p (string-append root "/data"))
+    (record-mount-calls
+     (lambda ()
+       (mount-plan
+        (list (cons 'file-systems
+                    (list '((mount-point . "/data")
+                            (source . "/dev/vdb1")
+                            (type . "btrfs")
+                            (options . #f)
+                            (flags)
+                            (may-fail? . #f))
+                          '((mount-point . "/gnu")
+                            (source . "/dev/vdb1")
+                            (type . "btrfs")
+                            (options . #f)
+                            (flags)
+                            (may-fail? . #f))
+                          '((mount-point . "/gnu")
+                            (source . "/root/data/gnu")
+                            (type . "none")
+                            (options . #f)
+                            (flags bind-mount)
+                            (may-fail? . #f)))))
+        root)))
+    (and (symbolic-link? link)
+         (string=? "gnu/store" (readlink link)))))
+
 ;; %efivars-file-system carries (mount-may-fail? #t) because a machine booted
 ;; without EFI runtime has no efivarfs at all.  A cell installed on a BIOS
 ;; machine failed here: every other file system, /gnu partition included, had

@@ -583,4 +583,33 @@
     ;; the operator actually chose.
     (not (string-contains root "mount-may-fail?"))))
 
+;; A partition carrying the gnu-directory mark earns two more file systems,
+;; and the written declaration has to carry them: the review reads the record,
+;; `guix system init' reads this file.  The order is the part that makes the
+;; machine boot, so it is asserted here rather than left to the record.
+(define marked-answers
+  '((schema-version . 2)
+    (profile . "headless")
+    (host-name . "vm0")
+    (timezone . "UTC")
+    (keyboard . "us")
+    (ntp . #t)
+    (locale . "en_US.utf8")
+    (storage (mode . simple) (disk . "/dev/vda") (table-type . gpt)
+             (filesystem . "ext4")
+             (mounts
+              ((device . "/dev/vdb") (erase . #t) (table-type . gpt)
+               (partitions
+                ((mount-point . "/data") (filesystem . "btrfs")
+                 (gnu-directory . #t))))))
+    (boot (bootloader . grub-bios) (timeout . 5))
+    (users ((name . "tester") (group . "users")))))
+
+(test-assert "the gnu-directory mark reaches the declaration"
+  (let* ((text (serialize-answers marked-answers device-map))
+         (data (string-contains text "(mount-point \"/data\")"))
+         (gnu (string-contains text "(mount-point \"/gnu\")"))
+         (bind (string-contains text "/root/data/gnu")))
+    (and data gnu bind (< data gnu) (< gnu bind))))
+
 (exit (if (zero? (test-runner-fail-count runner)) 0 1))

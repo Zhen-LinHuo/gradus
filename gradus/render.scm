@@ -502,22 +502,72 @@ survives reformatting and a UUID does not."
           (format #f "data volumes must be addressed as uuid: or label:, not ~a"
                   spec)))))
 
+(define (gnu-directory-file-systems mount-point device type)
+  "The two entries the gnu-directory mark adds beside MOUNT-POINT's own.
+
+The device mounted at /gnu first, so the bootloader's `search' finds a
+non-bind mount the store lives under -- Guix's `store-file-system' ignores
+binds, and without this declaration GRUB searches the root file system,
+where the store is not, and the boot dies with `initrd.img: not found'.  The
+device's gnu/ directory bound over /gnu second, which is what the running
+system actually sees.
+
+Everything about these two is fixed rather than configured, because every way
+of getting it wrong has already been got wrong on a real machine: the plain
+mount must precede the bind that covers it or the store's links are written
+through the view that is later covered and dangle; both are boot file systems
+so the initrd mounts them before switch-root, which is what makes the bind's
+source exist in time; the source is spelled as the initrd sees it, since Guix
+prefixes a bind's target with the initrd root and never its source, and
+/data/gnu is a path the initrd does not have; and the bind carries no
+dependency clause, because ordering it that way deferred it forever and took
+user-processes, elogind and sshd down with it."
+  ;; The source is computed outside the record form.  A field spec binds its
+  ;; own name for the rest of the form, so `(mount-point "/gnu")' shadows the
+  ;; MOUNT-POINT argument and the source silently became /root/gnu/gnu rather
+  ;; than /root/data/gnu -- a bind the initrd accepts and the running system
+  ;; then cannot use.
+  (let ((source (string-append "/root" mount-point "/gnu")))
+    (list
+     (file-system
+       (mount-point "/gnu")
+       (device device)
+       (type type)
+       (create-mount-point? #t)
+       (needed-for-boot? #t))
+     (file-system
+       (mount-point "/gnu")
+       (device source)
+       (type "none")
+       (flags (list (quote bind-mount)))
+       (create-mount-point? #t)
+       (needed-for-boot? #t)))))
+
 (define (data-volume-file-systems storage)
   "Adopt the data volumes named in STORAGE: they are mounted, never created.
-A volume names its device as uuid:STRING (preferred) or label:STRING."
-  (map
+A volume names its device as uuid:STRING (preferred) or label:STRING.
+
+A volume carrying the gnu-directory mark also earns the two entries the mark
+derives, and becomes a boot file system itself: the initrd has to mount it
+before switch-root or the bind's source does not exist when the bind runs."
+  (append-map
    (lambda (volume)
      (let* ((type (assq-ref volume 'type))
             (mount-point (assq-ref volume 'mount-point))
-            (spec (assq-ref volume 'device)))
+            (spec (assq-ref volume 'device))
+            (marked? (assq-ref volume 'gnu-directory)))
        (unless (and mount-point type spec)
          (answers-error "data volumes need a mount-point, a type and a device"))
-       (file-system
-         (mount-point mount-point)
-         (device (data-volume-device spec type))
-         (type type)
-         (needed-for-boot? #f)
-         (create-mount-point? #t))))
+       (let ((device (data-volume-device spec type)))
+         (cons (file-system
+                 (mount-point mount-point)
+                 (device device)
+                 (type type)
+                 (needed-for-boot? (if marked? #t #f))
+                 (create-mount-point? #t))
+               (if marked?
+                   (gnu-directory-file-systems mount-point device type)
+                   '())))))
    (or (assq-ref storage 'data-volumes) '())))
 
 (define (authorized-keys answers)
@@ -736,7 +786,11 @@ partition keeps the partition's other options."
   "The file systems declared by storage.mounts, plus one per btrfs
 subvolume.  Each is addressed by UUID when the storage step read one back,
 by label otherwise, and every one of them carries the options the answers
-gave."
+gave.
+
+A partition carrying the gnu-directory mark also earns the two entries the
+mark derives, and becomes a boot file system itself: the initrd has to mount
+it before switch-root or the bind's source does not exist when the bind runs."
   (append-map
    (lambda (labelled)
      (let* ((label (car labelled))
@@ -744,26 +798,34 @@ gave."
             (type (assq-ref partition 'filesystem))
             (options (assq-ref partition 'options))
             (device (file-system-by-label label type device-map))
+            (mount-point (assq-ref partition 'mount-point))
+            (marked? (assq-ref partition 'gnu-directory))
+            (fs-type (or type (fs-default)))
             (base (file-system
-                   (mount-point (assq-ref partition 'mount-point))
+                   (mount-point mount-point)
                    (device device)
-                   (type (or type (fs-default)))
+                   (type fs-type)
                    (flags (mount-flags options))
-                   (options (mount-options options))))
-           (subvolumes (assq-ref partition 'subvolumes)))
-       (cons base
-             (if (and subvolumes (string=? (or type "") "btrfs"))
-                 (map (lambda (sub)
-                        (file-system
-                         (mount-point (assq-ref sub 'mount-point))
-                         (device device)
-                         (type "btrfs")
-                         (flags (mount-flags options))
-                         (options (mount-options
-                                   (mount-options-with-subvol
-                                    options (assq-ref sub 'name))))))
-                      subvolumes)
-                 '()))))
+                   (options (mount-options options))
+                   (needed-for-boot? (if marked? #t #f))))
+            (subvolumes (assq-ref partition 'subvolumes)))
+       (append
+        (list base)
+        (if (and subvolumes (string=? (or type "") "btrfs"))
+            (map (lambda (sub)
+                   (file-system
+                    (mount-point (assq-ref sub 'mount-point))
+                    (device device)
+                    (type "btrfs")
+                    (flags (mount-flags options))
+                    (options (mount-options
+                              (mount-options-with-subvol
+                               options (assq-ref sub 'name))))))
+                 subvolumes)
+            '())
+        (if marked?
+            (gnu-directory-file-systems mount-point device fs-type)
+            '()))))
    (mount-partitions (assq-ref answers 'storage))))
 
 (define (certificate-environment answers)
